@@ -1342,6 +1342,7 @@ fn font_names(path: &Path) -> Vec<String> {
 }
 
 #[cfg(windows)]
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn registry_font_paths() -> BTreeSet<PathBuf> {
     // Enumerasi registry HKLM+HKCU ...\Fonts seperti _installed_fonts,
     // FFI advapi32 std-only (tanpa dep winreg).

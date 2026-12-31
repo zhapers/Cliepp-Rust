@@ -37,6 +37,7 @@ use crate::config::{parse_env_text, write_text_atomic, Error, Result};
 
 pub const CREDENTIALS_FILE: &str = "credentials.json";
 /// Hanya non-Windows dev; di Windows data key dibungkus DPAPI.
+#[cfg(not(windows))]
 pub const KEY_FILE: &str = "credentials.key";
 const VERSION: u64 = 1;
 const CIPHER: &str = "xchacha20poly1305";
