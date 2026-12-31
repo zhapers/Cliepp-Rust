@@ -140,6 +140,33 @@ Cliepp supports **Windows 10 (64-bit) and newer** (Windows 10 version 1809+ and 
 - Local video files are only referenced, never copied, so deleting a project does not delete the original video.
 - Project and settings formats stay compatible with the Python version.
 
+### Portable vs Installer
+
+Two different things, on purpose:
+
+| | **Portable (zip)** | **Installer (later)** |
+|---|---|---|
+| Install | Extract the folder, run | Installs to Program Files |
+| Writes outside its folder | **Never** — no registry, no AppData, no shortcuts, no service, no scheduled task, no autostart | Program Files + optional shortcuts + uninstall entry |
+| Data | Everything in `.\data` inside the folder | `%LOCALAPPDATA%\Cliepp`, separate from the program |
+| Remove | **Delete the folder = fully gone** | Official Windows uninstaller; asks whether to delete user data (default: keep, path shown) |
+| Autostart / service | **Never, in any form** | Only if you explicitly tick it during install (default: no); uninstaller removes it |
+
+One honest exception: **Microsoft Edge WebView2 Runtime** is a Microsoft system component (built into Windows 11 and most updated Windows 10). Cliepp never installs it silently — if it is missing, the app tells you and you decide.
+
+API keys you enter are stored **double-encrypted** (app-level AEAD plus a Windows DPAPI-wrapped key), including keys for local AI such as Ollama/LM Studio — no localhost exception, never plaintext in `.env`. Moving the portable folder to another Windows user or machine means keys cannot be read there; re-enter them.
+
+### Repository Layout
+
+```text
+assets/      README images
+static/      vendored frontend (unchanged), fonts/ inside
+rust/app/    Rust crate: modules per domain in src/
+rust/app-cases/  recorded original behavior (cli/, http/)
+rust/research/   dependency research
+packaging/   portable workflow copy, asset decode script, hooks
+```
+
 <a name="build"></a>
 ## 🧑‍💻 Build from Source
 

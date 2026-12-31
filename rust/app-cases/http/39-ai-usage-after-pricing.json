@@ -1,0 +1,83 @@
+{
+  "name": "ai-usage-after-pricing",
+  "method": "GET",
+  "path": "/api/ai/usage",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "period": "all",
+    "usd_to_idr": 16000.0,
+    "pricing": {
+      "gpt-4o-mini": {
+        "input": 0.15,
+        "cached": 0.075,
+        "output": 0.6
+      },
+      "gpt-4o": {
+        "input": 2.5,
+        "cached": 1.25,
+        "output": 10.0
+      },
+      "gpt-4.1-mini": {
+        "input": 0.4,
+        "cached": 0.1,
+        "output": 1.6
+      },
+      "gemini-2.5-flash": {
+        "input": 0.15,
+        "cached": 0.0375,
+        "output": 0.6
+      },
+      "gemini-2.5-pro": {
+        "input": 1.25,
+        "cached": 0.3125,
+        "output": 10.0
+      },
+      "llama-3.3-70b-versatile": {
+        "input": 0.59,
+        "cached": 0.59,
+        "output": 0.79
+      },
+      "llama-3.1-8b-instant": {
+        "input": 0.05,
+        "cached": 0.05,
+        "output": 0.08
+      },
+      "deepseek-chat": {
+        "input": 0.27,
+        "cached": 0.07,
+        "output": 1.1
+      },
+      "claude-opus-5-5": {
+        "input": 15.0,
+        "cached": 1.5,
+        "output": 75.0
+      },
+      "model-uji": {
+        "input": 1.0,
+        "cached": 0.5,
+        "output": 2.0
+      }
+    },
+    "custom_pricing": {
+      "model-uji": {
+        "input": 1.0,
+        "cached": 0.5,
+        "output": 2.0
+      }
+    },
+    "totals": {
+      "requests": 0,
+      "input_tokens": 0,
+      "cached_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "cost_usd": 0.0,
+      "cost_idr": 0.0,
+      "estimated_count": 0
+    },
+    "by_model": [],
+    "by_feature": []
+  }
+}

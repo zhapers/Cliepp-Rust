@@ -1,0 +1,11 @@
+{
+  "name": "ai-skills-delete-not-found",
+  "method": "DELETE",
+  "path": "/api/ai/skills/abcdef123456",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Skill tidak ditemukan"
+  }
+}

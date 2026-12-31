@@ -135,3 +135,81 @@ daftar wajib: `/api/models`, `/api/whisper/models`, `/api/jobs`,
 Sisanya butuh project/video/model, menulis state di luar cakupan,
 atau jaringan keluar (updater check/install, settings models/test,
 download model), jadi tidak direkam.
+
+## Wave 2 (kasus 34-77, 2026-12-31)
+
+Direkam dari server asli yang sama (HEAD `cf1c833`), home sementara
+kosong baru, tanpa API key, urutan berurutan karena alur tulis-baca-hapus
+saling bergantung (pricing/prefs/skills/preset dibuat lalu dibaca/dihapus
+dalam satu sesi). Venv yang sama ditambah `numpy 2.6.0` (izin Sul) khusus
+supaya `clipx/sfx.py` bisa diimpor; versi lain venv tidak berubah.
+Env: sama seperti wave 1 (`CLIPX_HOME`/`HOME`/`HF_HOME` sementara,
+`PYTHONDONTWRITEBYTECODE=1`, tanpa `LLM_*`/`OPENAI_API_KEY`), ditambah
+`PYTHONHASHSEED=0`. Kasus 15 wave 1 (`GET /api/sfx/library` 500 karena
+numpy absen) digantikan bentuk suksesnya oleh kasus 54; file lama tidak
+diubah, itu rekaman keadaan venv wave 1.
+
+Normalisasi tambahan wave 2, selain aturan wave 1 di atas:
+
+- Id hasil generate server (uuid hex 12) -> `<skill-id>`,
+  `<layout-preset-id>`, `<split-preset-id>` di path dan body; saat replay
+  alur, ganti placeholder dengan id nyata dari respons create.
+- Timestamp ISO `updated` skill -> `<timestamp>` (aturan wave 1, kali ini
+  benar-benar kena).
+- Path WAV di `sfx[].path` -> `<CLIPX_HOME>/cache/builtin-sfx/...`.
+- `GET /api/sfx/builtin/pop_bubble` body WAV 26.924 byte tidak disimpan:
+  `body: null` + `body_omitted` byte count dan sha256, pola kasus 01.
+  `pop_bubble` dipilih karena sintesisnya tanpa RNG; SFX noise memakai
+  `hash(sfx_id)` sebagai seed RNG sehingga byte WAV-nya beda antar proses
+  tanpa `PYTHONHASHSEED` tetap — jangan jadikan sha256 SFX noise target.
+- Error path tanpa project (69-77): `_load(pid)` jalan sebelum validasi
+  lang/field, jadi lang/field ngawur dengan project absen tetap 404
+  `project or file not found`, kecuali validasi pydantic body
+  (75, 77 -> 422 sebelum handler). Itu perilaku asli, bukan target ideal.
+
+| File | Method | Path | Status | Content-Type |
+|---|---|---|---|---|
+| `34-ai-usage-today.json` | GET | `/api/ai/usage?period=today` | 200 | application/json |
+| `35-ai-usage-7d.json` | GET | `/api/ai/usage?period=7d` | 200 | application/json |
+| `36-ai-usage-30d.json` | GET | `/api/ai/usage?period=30d` | 200 | application/json |
+| `37-ai-usage-reset.json` | POST | `/api/ai/usage/reset` | 200 | application/json |
+| `38-ai-pricing-update.json` | PUT | `/api/ai/pricing` | 200 | application/json |
+| `39-ai-usage-after-pricing.json` | GET | `/api/ai/usage` | 200 | application/json |
+| `40-ai-pricing-invalid-rate.json` | PUT | `/api/ai/pricing` | 400 | application/json |
+| `41-ai-pricing-invalid-body.json` | PUT | `/api/ai/pricing` | 422 | application/json |
+| `42-ai-prefs-update.json` | PUT | `/api/ai/prefs` | 200 | application/json |
+| `43-ai-prefs-after-update.json` | GET | `/api/ai/prefs` | 200 | application/json |
+| `44-ai-prefs-invalid.json` | PUT | `/api/ai/prefs` | 422 | application/json |
+| `45-ai-skills-create.json` | POST | `/api/ai/skills` | 200 | application/json |
+| `46-ai-skills-after-create.json` | GET | `/api/ai/skills` | 200 | application/json |
+| `47-ai-skills-patch.json` | PATCH | `/api/ai/skills/<skill-id>` | 200 | application/json |
+| `48-ai-skills-patch-not-found.json` | PATCH | `/api/ai/skills/abcdef123456` | 404 | application/json |
+| `49-ai-skills-patch-invalid-id.json` | PATCH | `/api/ai/skills/NGAWUR!!` | 400 | application/json |
+| `50-ai-skills-create-invalid.json` | POST | `/api/ai/skills` | 422 | application/json |
+| `51-ai-skills-delete.json` | DELETE | `/api/ai/skills/<skill-id>` | 200 | application/json |
+| `52-ai-skills-after-delete.json` | GET | `/api/ai/skills` | 200 | application/json |
+| `53-ai-skills-delete-not-found.json` | DELETE | `/api/ai/skills/abcdef123456` | 404 | application/json |
+| `54-sfx-library-after-numpy.json` | GET | `/api/sfx/library` | 200 | application/json |
+| `55-sfx-builtin-pop-bubble.json` | GET | `/api/sfx/builtin/pop_bubble` | 200 | audio/wav |
+| `56-sfx-builtin-unknown.json` | GET | `/api/sfx/builtin/tidak_ada` | 404 | application/json |
+| `57-layout-preset-create.json` | POST | `/api/layout-presets` | 200 | application/json |
+| `58-layout-presets-after-create.json` | GET | `/api/layout-presets` | 200 | application/json |
+| `59-layout-preset-create-invalid.json` | POST | `/api/layout-presets` | 400 | application/json |
+| `60-layout-preset-delete.json` | DELETE | `/api/layout-presets/<layout-preset-id>` | 200 | application/json |
+| `61-layout-presets-after-delete.json` | GET | `/api/layout-presets` | 200 | application/json |
+| `62-layout-preset-delete-not-found.json` | DELETE | `/api/layout-presets/abcdef123456` | 404 | application/json |
+| `63-split-preset-create.json` | POST | `/api/split-presets` | 200 | application/json |
+| `64-split-presets-after-create.json` | GET | `/api/split-presets` | 200 | application/json |
+| `65-split-preset-create-invalid.json` | POST | `/api/split-presets` | 400 | application/json |
+| `66-split-preset-delete.json` | DELETE | `/api/split-presets/<split-preset-id>` | 200 | application/json |
+| `67-split-presets-after-delete.json` | GET | `/api/split-presets` | 200 | application/json |
+| `68-split-preset-delete-invalid-id.json` | DELETE | `/api/split-presets/NGAWUR!!` | 400 | application/json |
+| `69-words-project-not-found.json` | GET | `/api/projects/abcdef/words` | 404 | application/json |
+| `70-words-project-invalid-id.json` | GET | `/api/projects/NGAWUR!!/words` | 400 | application/json |
+| `71-words-invalid-lang-project-not-found.json` | GET | `/api/projects/abcdef/words?lang=!!` | 404 | application/json |
+| `72-hook-project-not-found.json` | POST | `/api/projects/abcdef/clips/abcdef/hook` | 404 | application/json |
+| `73-hook-unknown-field-project-not-found.json` | POST | `/api/projects/abcdef/clips/abcdef/hook` | 404 | application/json |
+| `74-speakers-project-not-found.json` | POST | `/api/projects/abcdef/clips/abcdef/speakers` | 404 | application/json |
+| `75-speakers-invalid-lang.json` | POST | `/api/projects/abcdef/clips/abcdef/speakers` | 422 | application/json |
+| `76-subtitles-project-not-found.json` | POST | `/api/projects/abcdef/clips/abcdef/subtitles` | 404 | application/json |
+| `77-subtitles-invalid-fmt.json` | POST | `/api/projects/abcdef/clips/abcdef/subtitles` | 422 | application/json |

@@ -8,10 +8,25 @@
 //! Path native selalu PathBuf join, tidak pernah prefix string
 //! (pelajaran os error 161 GT-Review). Error file menyertakan path.
 
+#[allow(dead_code)] // extract/record/prompt dipakai llm wave 3
+mod ai_meta;
+#[allow(dead_code)] // dipakai penuh pipeline/render wave 6-7
+mod captions;
 mod config;
+mod credentials;
+#[allow(dead_code)] // hook/posts dipakai route hook/posts wave 7; modul terport wave 2
+mod hook;
 mod media;
+#[allow(dead_code)]
+mod posts;
+mod presets;
 mod project;
+mod sfx;
+#[allow(dead_code)] // dipakai penuh pipeline/render wave 6-7
+mod speakers;
 mod storage;
+#[allow(dead_code)] // timeline dipakai pipeline/render wave 6-7
+mod timeline;
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
@@ -23,7 +38,7 @@ use axum::extract::{Path as UrlPath, Query, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use serde_json::{json, Map, Value};
 
@@ -352,6 +367,46 @@ fn router() -> Router {
         .route("/api/branding", get(api_get_branding).put(api_put_branding))
         .route("/api/layout-templates", get(api_layout_templates))
         .route("/api/jobs", get(api_jobs))
+        .route("/api/ai/usage", get(api_ai_usage))
+        .route("/api/ai/usage/reset", post(api_ai_usage_reset))
+        .route("/api/ai/pricing", put(api_ai_pricing))
+        .route("/api/ai/prefs", get(api_ai_prefs).put(api_ai_prefs_put))
+        .route(
+            "/api/ai/skills",
+            get(api_ai_skills).post(api_ai_skill_create),
+        )
+        .route(
+            "/api/ai/skills/{sid}",
+            patch(api_ai_skill_patch).delete(api_ai_skill_delete),
+        )
+        .route("/api/sfx/library", get(api_sfx_library))
+        .route("/api/sfx/builtin/{sfx_id}", get(api_sfx_builtin))
+        .route(
+            "/api/layout-presets",
+            get(api_layout_presets).post(api_layout_preset_create),
+        )
+        .route(
+            "/api/layout-presets/{preset_id}",
+            delete(api_layout_preset_delete),
+        )
+        .route(
+            "/api/split-presets",
+            get(api_split_presets).post(api_split_preset_create),
+        )
+        .route(
+            "/api/split-presets/{preset_id}",
+            delete(api_split_preset_delete),
+        )
+        .route("/api/projects/{pid}/words", get(api_words))
+        .route("/api/projects/{pid}/clips/{cid}/hook", post(api_clip_hook))
+        .route(
+            "/api/projects/{pid}/clips/{cid}/speakers",
+            post(api_clip_speakers),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/subtitles",
+            post(api_clip_subtitles),
+        )
         .fallback(not_ported)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn(local_only_and_label))
@@ -404,19 +459,11 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/updater/apply",
     "/api/settings/models",
     "/api/settings/test",
-    "/api/ai/usage",
-    "/api/ai/usage/reset",
-    "/api/ai/pricing",
-    "/api/ai/prefs",
-    "/api/ai/skills",
-    "/api/ai/skills/{x}",
     "/api/gpu",
     "/api/gpu/detect",
     "/api/projects/file",
     "/api/projects/upload",
     "/api/projects/url",
-    "/api/sfx/library",
-    "/api/sfx/builtin/{x}",
     "/api/projects/{x}/branding",
     "/media/branding/watermark",
     "/media/branding/bottom-banner",
@@ -429,17 +476,10 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/projects/{x}/template",
     "/api/projects/{x}/clips/{x}/fill-subtitles",
     "/api/projects/{x}/clips/{x}/faces",
-    "/api/layout-presets",
-    "/api/layout-presets/{x}",
-    "/api/split-presets",
-    "/api/split-presets/{x}",
     "/api/projects/{x}/clips/{x}/duplicate",
-    "/api/projects/{x}/clips/{x}/hook",
     "/api/projects/{x}/clips/{x}/track",
-    "/api/projects/{x}/clips/{x}/speakers",
     "/api/projects/{x}/translate",
     "/api/projects/{x}/clips/{x}/typos",
-    "/api/projects/{x}/clips/{x}/subtitles",
     "/api/projects/{x}/render",
     "/api/projects/{x}/estimate",
     "/api/models",
@@ -454,7 +494,6 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/projects/{x}/clips/{x}/track-face",
     "/api/projects/{x}/transcript/srt",
     "/api/projects/{x}/renders/{x}",
-    "/api/projects/{x}/words",
     "/api/jobs/{x}",
     "/api/jobs/{x}/cancel",
     "/media/{x}/source",
@@ -656,18 +695,11 @@ fn static_dir() -> PathBuf {
 // ---------------------------------------------------------------- Config
 
 fn config_json(state: &AppState) -> Value {
-    let settings = config::load_settings(None, None, None, None);
     let dir = state.storage.config_dir();
-    let key_hint: String = if settings.api_key.chars().count() >= 12 {
-        settings
-            .api_key
-            .chars()
-            .skip(settings.api_key.chars().count() - 4)
-            .collect()
-    } else {
-        String::new()
-    };
-    json!({
+    let settings = config::load_settings_at(dir, None, None, None, None);
+    // API hanya has_key + hint 4 terakhir; key utuh tidak pernah keluar.
+    let key_hint = credentials::key_hint(&settings.api_key);
+    let mut config = json!({
         "version": VERSION,
         "provider": settings.provider,
         "base_url": settings.base_url,
@@ -693,7 +725,11 @@ fn config_json(state: &AppState) -> Value {
         "fonts": config::available_fonts(),
         "formats": ["9:16", "1:1", "16:9"],
         "desktop": false
-    })
+    });
+    if let Some(error) = &settings.api_key_error {
+        config["credential_error"] = json!(error);
+    }
+    config
 }
 
 async fn api_config(State(state): State<AppState>) -> Json<Value> {
@@ -1090,8 +1126,15 @@ async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Respon
     if model.is_empty() {
         return bad_request("model is required for a custom endpoint");
     }
-    let mut draft = config::load_settings(Some(&provider), Some(&base_url), Some(&model), None);
-    let saved = config::load_settings(None, None, None, None);
+    let config_dir = state.storage.config_dir().to_path_buf();
+    let mut draft = config::load_settings_at(
+        &config_dir,
+        Some(&provider),
+        Some(&base_url),
+        Some(&model),
+        None,
+    );
+    let saved = config::load_settings_at(&config_dir, None, None, None, None);
     let same_host = hostname_of(&base_url) == hostname_of(&saved.base_url);
     draft.api_key = if !api_key_input.trim().is_empty() {
         api_key_input.trim().to_string()
@@ -1107,7 +1150,7 @@ async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Respon
     draft.fallback_mode = fallback_mode;
     draft.clamp();
 
-    let mut updates = vec![
+    let updates = vec![
         ("LLM_PROVIDER".to_string(), draft.provider.clone()),
         ("LLM_BASE_URL".to_string(), draft.base_url.clone()),
         ("LLM_MODEL".to_string(), draft.model.clone()),
@@ -1117,8 +1160,23 @@ async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Respon
         ),
         ("LLM_FALLBACK_MODE".to_string(), draft.fallback_mode.clone()),
     ];
+    // Key baru: enkripsi ganda dulu, sebelum .env disentuh. Gagal
+    // enkripsi/DPAPI = seluruh simpan ditolak, key lama utuh, tidak
+    // ada fallback plaintext — termasuk provider localhost/custom.
+    // Field provider lama (hasil migrasi) dibuang supaya key basi
+    // tidak hidup lagi sebagai fallback.
     if !api_key_input.trim().is_empty() {
-        updates.push(("LLM_API_KEY".to_string(), api_key_input.trim().to_string()));
+        let removes: Vec<&str> = [preset.key_env, "OPENAI_API_KEY"]
+            .into_iter()
+            .filter(|field| *field != "LLM_API_KEY")
+            .collect();
+        if let Err(error) = credentials::update_secrets(
+            &config_dir,
+            &[("LLM_API_KEY".to_string(), api_key_input.trim().to_string())],
+            &removes,
+        ) {
+            return error_response(error);
+        }
     }
     let env_path = state.storage.config_dir().join(".env");
     match config::save_env_at(&env_path, &updates) {
@@ -1453,6 +1511,450 @@ async fn api_layout_templates() -> Json<Value> {
 async fn api_jobs() -> Json<Value> {
     // Belum ada worker job di wave 1; daftar kosong itu benar.
     Json(json!([]))
+}
+
+// ---------------------------------------------------------------- Wave 2 teks
+// ai_meta/sfx/presets/words ter-wire penuh; hook/speakers/subtitles
+// error-path sama asli, suksesnya pipeline wave 7 (501 jujur).
+
+fn detail(status: StatusCode, message: &str) -> Response {
+    (status, Json(json!({"detail": message}))).into_response()
+}
+
+fn validation_ctx(field: &str, kind: &str, message: &str, input: Value, ctx: Value) -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(json!({"detail": [{
+            "type": kind, "loc": ["body", field], "msg": message,
+            "input": input, "ctx": ctx
+        }]})),
+    )
+        .into_response()
+}
+
+async fn api_ai_usage(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let period = query.get("period").map_or("all", String::as_str);
+    if !matches!(period, "today" | "7d" | "30d" | "all") {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({"detail": [{
+                "type": "literal_error", "loc": ["query", "period"],
+                "msg": "Input should be 'today', '7d', '30d' or 'all'",
+                "input": period,
+                "ctx": {"expected": "'today', '7d', '30d' or 'all'"}
+            }]})),
+        )
+            .into_response();
+    }
+    match ai_meta::usage_summary(state.storage.config_dir(), period) {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_ai_usage_reset(State(state): State<AppState>) -> Response {
+    match ai_meta::reset_usage(state.storage.config_dir()) {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_ai_pricing(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let usd = match map.get("usd_to_idr") {
+        None | Some(Value::Null) => None,
+        Some(value) => match value.as_f64() {
+            Some(v) if v > 0.0 && v <= 1e6 => Some(v),
+            Some(v) if v <= 0.0 => {
+                return validation_ctx(
+                    "usd_to_idr",
+                    "greater_than",
+                    "Input should be greater than 0",
+                    value.clone(),
+                    json!({"gt": 0.0}),
+                )
+            }
+            _ => {
+                return validation_error(
+                    "usd_to_idr",
+                    "Input should be a valid number",
+                    "float_type",
+                )
+            }
+        },
+    };
+    match ai_meta::save_pricing(state.storage.config_dir(), usd, map.get("pricing")) {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_ai_prefs(State(state): State<AppState>) -> Json<Value> {
+    Json(ai_meta::load_ai_prefs(state.storage.config_dir()))
+}
+
+async fn api_ai_prefs_put(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if let Some(rounds) = map.get("hook_rounds").and_then(Value::as_i64) {
+        if rounds > 2 {
+            return validation_ctx(
+                "hook_rounds",
+                "less_than_equal",
+                "Input should be less than or equal to 2",
+                json!(rounds),
+                json!({"le": 2}),
+            );
+        }
+        if rounds < 1 {
+            return validation_ctx(
+                "hook_rounds",
+                "greater_than_equal",
+                "Input should be greater than or equal to 1",
+                json!(rounds),
+                json!({"ge": 1}),
+            );
+        }
+    }
+    let patch: Map<String, Value> = map.into_iter().filter(|(_, v)| !v.is_null()).collect();
+    match ai_meta::save_ai_prefs(state.storage.config_dir(), &Value::Object(patch)) {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_ai_skills(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({"items": ai_meta::list_skills(state.storage.config_dir())}))
+}
+
+fn scope_invalid(map: &Map<String, Value>) -> Option<Response> {
+    let scope = map.get("scope")?.as_array()?;
+    for (index, item) in scope.iter().enumerate() {
+        if !matches!(
+            item.as_str(),
+            Some("all" | "analyze" | "hook" | "translate" | "typos")
+        ) {
+            return Some(
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"detail": [{
+                        "type": "literal_error",
+                        "loc": ["body", "scope", index],
+                        "msg": "Input should be 'all', 'analyze', 'hook', 'translate' or 'typos'",
+                        "input": item,
+                        "ctx": {"expected": "'all', 'analyze', 'hook', 'translate' or 'typos'"}
+                    }]})),
+                )
+                    .into_response(),
+            );
+        }
+    }
+    None
+}
+
+async fn api_ai_skill_create(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if let Some(response) = scope_invalid(&map) {
+        return response;
+    }
+    let name = map.get("name").and_then(Value::as_str).unwrap_or("");
+    let content = map.get("content").and_then(Value::as_str).unwrap_or("");
+    let enabled = map.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+    match ai_meta::create_skill(
+        state.storage.config_dir(),
+        name,
+        content,
+        enabled,
+        map.get("scope"),
+    ) {
+        Ok(item) => Json(json!({
+            "item": item,
+            "items": ai_meta::list_skills(state.storage.config_dir())
+        }))
+        .into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_ai_skill_patch(
+    State(state): State<AppState>,
+    UrlPath(sid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = valid_id(&sid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if let Some(response) = scope_invalid(&map) {
+        return response;
+    }
+    let patch: Map<String, Value> = map.into_iter().filter(|(_, v)| !v.is_null()).collect();
+    match ai_meta::update_skill(state.storage.config_dir(), &sid, &Value::Object(patch)) {
+        Ok(item) => Json(json!({
+            "item": item,
+            "items": ai_meta::list_skills(state.storage.config_dir())
+        }))
+        .into_response(),
+        Err(Error::Value(message)) if message.contains("tidak ditemukan") => {
+            detail(StatusCode::NOT_FOUND, &message)
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_ai_skill_delete(
+    State(state): State<AppState>,
+    UrlPath(sid): UrlPath<String>,
+) -> Response {
+    if let Err(response) = valid_id(&sid) {
+        return response;
+    }
+    match ai_meta::delete_skill(state.storage.config_dir(), &sid) {
+        Ok(()) => Json(json!({
+            "ok": true,
+            "items": ai_meta::list_skills(state.storage.config_dir())
+        }))
+        .into_response(),
+        // web.py: ValueError apa pun di delete -> 404.
+        Err(Error::Value(message)) => detail(StatusCode::NOT_FOUND, &message),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_sfx_library(State(state): State<AppState>) -> Response {
+    match sfx::sfx_library(&state.storage) {
+        Ok(value) => Json(json!({"sfx": value})).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_sfx_builtin(
+    State(state): State<AppState>,
+    UrlPath(sfx_id): UrlPath<String>,
+) -> Response {
+    match sfx::ensure_sfx(&state.storage, &sfx_id) {
+        Ok(path) => serve_file(&path, false).await,
+        Err(Error::Value(message)) => detail(StatusCode::NOT_FOUND, &message),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_layout_presets(State(state): State<AppState>) -> Json<Value> {
+    Json(presets::list_presets(
+        state.storage.config_dir(),
+        "layout-presets.json",
+        "layout",
+        "layout",
+    ))
+}
+
+async fn api_split_presets(State(state): State<AppState>) -> Json<Value> {
+    Json(presets::list_presets(
+        state.storage.config_dir(),
+        "split-presets.json",
+        "split",
+        "split",
+    ))
+}
+
+async fn preset_create(state: &AppState, body: &Bytes, kind: &str) -> Response {
+    let map = match body_object(body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let name = map.get("name").and_then(Value::as_str).unwrap_or("");
+    let (filename, field) = if kind == "layout" {
+        ("layout-presets.json", "layout")
+    } else {
+        ("split-presets.json", "split")
+    };
+    let value = map.get(field).cloned().unwrap_or_else(|| json!({}));
+    match presets::save_preset(
+        state.storage.config_dir(),
+        filename,
+        field,
+        kind,
+        name,
+        &value,
+    ) {
+        Ok(preset) => Json(preset).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_layout_preset_create(State(state): State<AppState>, body: Bytes) -> Response {
+    preset_create(&state, &body, "layout").await
+}
+
+async fn api_split_preset_create(State(state): State<AppState>, body: Bytes) -> Response {
+    preset_create(&state, &body, "split").await
+}
+
+async fn preset_delete(state: &AppState, preset_id: &str, kind: &str) -> Response {
+    if let Err(response) = valid_id(preset_id) {
+        return response;
+    }
+    let (filename, field) = if kind == "layout" {
+        ("layout-presets.json", "layout")
+    } else {
+        ("split-presets.json", "split")
+    };
+    match presets::delete_preset(state.storage.config_dir(), filename, field, kind, preset_id) {
+        Ok(value) => Json(value).into_response(),
+        Err(Error::Value(message)) if message == "__preset_not_found__" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_layout_preset_delete(
+    State(state): State<AppState>,
+    UrlPath(preset_id): UrlPath<String>,
+) -> Response {
+    preset_delete(&state, &preset_id, "layout").await
+}
+
+async fn api_split_preset_delete(
+    State(state): State<AppState>,
+    UrlPath(preset_id): UrlPath<String>,
+) -> Response {
+    preset_delete(&state, &preset_id, "split").await
+}
+
+fn lang_valid(lang: &str) -> bool {
+    // ^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$
+    let (head, tail) = match lang.split_once('-') {
+        Some((h, t)) => (h, Some(t)),
+        None => (lang, None),
+    };
+    (2..=3).contains(&head.len())
+        && head.chars().all(|c| c.is_ascii_lowercase())
+        && tail.is_none_or(|t| {
+            (2..=8).contains(&t.len()) && t.chars().all(|c| c.is_ascii_alphabetic())
+        })
+}
+
+async fn api_words(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let lang = query.get("lang").map_or("", String::as_str);
+    if !lang.is_empty() && !lang_valid(lang) {
+        return bad_request("invalid language");
+    }
+    let project_lang = data.get("language").and_then(Value::as_str).unwrap_or("");
+    let suffix = if !lang.is_empty() && lang != project_lang {
+        format!(".{lang}")
+    } else {
+        String::new()
+    };
+    let dir = match project::project_dir(&state.storage, &pid) {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let path = dir.join(format!("transcript{suffix}.json"));
+    if !path.is_file() {
+        let language = if lang.is_empty() { project_lang } else { lang };
+        return Json(json!({"language": language, "words": []})).into_response();
+    }
+    match config::read_json_file(&path) {
+        Ok(transcript) => {
+            let language = transcript
+                .get("language")
+                .cloned()
+                .unwrap_or_else(|| json!(lang));
+            Json(json!({
+                "language": language,
+                "words": captions::flatten_words(&transcript)
+            }))
+            .into_response()
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+/// Hook/speakers/subtitles: validasi + load sama asli; eksekusi pipeline
+/// wave 7, jadi project yang ada menjawab 501 jujur (bukan pura sukses).
+async fn clip_pipeline_stub(state: &AppState, pid: &str, route: &str) -> Response {
+    if let Err(response) = load_project(state, pid) {
+        return response;
+    }
+    detail(
+        StatusCode::NOT_IMPLEMENTED,
+        &format!("route belum diport ke Rust: POST {route}"),
+    )
+}
+
+async fn api_clip_hook(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    let route = format!("/api/projects/{pid}/clips/{cid}/hook");
+    clip_pipeline_stub(&state, &pid, &route).await
+}
+
+async fn api_clip_speakers(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    if let Ok(map) = body_object(&body) {
+        if let Some(lang) = map.get("lang").and_then(Value::as_str) {
+            if !lang.is_empty() && !lang_valid(lang) {
+                return validation_ctx(
+                    "lang",
+                    "string_pattern_mismatch",
+                    "String should match pattern '^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$'",
+                    json!(lang),
+                    json!({"pattern": "^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$"}),
+                );
+            }
+        }
+    }
+    let route = format!("/api/projects/{pid}/clips/{cid}/speakers");
+    clip_pipeline_stub(&state, &pid, &route).await
+}
+
+async fn api_clip_subtitles(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    if let Ok(map) = body_object(&body) {
+        if let Some(fmt) = map.get("fmt").and_then(Value::as_str) {
+            if !matches!(fmt, "srt" | "ass") {
+                return validation_ctx(
+                    "fmt",
+                    "literal_error",
+                    "Input should be 'srt' or 'ass'",
+                    json!(fmt),
+                    json!({"expected": "'srt' or 'ass'"}),
+                );
+            }
+        }
+    }
+    let route = format!("/api/projects/{pid}/clips/{cid}/subtitles");
+    clip_pipeline_stub(&state, &pid, &route).await
 }
 
 // ---------------------------------------------------------------- PATCH project
@@ -2103,6 +2605,51 @@ mod tests {
         assert_eq!(cfg["storage"]["mode"], "isolated");
         assert_eq!(cfg["editor"]["undo_limit"], 100);
         assert_eq!(cfg["keybindings"], json!({}));
+    }
+
+    #[test]
+    fn save_settings_localhost_key_tetap_terenkripsi() {
+        // Tanpa pengecualian localhost (Sul 2026-12-31): key provider
+        // custom 127.0.0.1 tetap ciphertext di credentials.json,
+        // .env bersih, API hanya has_key + hint.
+        let dir = config::temp_dir("settings-localhost");
+        let state = AppState {
+            static_dir: dir.clone(),
+            storage: Storage::at(dir.clone()),
+        };
+        let fake = "sk-test-FAKE-localhost-1234WXYZ";
+        let body = Bytes::from(
+            json!({
+                "provider": "custom",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model": "llama-test",
+                "api_key": fake
+            })
+            .to_string(),
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let response = runtime.block_on(api_save_settings(State(state.clone()), body));
+        assert_eq!(response.status(), StatusCode::OK);
+        let credentials = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
+        assert!(!credentials.contains(fake), "key localhost plaintext");
+        let env = std::fs::read_to_string(dir.join(".env")).unwrap();
+        assert!(!env.contains(fake));
+        assert!(!env.contains("API_KEY"), ".env masih simpan key: {env}");
+        assert!(env.contains("LLM_PROVIDER=custom"));
+        let cfg = config_json(&state);
+        assert_eq!(cfg["has_key"], true);
+        assert_eq!(cfg["key_hint"], "WXYZ");
+        assert!(!cfg.to_string().contains(fake));
+        for key in [
+            "LLM_PROVIDER",
+            "LLM_BASE_URL",
+            "LLM_MODEL",
+            "LLM_FALLBACK_MODE",
+        ] {
+            std::env::remove_var(key);
+        }
     }
 
     #[test]

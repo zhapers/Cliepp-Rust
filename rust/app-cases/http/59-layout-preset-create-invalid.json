@@ -1,0 +1,16 @@
+{
+  "name": "layout-preset-create-invalid",
+  "method": "POST",
+  "path": "/api/layout-presets",
+  "request_body": {
+    "name": "Preset Ngawur",
+    "layout": {
+      "bg": "ngawur"
+    }
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid layout bg"
+  }
+}

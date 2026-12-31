@@ -140,6 +140,33 @@ Cliepp mendukung **Windows 10 (64-bit) ke atas** (Windows 10 versi 1809+ dan Win
 - File video lokal hanya direferensikan, tidak disalin, sehingga menghapus project tidak menghapus video asli.
 - Format project dan pengaturan tetap kompatibel dengan versi Python.
 
+### Portable vs Installer
+
+Dua hal berbeda, disengaja:
+
+| | **Portable (zip)** | **Installer (menyusul)** |
+|---|---|---|
+| Install | Ekstrak folder, jalan | Install ke Program Files |
+| Menulis di luar foldernya | **Tidak pernah** — tanpa registry, AppData, shortcut, service, scheduled task, autostart | Program Files + shortcut opsional + entri uninstall |
+| Data | Semua di `.\data` di dalam folder | `%LOCALAPPDATA%\Cliepp`, terpisah dari program |
+| Hapus | **Hapus folder = bersih total** | Uninstaller resmi Windows; tanya data user hapus/simpan (default simpan, path disebutkan) |
+| Autostart / service | **Tidak pernah, bentuk apa pun** | Hanya bila kamu centang eksplisit saat install (default tidak); uninstaller menghapusnya |
+
+Satu pengecualian jujur: **Microsoft Edge WebView2 Runtime** adalah komponen sistem Microsoft (bawaan Windows 11 dan mayoritas Windows 10 ter-update). Cliepp tidak menginstall-nya diam-diam — bila belum ada, app memberi tahu dan kamu yang memutuskan.
+
+API key yang kamu masukkan disimpan **terenkripsi ganda** (AEAD level app + kunci dibungkus DPAPI Windows), termasuk key AI lokal seperti Ollama/LM Studio — tanpa pengecualian localhost, tidak pernah plaintext di `.env`. Folder portable pindah user/mesin Windows lain berarti key tidak terbaca di sana; masukkan ulang.
+
+### Struktur Repo
+
+```text
+assets/      gambar README
+static/      frontend vendor utuh, fonts/ di dalamnya
+rust/app/    crate Rust: modul per domain di src/
+rust/app-cases/  rekaman perilaku asli (cli/, http/)
+rust/research/   riset dependensi
+packaging/   salinan workflow portable, script decode aset, hooks
+```
+
 <a name="build"></a>
 ## 🧑‍💻 Build dari Kode Sumber
 

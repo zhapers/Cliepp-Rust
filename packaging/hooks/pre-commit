@@ -1,0 +1,56 @@
+#!/bin/sh
+# Secret scan for staged files. Not installed automatically; enable with:
+#   git config core.hooksPath packaging/hooks
+# Blocks the commit (exit 1) when a staged file matches a known secret
+# pattern. Prints file + pattern name only, never the matched value.
+# This is a safety net, not a guarantee: also read `git diff --staged`.
+
+# name|extended-regex pairs, one per line
+patterns='openai-style-key|sk-[A-Za-z0-9_-]{20,}
+github-token|gh[pousr]_[A-Za-z0-9]{20,}
+github-pat|github_pat_[A-Za-z0-9_]{20,}
+aws-access-key|AKIA[0-9A-Z]{16}
+google-api-key|AIza[0-9A-Za-z_-]{20,}
+private-key-pem|-----BEGIN [A-Z ]*PRIVATE KEY-----
+bearer-token|Bearer [A-Za-z0-9._-]{20,}'
+
+assignment_re='(api[_-]?key|secret|token|password|passwd)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{8,}["'"'"']'
+# Obvious placeholders are not secrets.
+allow_re='YOUR_|_HERE|EXAMPLE|FAKE|not-real|placeholder|test-key|xxxx|<[a-z_-]+>'
+
+fail=0
+files=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$files" ] && exit 0
+
+for file in $files; do
+    case "$file" in
+        packaging/hooks/pre-commit|*.b64|Cargo.lock) continue ;;
+    esac
+    content=$(git show ":$file" 2>/dev/null) || continue
+    # Skip binary content.
+    printf '%s' "$content" | grep -Iq . || continue
+
+    old_ifs=$IFS; IFS='
+'
+    for entry in $patterns; do
+        name=${entry%%|*}; regex=${entry#*|}
+        if printf '%s\n' "$content" | grep -E -e "$regex" | grep -Eviq -e "$allow_re"; then
+            echo "pre-commit: possible secret ($name) in staged file: $file" >&2
+            fail=1
+        fi
+    done
+    IFS=$old_ifs
+
+    if printf '%s\n' "$content" | grep -Eiq -e "$assignment_re" &&
+       printf '%s\n' "$content" | grep -Ei -e "$assignment_re" | grep -Eviq -e "$allow_re"; then
+        echo "pre-commit: possible secret (credential assignment) in staged file: $file" >&2
+        fail=1
+    fi
+done
+
+if [ "$fail" -ne 0 ]; then
+    echo "pre-commit: commit blocked. Remove the secret; if it was ever pushed," >&2
+    echo "rotate/revoke it immediately, then tell the maintainer (CONTRIBUTING.md)." >&2
+    exit 1
+fi
+exit 0

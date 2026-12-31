@@ -1,45 +1,39 @@
-# Handoff wave 1 -> wave 2 (2026-12-31)
+# Handoff wave 2 -> wave 3 (2026-12-31)
 
-Baca dulu: MAP.md, DECISIONS.md (ADR-001..013), ROUTES.md, riset relevan.
-Skill: rust-anything whole-app, ponytail, caveman, rust-app-development,
-portable-desktop-app-releases, cli-anything. Taste/Impeccable tidak.
+Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..019),
+ROUTES.md. Skill: rust-app-development wajib pertama, rust-anything,
+ponytail, caveman, cli-anything. Taste/Impeccable tidak (UI utuh).
 
 ## Posisi
-- Wave 1 checkpoint. Belum commit/push oleh koordinator; parent publish
-  sesudah secret scan (hasil wave 1: 0 temuan).
-- Repo publik https://github.com/zhapers/Cliepp-Rust, wave 0 terpush
-  7d04d30. Working copy ~/workspace/projects/Cliepp-Rust.
-- Rust 6.856 baris: config 2.278, storage 1.432, project 729,
-  media 291, main 2.126. Dep tetap axum/tokio/serde_json, baru 0.
-- Route 20/96 ter-wire, fallback 76/96 = 79,2% (501 route dikenal,
-  404 route ngawur, 405 bentuk FastAPI).
-- cargo test 25/25, clippy -D warnings bersih, fmt bersih. Linux saja;
-  kode Windows (FFI drives, font registry) belum terkompilasi target
-  Windows, belum tes PC Sul.
-- Rekaman HTTP asli 33 kasus app-cases/http/ (fastapi 0.170.8 venv
-  ~/workspace/tools/cliepp-venv, CLIPX_HOME kosong). Replay: 14/33
-  persis, 3 asli-500-Linux vs Rust-200, 14 belum terport, 2 body 422
-  aproksimasi.
-- Obligations 1.169 blocker / 1.163 tanpa kasus, scope clipx/ saja
-  (obligations-source.toml di rust/ ini + salinan di repo asli rust/).
-  Kasus HTTP belum terhitung tool; satukan lokasi kasus bila Sul setuju.
-- static/ teks 11 file hash sama asli. Binary belum masuk repo:
-  fonts/*.woff2 (8), cliepp.png, cliepp.ico. Rencana GT-Review: simpan
-  .b64 teks, decode saat packaging/CI; atau Sul upload binary via web.
-  Sampai itu, font UI + logo/favicon 404 dari static repo sendiri
-  (fallback dev clipx/static menutupinya di VM).
+- Wave 2 checkpoint, belum commit/push koordinator; parent publish
+  sesudah secret scan. Repo publik zhapers/Cliepp-Rust, wave 1 09cfff8.
+- Route 38/96, fallback 58/96 = 60,4%. Replay HTTP 64/77 (baru 44/44).
+- cargo test 66/66, clippy -D warnings bersih, fmt bersih. Linux saja.
+- Modul: captions 3.402, timeline 1.433, ai_meta 1.215, hook 947,
+  speakers 882, sfx 771, credentials 704, posts 634, presets ~330.
+- Kredensial enkripsi ganda (ADR-014) + migrasi .env; DPAPI Windows
+  belum terkompilasi/terverifikasi, tunggu Actions + PC Sul.
+- Portable sungguhan ADR-015 teruji folder sementara: data di .\data,
+  fake HOME/AppData kosong, proses tertinggal 0, plaintext key tidak
+  ditemukan. Zip workflow sekarang menyertakan portable.txt.
+- Leak ADR-016: cache font dibatasi 32 family; soak RSS plateau
+  53,7 MB sesudah warmup 10k request, datar 20k-30k. Bukan klaim
+  bebas leak; audit lagi wave transcribe/face/render.
+- Obligations 1.146 blocker / 1.140 tanpa kasus, 0 waived.
+- Binary static .b64 round-trip 10/10; workflow+gitleaks belum aktif
+  (Sul masukkan .github/workflows/ + Secret scanning/Push protection).
 
 ## Gap jujur
-- Fonts Windows registry HKLM/HKCU belum dibaca (scan folder saja).
-- Guard job aktif 409 storage/migrate belum terpicu (jobs wave 7).
-- Renders range cutoff UTC; 422 pydantic aproksimasi; error JSON korup
-  teks serde. .env root dev Python tidak dibaca. desktop:false.
-- config/fonts/gpu bentuk sukses Windows belum terekam (asli crash
-  Linux winreg/creationflags); Rust menjawab 200/501 apa adanya.
+- Hook/speakers/subtitles eksekusi pipeline belum (501 sesudah load).
+- Teks UI lama "disimpan dalam .env" salah sejak ADR-014; ubah teks
+  frontend minimal perlu keputusan Sul (frontend utuh ADR-001).
+- Font registry Windows + DPAPI cfg(windows) belum compile Windows.
+- SFX noise tidak byte-sama (asli hash() teracak per proses).
+- 422 pydantic sebagian aproksimasi; renders cutoff UTC.
 
-## Wave 2 berikutnya (teks)
-hook, posts, sfx, ai_meta, captions, timeline, speakers + route-nya
-(ai usage/prefs/skills, sfx library, layout/split presets bila reframe
-parsial cukup, words). captions->vfx->reframe sirkular: ambil bagian
-captions yang tidak butuh vfx dulu, catat sisanya. Rekam route wave 2
-dari venv yang sama (numpy untuk sfx butuh izin Sul). Checkpoint lagi.
+## Wave 3 berikutnya (AI)
+llm 552: provider OpenAI-compatible, fallback model, usage record
+(ai_meta extract/record/prompt sudah siap), route settings/test +
+projects analyze/clips yang tidak butuh transcribe/render. Kunci
+preset whisper GGML sebelum wave 4, model ONNX sebelum wave 5.
+Checkpoint lagi, secret scan sebelum publish.

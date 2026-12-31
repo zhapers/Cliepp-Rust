@@ -1,0 +1,13 @@
+{
+  "name": "ai-skills-patch-not-found",
+  "method": "PATCH",
+  "path": "/api/ai/skills/abcdef123456",
+  "request_body": {
+    "enabled": true
+  },
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Skill tidak ditemukan"
+  }
+}

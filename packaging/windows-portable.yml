@@ -1,0 +1,87 @@
+# Salinan workflow CI Cliepp-Rust. BELUM AKTIF: file ini sengaja disimpan di
+# packaging/, bukan .github/workflows/, karena Muse GitHub App tidak bisa
+# push .github/workflows/* (403, terbukti di GT-Review). Aktif hanya sesudah
+# Sul memasukkannya ke .github/workflows/windows-portable.yml lewat browser
+# GitHub. Jangan klaim CI jalan sebelum itu.
+#
+# Artefak PORTABLE (zip folder) saja di job ini. INSTALLER NSIS artefak
+# terpisah menyusul sesudah shell Tauri (ADR-015), jangan dicampur.
+# Sesudah aktif: push main = build + artifact zip sementara, tag v* = build
+# + GitHub Release permanen, workflow_dispatch = build manual, dan job
+# secret-scan (gitleaks) jalan di push + pull_request, gagal bila ada
+# temuan kredensial. Job itu pun belum aktif sampai file ini masuk
+# .github/workflows/; perlindungan kontributor lokal ada di
+# packaging/hooks/pre-commit + CONTRIBUTING.md.
+name: windows-portable
+
+"on":
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-portable:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: write # hanya untuk membuat Release saat tag v*
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Binary static (woff2/png/ico) tersimpan sebagai teks .b64 di repo;
+      # decode ke lokasi asal sebelum rakit folder portable.
+      - name: Decode static assets (.b64)
+        run: python packaging/decode-assets.py
+
+      - name: Test (rust/app)
+        run: cargo test --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Build release (rust/app)
+        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Rakit folder portable Cliepp/
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Cliepp/static | Out-Null
+          Copy-Item rust/app/target/release/cliepp.exe Cliepp/Cliepp.exe
+          # static/ utuh kecuali file .b64 sumbernya
+          robocopy static Cliepp/static /E /XF *.b64
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          Copy-Item README.md Cliepp/README.md
+          # portable.txt penanda mode portable sungguhan (ADR-015):
+          # tanpa ini app menulis ke %LOCALAPPDATA%, bukan .\data
+          New-Item -ItemType File Cliepp/portable.txt | Out-Null
+          Compress-Archive -Path Cliepp -DestinationPath Cliepp-windows-portable.zip -Force
+          Get-ChildItem -Recurse Cliepp | Select-Object FullName, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Cliepp-windows-portable
+          path: Cliepp-windows-portable.zip
+          if-no-files-found: error
+
+      # Release permanen hanya saat tag v*, bukan tiap push.
+      - name: Release (tag v* saja)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Cliepp-windows-portable.zip
+
+  # Scan kredensial bocor (API key/token/cookie) di history + diff PR.
+  # Gagal (exit non-zero) bila gitleaks menemukan apa pun.
+  secret-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # gitleaks butuh history penuh
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

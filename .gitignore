@@ -1,6 +1,38 @@
+# Build artifacts
 target/
 *.zip
 dist-portable/
-.env
-.env.*
-!.env.example
+Cliepp/
+
+# --- Credentials: NEVER commit, at any depth ---
+# Plaintext, encrypted ciphertext, cookies, tokens: all ignored.
+# .gitignore does not protect files already tracked; see CONTRIBUTING.md.
+**/.env
+**/.env.*
+!**/.env.example
+**/.envrc
+**/credentials.json
+**/*credentials*.json
+**/*credential*.json
+**/ai-provider.json
+**/ai-provider.json.*
+**/*secret*.json
+**/secrets.*
+**/*token*.json
+**/cookies.txt
+**/*cookies*.json
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+# Local config that may hold secrets
+**/config.local.*
+**/*.local.json
+**/*.local.toml
+# Runtime/user data (projects, settings, stored credentials live here)
+**/data/
+
+# Hasil decode packaging/decode-assets.py dari static/**/*.b64 (binary, jangan commit)
+static/fonts/*.woff2
+static/cliepp.png
+static/cliepp.ico

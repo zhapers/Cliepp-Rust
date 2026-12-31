@@ -1,0 +1,11 @@
+{
+  "name": "words-invalid-lang-project-not-found",
+  "method": "GET",
+  "path": "/api/projects/abcdef/words?lang=!!",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "project or file not found"
+  }
+}

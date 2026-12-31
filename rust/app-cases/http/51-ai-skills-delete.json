@@ -1,0 +1,12 @@
+{
+  "name": "ai-skills-delete",
+  "method": "DELETE",
+  "path": "/api/ai/skills/<skill-id>",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true,
+    "items": []
+  }
+}

@@ -138,3 +138,82 @@ Decision: Tidak dibuat. Route belum terport tetap 501 JSON menyebut
 route sampai wave-nya tiba.
 Consequences: Fallback rate terukur dari ROUTES.md; app Rust belum
 pengganti penuh sampai route inti selesai.
+
+## ADR-014: Kredensial lokal enkripsi ganda, tanpa pengecualian localhost
+Status: accepted (2026-12-31, aturan Sul)
+Context: Sul: "data kredensial yang tersimpan di lokal itu harus di
+enkripsi ganda", termasuk provider lokal Ollama/LM Studio/9Router.
+Sebelumnya API key plaintext di .env.
+Decision: Lapisan 1 XChaCha20-Poly1305 (data key acak 256-bit per
+instalasi, nonce acak per secret, AAD mengikat nama field; nonce
+192-bit aman diacak murni, pure-Rust). Lapisan 2 data key dibungkus
+Windows DPAPI scope user; credentials.json berversi. Non-Windows dev:
+file kunci terpisah 0600, diakui lebih lemah. Berlaku semua provider
++ field kredensial masa depan (cookie file path bukan isi cookie).
+Tidak ada fallback plaintext: enkripsi/DPAPI gagal = simpan ditolak,
+file lama utuh. .env lama dimigrasi sekali lalu baris key dihapus.
+API/log hanya has_key + hint 4 terakhir.
+Consequences: Folder portable pindah user/mesin Windows lain = key
+tidak terbaca (harga DPAPI); pulih = hapus credentials.json, isi
+ulang. Kode DPAPI cfg(windows) verifikasi via Actions + PC Sul.
+
+## ADR-015: Portable sungguhan vs installer
+Status: accepted (2026-12-31, aturan Sul)
+Context: Sul pernah kena app klaim portable tapi menginstall sesuatu;
+service masuk startup pada app portable tidak diterima.
+Decision: PORTABLE: ekstrak, jalan, hapus folder = bersih total.
+Dilarang menulis di luar folder: registry, %LOCALAPPDATA%/%APPDATA%,
+shortcut, Windows service, scheduled task, Run/RunOnce, folder
+Startup, autostart bentuk apa pun, daemon tertinggal. Semua data di
+.\data. App ditutup = semua proses anak (ffmpeg/yt-dlp/server) mati.
+WebView2 Runtime komponen sistem Microsoft dinyatakan jujur, tidak
+diinstall diam-diam; user yang memutuskan install bila belum ada.
+INSTALLER (NSIS Tauri, nanti): Program Files, shortcut opsional,
+uninstaller resmi Windows, data %LOCALAPPDATA%\Cliepp terpisah;
+autostart/service hanya centang eksplisit user (default tidak) dan
+uninstaller menghapusnya; uninstall tanya data user hapus/simpan,
+default simpan + path disebutkan.
+Consequences: Audit path tulis tiap wave; zip portable wajib berisi
+portable.txt; artefak portable vs installer terpisah di workflow.
+
+## ADR-016: Memory leak diwaspadai
+Status: accepted (2026-12-31, aturan Sul)
+Context: App desktop jalan lama, render/transkrip buffer besar.
+Decision: Setiap cache/queue batas ukuran + eviction; job selesai/
+gagal dibersihkan registry sesudah TTL; cancel membunuh process tree
+dan reap; buffer video/audio stream/drop eksplisit; session model
+whisper/ort release saat idle/selesai; Box::leak/mem::forget dilarang
+tanpa alasan tertulis; Rc/Arc cycle dilarang. Soak test RSS dilaporkan
+angka + metode, tidak klaim "tidak leak" mutlak.
+Consequences: Checklist audit tiap wave, terutama transcribe/face/
+render (frame buffer, model session, ffmpeg pipe).
+
+## ADR-017: Binary static .b64 + workflow copy + gitleaks
+Status: accepted (2026-12-31, paket checkpoint wave 1)
+Context: Snapshot push hanya teks; Muse tidak bisa push workflow.
+Decision: woff2/png/ico sebagai .b64 sejajar hasil decode (ter-
+gitignore), packaging/decode-assets.py stdlib round-trip sha256.
+packaging/windows-portable.yml salinan workflow (portable zip +
+secret-scan gitleaks push/PR) belum aktif sampai Sul masukkan ke
+.github/workflows/ via browser. .gitignore diperkeras semua level
+untuk kredensial termasuk ciphertext; CONTRIBUTING + hook pre-commit.
+Consequences: CI belum jalan; perlindungan lokal hook + scan manual.
+
+## ADR-018: Obligations kasus satu lokasi + numpy venv rekam
+Status: accepted (2026-12-31, paket checkpoint wave 1)
+Context: Kasus HTTP di Cliepp-Rust tidak terhitung tool; sfx butuh
+numpy untuk rekam bentuk sukses.
+Decision: rust/obligations.py men-stage clipx asli + kasus terkonversi
+format tool, angka apa adanya tanpa waive/attest/bind. numpy 2.6.0
+ditambah venv rekam terpisah, data sementara tanpa key.
+Consequences: Blocker 1.146 wave 2 (route matched 23/96 di tool;
+route ter-wire nyata 38/96, beda definisi dicatat MAP).
+
+## ADR-019: Struktur repo rapi terkunci
+Status: accepted (2026-12-31, aturan Sul)
+Context: Repo publik, kontributor + AI desktop Sul membaca struktur.
+Decision: Root hanya README EN/ID, AGENTS, CONTRIBUTING, .gitignore,
+.gitleaks.toml; assets/, static/ (fonts/ di dalam), rust/ (app,
+app-cases, research, dokumen MAP/DECISIONS/dkk), packaging/. Modul
+Rust per domain di rust/app/src/. Tidak ada file nyasar/folder kosong.
+Consequences: File baru masuk folder yang sudah ada; AGENTS.md peta.

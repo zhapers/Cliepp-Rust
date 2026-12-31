@@ -1,0 +1,44 @@
+{
+  "name": "ai-skills-create",
+  "method": "POST",
+  "path": "/api/ai/skills",
+  "request_body": {
+    "name": "Skill Uji",
+    "content": "Jawab singkat.",
+    "enabled": true,
+    "scope": [
+      "hook",
+      "translate"
+    ]
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "item": {
+      "id": "<skill-id>",
+      "name": "Skill Uji",
+      "enabled": true,
+      "scope": [
+        "hook",
+        "translate"
+      ],
+      "content": "Jawab singkat.",
+      "approx_tokens": 4,
+      "updated": "<timestamp>"
+    },
+    "items": [
+      {
+        "id": "<skill-id>",
+        "name": "Skill Uji",
+        "enabled": true,
+        "scope": [
+          "hook",
+          "translate"
+        ],
+        "content": "Jawab singkat.",
+        "approx_tokens": 4,
+        "updated": "<timestamp>"
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "ai-skills-patch",
+  "method": "PATCH",
+  "path": "/api/ai/skills/<skill-id>",
+  "request_body": {
+    "name": "Skill Uji 2",
+    "enabled": false,
+    "scope": [
+      "all"
+    ]
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "item": {
+      "id": "<skill-id>",
+      "name": "Skill Uji 2",
+      "enabled": false,
+      "scope": [
+        "all"
+      ],
+      "content": "Jawab singkat.",
+      "approx_tokens": 4,
+      "updated": "<timestamp>"
+    },
+    "items": [
+      {
+        "id": "<skill-id>",
+        "name": "Skill Uji 2",
+        "enabled": false,
+        "scope": [
+          "all"
+        ],
+        "content": "Jawab singkat.",
+        "approx_tokens": 4,
+        "updated": "<timestamp>"
+      }
+    ]
+  }
+}

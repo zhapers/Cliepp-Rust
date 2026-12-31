@@ -4,14 +4,26 @@ version = "0.1.9"
 edition = "2021"
 description = "Cliepp Rust wave 1 core: axum server lokal + CLI, frontend lama utuh"
 
-# Dep seperlunya saja (ponytail); wave 1 tidak menambah dep:
+# Dep seperlunya saja (ponytail):
 # axum = HTTP server pengganti FastAPI/uvicorn (ADR-001)
 # tokio = runtime async axum
 # serde_json = bentuk JSON API sama seperti asli
+# Enkripsi ganda kredensial (aturan Sul 2026-12-31, credentials.rs):
+# chacha20poly1305 = XChaCha20-Poly1305 lapisan 1 (nonce 192-bit acak aman)
+# getrandom = byte acak OS untuk data key + nonce
+# base64 = nonce/ciphertext/wrapped_key di credentials.json
+# windows-sys = DPAPI CryptProtectData lapisan 2, hanya target Windows
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
-serde_json = { version = "1", features = ["preserve_order"] } # urutan key JSON sama handler asli
+# preserve_order: urutan key JSON sama handler asli; float_roundtrip: parse float persis Python
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+chacha20poly1305 = "=0.10.1"
+getrandom = "=0.3.4"
+base64 = "=0.22.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [profile.release]
 strip = true

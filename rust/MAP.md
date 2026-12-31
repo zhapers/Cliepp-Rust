@@ -27,6 +27,12 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-011 obligations scope clipx/
 - ADR-012 CLI --json aditif
 - ADR-013 501 cukup tanpa proxy
+- ADR-014 kredensial enkripsi ganda, tanpa pengecualian localhost
+- ADR-015 portable sungguhan vs installer, tanpa autostart/service
+- ADR-016 memory leak diwaspadai
+- ADR-017 binary static .b64 + workflow copy + gitleaks
+- ADR-018 obligations kasus satu lokasi + numpy venv rekam
+- ADR-019 struktur repo rapi terkunci
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -40,7 +46,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 0 | front door + CLI parse | `rust/app` (main.rs) | done 2026-12-31 |
 | 1 core | config 580 + media 133 (sirkular), storage 837 + project 352 (sirkular) | config, media, storage, project | done 2026-12-31 |
 | 1 core | route settings/storage/projects baca-tulis dasar, fonts | main.rs handler | done 2026-12-31, 20/96 route |
-| 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers | open |
+| 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers, presets, credentials | done 2026-12-31, 38/96 route |
 | 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | open |
 | 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004) | open |
 | 5 vision | face 692, background 227 | face, background (ort, ADR-005) | open |
@@ -100,3 +106,22 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
 - Repo baru + commit/push wave 0 (Sul buat repo nanti, ADR-007).
 - Model custom CT2 (ADR-004), installer (portable dulu), signing exe.
 - Taste/Impeccable selama UI dipertahankan utuh (ADR-001).
+
+## Cakupan wave 2 (terukur 2026-12-31)
+- Route ter-wire 38/96 (+static), fallback 58/96 = 60,4%. Baru: ai
+  usage/reset/pricing/prefs/skills CRUD (9), sfx library/builtin (2),
+  layout/split presets CRUD (6), words (1). Hook/speakers/subtitles
+  error-path sama asli, eksekusi 501 (pipeline wave 7), tidak dihitung.
+- Rekaman HTTP 77 kasus; replay Rust 64/77 persis, kasus baru wave 2
+  44/44. Sisa: 4 asli crash Linux, 7 route belum port, 2 body 422 lama.
+- Modul teks differential: ai_meta/timeline 711/711, captions 199/199
+  (ASS 82/82 byte sama), hook/posts/speakers 542/542, sfx 5 id tanpa
+  noise byte identik (noise asli sendiri tidak deterministik).
+- Kredensial enkripsi ganda ADR-014 jalan + migrasi .env + test
+  localhost; DPAPI cfg(windows) belum terkompilasi Windows.
+- Obligations 1.146 blocker, 1.140 tanpa kasus, route matched tool
+  23/96 (definisi tool), 0 waived/attested/bound.
+- Binary static .b64 round-trip 10/10 sha256; workflow copy + gitleaks
+  belum aktif; portable test folder sementara bersih di luar folder.
+- Soak RSS: 7.028 KB awal -> 53.668 KB sesudah 10k request ->
+  53.784 KB 20k -> 53.784 KB 30k (plateau allocator, bukan monoton).

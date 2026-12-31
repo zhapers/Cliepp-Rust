@@ -1,0 +1,16 @@
+{
+  "name": "split-preset-create-invalid",
+  "method": "POST",
+  "path": "/api/split-presets",
+  "request_body": {
+    "name": "Split Ngawur",
+    "split": {
+      "ratio": 0.9
+    }
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "split ratio needs 0.2..0.8"
+  }
+}

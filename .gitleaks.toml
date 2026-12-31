@@ -1,0 +1,9 @@
+# Allowlist hanya key PALSU test yang jelas (sk-test-FAKE-*).
+# Kredensial asli tetap gagal secret-scan. Lihat CONTRIBUTING.md.
+title = "Cliepp-Rust gitleaks"
+
+[allowlist]
+description = "fake test keys only"
+regexes = [
+  "sk-test-FAKE-[A-Za-z0-9_-]+",
+]

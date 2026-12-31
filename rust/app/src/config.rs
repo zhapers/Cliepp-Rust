@@ -270,11 +270,17 @@ pub fn parse_env_text(text: &str) -> Vec<(String, String)> {
 }
 
 /// Muat .env tanpa menimpa variabel yang sudah ada di environment.
+/// Baris kredensial tidak pernah dimuat ke environment proses: secret
+/// hanya hidup di `credentials.json` terenkripsi ganda (credentials.rs)
+/// dan dimigrasi keluar dari `.env` oleh `load_settings_at`.
 pub fn load_env_at(path: &Path) {
     let Ok(text) = std::fs::read_to_string(path) else {
         return;
     };
     for (key, value) in parse_env_text(&text) {
+        if crate::credentials::is_secret_env_key(&key) {
+            continue;
+        }
         if std::env::var_os(&key).is_none() {
             std::env::set_var(&key, value);
         }
@@ -287,8 +293,19 @@ pub fn load_env() {
 
 /// Padanan `save_env`: update key di tempat (baris lain utuh),
 /// key baru ditambah di akhir, environment hidup ikut diperbarui.
-/// Nilai tidak pernah di-log.
+/// Nilai tidak pernah di-log. Key kredensial ditolak keras: secret
+/// hanya boleh lewat `credentials::save_secret` (enkripsi ganda,
+/// tanpa pengecualian localhost), tidak ada fallback plaintext.
 pub fn save_env_at(path: &Path, updates: &[(String, String)]) -> Result<()> {
+    if let Some((key, _)) = updates
+        .iter()
+        .find(|(key, _)| crate::credentials::is_secret_env_key(key))
+    {
+        return Err(Error::Runtime(format!(
+            "{}: {key} adalah kredensial dan tidak boleh disimpan plaintext di .env; gunakan penyimpanan terenkripsi",
+            path.display()
+        )));
+    }
     let mut lines: Vec<String> = std::fs::read_to_string(path)
         .map(|text| text.lines().map(str::to_string).collect())
         .unwrap_or_default();
@@ -378,13 +395,17 @@ pub fn providers_json() -> Value {
     Value::Object(map)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[allow(dead_code)] // field lengkap Settings asli, sebagian wave berikut
 pub struct Settings {
     pub provider: String,
     pub base_url: String,
     pub model: String,
     pub api_key: String,
+    /// Error buka/migrasi kredensial (path + sebab, tanpa secret).
+    /// `api_key` kosong bila ini terisi; simpan berikutnya akan ditolak
+    /// sampai file kredensial diperbaiki, tidak ditimpa diam-diam.
+    pub api_key_error: Option<String>,
     pub min_seconds: f64,
     pub max_seconds: f64,
     pub clip_count: i64,
@@ -397,6 +418,38 @@ pub struct Settings {
     pub fallback_models: Vec<String>,
     pub fallback_mode: String,
     pub output_dir: String,
+}
+
+/// Debug manual: `api_key` selalu `<redacted>`, tidak pernah bocor log.
+impl fmt::Debug for Settings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Settings")
+            .field("provider", &self.provider)
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field(
+                "api_key",
+                &if self.api_key.is_empty() {
+                    ""
+                } else {
+                    "<redacted>"
+                },
+            )
+            .field("api_key_error", &self.api_key_error)
+            .field("min_seconds", &self.min_seconds)
+            .field("max_seconds", &self.max_seconds)
+            .field("clip_count", &self.clip_count)
+            .field("whisper_model", &self.whisper_model)
+            .field("whisper_device", &self.whisper_device)
+            .field("whisper_compute", &self.whisper_compute)
+            .field("whisper_dir", &self.whisper_dir)
+            .field("reframe", &self.reframe)
+            .field("title_language", &self.title_language)
+            .field("fallback_models", &self.fallback_models)
+            .field("fallback_mode", &self.fallback_mode)
+            .field("output_dir", &self.output_dir)
+            .finish()
+    }
 }
 
 impl Settings {
@@ -438,14 +491,37 @@ fn env_nonempty(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
-/// Padanan `load_settings` config.py (env file di APP_DIR).
+/// Padanan `load_settings` config.py (env file di APP_DIR), kecuali
+/// kredensial: key dibaca dari `credentials.json` terenkripsi ganda,
+/// bukan `.env`. Key plaintext lama di `.env` dimigrasi sekali di sini
+/// (dienkripsi, barisnya dihapus); migrasi/dekripsi gagal = `api_key`
+/// kosong + `api_key_error` menyebut path, tanpa fallback plaintext.
+/// Environment proses yang user set sendiri (shell) tetap dihormati
+/// sebagai sumber terakhir bila belum ada key tersimpan; app tidak
+/// pernah menulis secret ke environment maupun `.env`.
+#[allow(dead_code)] // jalur CLI wave berikut; route pakai load_settings_at
 pub fn load_settings(
     provider: Option<&str>,
     base_url: Option<&str>,
     model: Option<&str>,
     api_key: Option<&str>,
 ) -> Settings {
-    load_env();
+    load_settings_at(&app_dir(), provider, base_url, model, api_key)
+}
+
+pub fn load_settings_at(
+    dir: &Path,
+    provider: Option<&str>,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    api_key: Option<&str>,
+) -> Settings {
+    let mut api_key_error: Option<String> = None;
+    if let Err(error) = crate::credentials::migrate_env_secrets(dir) {
+        eprintln!("kredensial: {error}");
+        api_key_error = Some(error.to_string());
+    }
+    load_env_at(&dir.join(".env"));
     let name = provider
         .map(str::to_string)
         .filter(|v| !v.is_empty())
@@ -453,9 +529,33 @@ pub fn load_settings(
         .unwrap_or_else(|| "openai".to_string())
         .to_lowercase();
     let preset = provider_preset(&name);
+    // Urutan field tersimpan sama urutan env lama: LLM_API_KEY,
+    // key provider, lalu OPENAI_API_KEY khusus custom.
+    let mut stored: Option<String> = None;
+    if api_key_error.is_none() {
+        let mut fields = vec!["LLM_API_KEY", preset.key_env];
+        if name == "custom" {
+            fields.push("OPENAI_API_KEY");
+        }
+        for field in fields {
+            match crate::credentials::load_secret(dir, field) {
+                Ok(Some(value)) if !value.is_empty() => {
+                    stored = Some(value);
+                    break;
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    eprintln!("kredensial: {error}");
+                    api_key_error = Some(error.to_string());
+                    break;
+                }
+            }
+        }
+    }
     let key = api_key
         .map(str::to_string)
         .filter(|v| !v.is_empty())
+        .or(stored)
         .or_else(|| env_nonempty("LLM_API_KEY"))
         .or_else(|| env_nonempty(preset.key_env))
         .or_else(|| {
@@ -479,6 +579,7 @@ pub fn load_settings(
             .or_else(|| env_nonempty("LLM_MODEL"))
             .unwrap_or_else(|| preset.model.to_string()),
         api_key: key,
+        api_key_error,
         min_seconds: env_or("CLIP_MIN_SECONDS", "30").parse().unwrap_or(30.0),
         max_seconds: env_or("CLIP_MAX_SECONDS", "90").parse().unwrap_or(90.0),
         clip_count: env_or("CLIP_COUNT", "5").parse().unwrap_or(5),
@@ -2113,12 +2214,46 @@ mod tests {
     }
 
     #[test]
+    fn env_save_rejects_secret_plaintext() {
+        let dir = temp_dir("env-secret");
+        let path = dir.join(".env");
+        std::fs::write(&path, "LLM_MODEL=lama\n").unwrap();
+        let err = save_env_at(
+            &path,
+            &[("LLM_API_KEY".into(), "sk-test-FAKE-1234567890".into())],
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("tidak boleh disimpan plaintext"),
+            "{err}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "LLM_MODEL=lama\n");
+        assert!(std::env::var_os("LLM_API_KEY").is_none_or(|v| v != "sk-test-FAKE-1234567890"));
+    }
+
+    #[test]
+    fn settings_debug_redacts_api_key() {
+        let mut settings = load_settings_at(
+            &temp_dir("debug-redact"),
+            Some("custom"),
+            Some("http://127.0.0.1:11434/v1"),
+            Some("m"),
+            Some("sk-test-FAKE-1234567890abcd"),
+        );
+        settings.api_key = "sk-test-FAKE-1234567890abcd".into();
+        let debug = format!("{settings:?}");
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("FAKE"), "{debug}");
+    }
+
+    #[test]
     fn settings_clamp_dedup_fallback() {
         let mut settings = Settings {
             provider: "custom".into(),
             base_url: "http://127.0.0.1:1/v1".into(),
             model: "m1".into(),
             api_key: String::new(),
+            api_key_error: None,
             min_seconds: 1.0,
             max_seconds: 9999.0,
             clip_count: 5,

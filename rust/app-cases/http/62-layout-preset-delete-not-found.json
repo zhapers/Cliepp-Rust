@@ -1,0 +1,11 @@
+{
+  "name": "layout-preset-delete-not-found",
+  "method": "DELETE",
+  "path": "/api/layout-presets/abcdef123456",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "item not found"
+  }
+}
