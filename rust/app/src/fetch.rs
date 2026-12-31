@@ -297,7 +297,8 @@ mod tests {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         assert!(text.contains(&"bv*[height<=1080]+ba/b[height<=1080]".to_string()));
-        assert!(text.contains(&"/tmp/impor/%(id)s.%(ext)s".to_string()));
+        let expected = Path::new("/tmp/impor").join("%(id)s.%(ext)s");
+        assert!(text.contains(&expected.to_string_lossy().into_owned()));
         assert_eq!(text.last().unwrap(), "https://example.com/v");
         assert_eq!(progress_fraction("[download]  45.2% of 10MiB"), Some(0.452));
         assert_eq!(progress_fraction("[Merger] Merging formats"), None);
