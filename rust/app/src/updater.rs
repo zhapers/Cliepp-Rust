@@ -1179,8 +1179,13 @@ mod tests {
         assert!(updates.join("apply-error.txt").is_file());
         assert!(updates.join("apply.log").is_file());
         assert_eq!(removed.len(), 3);
-        // Tanpa staged aktif: apply-error ikut dibuang.
-        std::fs::remove_file(updates.join(STAGED_FILE)).unwrap();
+        // Tanpa staged aktif (staged.json yatim ditolak read_staged):
+        // staged.json, apply-error, stage-9.9.9 ikut dibuang.
+        std::fs::write(
+            updates.join(STAGED_FILE),
+            json!({"version": "0.0.1", "source_dir": "x"}).to_string(),
+        )
+        .unwrap();
         let removed = sweep_updates(&storage);
         assert!(removed.contains(&"apply-error.txt".to_string()));
         assert!(removed.contains(&"stage-9.9.9".to_string()));
