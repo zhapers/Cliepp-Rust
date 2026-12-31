@@ -18,7 +18,7 @@
 .studio-body{grid-template-columns:300px minmax(0,1fr)}
 .studio-library{background:var(--bg-surface)}
 .w9-lib{padding:14px 12px 10px;border-bottom:1px solid var(--line);display:grid;gap:10px}
-.w9-lib h3,.w9-tr h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);margin:2px 2px 0}
+.w9-lib h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);margin:2px 2px 0}
 .w9-nav{display:grid;gap:2px}
 .w9-nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;
   padding:8px 10px;border:0;border-radius:9px;background:none;color:var(--ink);font-size:14px;cursor:pointer;text-align:left}
@@ -38,10 +38,14 @@
 .w9-folder-row>button[data-folder]{flex:1;min-width:0}
 .w9-nav button.w9-folder-act{width:28px;flex:none;justify-content:center;padding:8px 0;color:var(--text-muted);font-size:13px}
 .w9-nav button.w9-folder-act:hover{color:var(--ink)}
-/* transcript kanan */
-.w9-tr{border-bottom:1px solid var(--line);padding:14px 16px;display:grid;gap:10px;background:var(--bg-surface)}
+/* transcript kanan: <details> ringkas di bawah pane, tertutup default */
+.w9-tr{border:1px solid var(--line);border-radius:12px;margin:12px;background:var(--bg-surface)}
+.w9-tr>summary{cursor:pointer;padding:12px 14px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted)}
+.w9-tr>summary:focus-visible{outline:2px solid var(--accent-primary);outline-offset:-2px;border-radius:12px}
+.w9-tr[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+.w9-tr-body{display:grid;gap:10px;padding:0 14px 14px}
 .w9-tr .hint{font-size:12px;color:var(--text-muted);line-height:1.5;margin:0}
-.w9-words{line-height:2.05;font-size:16px;user-select:none}
+.w9-words{line-height:2.05;font-size:16px;user-select:none;max-height:min(36vh,320px);overflow-y:auto;padding-right:2px}
 .w9-words .spk{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;margin:10px 0 2px}
 .w9-words .spk.s1{color:var(--w9-blue)} .w9-words .spk.s2{color:var(--w9-pink)}
 .w9-w{cursor:pointer;border-radius:6px;padding:2px 3px}
@@ -83,7 +87,7 @@
 @media (max-width:480px){
   .topbar{gap:6px;padding:0 8px}
   .chip-model{display:none}
-  .w9-tr{padding:12px}
+  .w9-tr{margin:8px}
   .w9-tl{padding:8px 8px 10px}
 }
 

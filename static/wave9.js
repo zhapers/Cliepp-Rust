@@ -424,9 +424,10 @@
   async function injectTranscript() {
     const right = $(".ed-right"), { pid, cid } = route();
     if (!right || !cid || $(".w9-tr", right)) return;
-    const sec = document.createElement("section");
+    const sec = document.createElement("details");
     sec.className = "w9-tr"; sec.dataset.w9key = pid + ":" + cid; sec.setAttribute("aria-label", "Transkrip, edit sama dengan potong");
-    sec.innerHTML = `<h3>Transkrip — edit = potong</h3>
+    sec.innerHTML = `<summary>Transkrip — edit = potong</summary>
+      <div class="w9-tr-body">
       <p class="hint">Klik kata untuk lompat ke detiknya. Pilih kata (shift+klik / seret / klik kanan), tandai dulu sebagai draft, lalu terapkan — kata tercoret tidak ikut export setelah diterapkan.</p>
       <div class="w9-words" aria-live="off">Memuat transkrip…</div>
       <div class="row"><button type="button" class="btn ghost small" data-w9mark disabled>Tandai potongan</button>
@@ -434,8 +435,8 @@
       <button type="button" class="btn ghost small" data-w9undo disabled>Urungkan potongan</button>
       <button type="button" class="btn ghost small" data-w9clear>Batal pilihan</button>
       <button type="button" class="btn ghost small" data-w9cap>Caption otomatis</button></div>
-      <p class="w9-status" role="status"></p>`;
-    right.prepend(sec);
+      <p class="w9-status" role="status"></p></div>`;
+    right.append(sec);
     try { await loadClipWords(pid, cid); } catch (e) { trStatus("Transkrip gagal dimuat: " + e.message); }
     if (!sec.isConnected) return;
     paintWords();
@@ -609,7 +610,8 @@
       queued = false;
       const { pid, cid } = route(), k = pid + ":" + cid;
       for (const el of $$(".w9-tr,.w9-tl")) if (cid && el.dataset.w9key !== k) el.remove();
-      injectSearch(); injectLibrary(); injectTranscript(); injectStrip(); applyFilter();
+      // injectStrip dimatikan: timeline lama (editor.js) dipakai, keputusan Sul 2027-01-01.
+      injectSearch(); injectLibrary(); injectTranscript(); applyFilter();
     });
   }
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
