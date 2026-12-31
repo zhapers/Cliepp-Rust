@@ -1,0 +1,687 @@
+{
+ "parse_time": [
+  {
+   "in": "1:02:03",
+   "out": 3723.0
+  },
+  {
+   "in": "12.5",
+   "out": 12.5
+  },
+  {
+   "in": "0:10",
+   "out": 10.0
+  },
+  {
+   "in": "90",
+   "out": 90.0
+  },
+  {
+   "in": " 3:4 ",
+   "out": 184.0
+  },
+  {
+   "in": "abc",
+   "err": "ValueError"
+  },
+  {
+   "in": "",
+   "err": "ValueError"
+  },
+  {
+   "in": "1:2:3:4",
+   "out": 223384.0
+  },
+  {
+   "in": 7,
+   "out": 7.0
+  },
+  {
+   "in": 2.5,
+   "out": 2.5
+  },
+  {
+   "in": "10:00.5",
+   "out": 600.5
+  }
+ ],
+ "requested_ranges": [
+  {
+   "in": "1:02:03-1:02:09; 12 seconds to 18 seconds",
+   "out": [
+    [
+     3723.0,
+     3729.0
+    ],
+    [
+     12.0,
+     18.0
+    ]
+   ]
+  },
+  {
+   "in": "12 SECONDS TO 18 SECONDS",
+   "out": [
+    [
+     12.0,
+     18.0
+    ]
+   ]
+  },
+  {
+   "in": "only 00:10-00:15",
+   "out": [
+    [
+     10.0,
+     15.0
+    ]
+   ]
+  },
+  {
+   "in": "menit 1:20 sampai 2:05 ya",
+   "out": [
+    [
+     80.0,
+     125.0
+    ]
+   ]
+  },
+  {
+   "in": "dari 30s hingga 45s",
+   "out": [
+    [
+     30.0,
+     45.0
+    ]
+   ]
+  },
+  {
+   "in": "no ranges here",
+   "out": []
+  },
+  {
+   "in": "5-10",
+   "out": [
+    [
+     5.0,
+     10.0
+    ]
+   ]
+  },
+  {
+   "in": "0:30 through 1:00",
+   "out": [
+    [
+     30.0,
+     60.0
+    ]
+   ]
+  },
+  {
+   "in": "100-200 detik",
+   "out": [
+    [
+     100.0,
+     200.0
+    ]
+   ]
+  },
+  {
+   "in": "lihat https://youtu.be/abc?t=90 lalu 10s to 15s",
+   "out": [
+    [
+     10.0,
+     15.0
+    ]
+   ]
+  },
+  {
+   "in": "3:00-3:30 dan 4:00-4:45",
+   "out": [
+    [
+     180.0,
+     210.0
+    ],
+    [
+     240.0,
+     285.0
+    ]
+   ]
+  }
+ ],
+ "annotate": [
+  {
+   "in": "lihat https://youtu.be/abc?t=90 ya",
+   "out": "lihat https://youtu.be/abc?t=90 (= 0:01:30) ya"
+  },
+  {
+   "in": "youtube.com/watch?v=x&t=1h2m3s.",
+   "out": "youtube.com/watch?v=x&t=1h2m3s (= 1:02:03)."
+  },
+  {
+   "in": "https://www.youtube.com/shorts/xyz?start=45",
+   "out": "https://www.youtube.com/shorts/xyz?start=45 (= 0:00:45)"
+  },
+  {
+   "in": "tanpa link",
+   "out": "tanpa link"
+  },
+  {
+   "in": "youtu.be/abc?t=abc",
+   "out": "youtu.be/abc?t=abc"
+  },
+  {
+   "in": "https://m.youtube.com/live/q?t=2m",
+   "out": "https://m.youtube.com/live/q?t=2m (= 0:02:00)"
+  }
+ ],
+ "normalize_clips": [
+  {
+   "items": [
+    {
+     "start": 10,
+     "end": 90
+    }
+   ],
+   "duration": 100,
+   "min": 20,
+   "max": 40,
+   "limit": 1,
+   "ranges": [
+    [
+     10,
+     90
+    ]
+   ],
+   "out": [
+    {
+     "start": 10.0,
+     "end": 90.0,
+     "title": "Clip 1",
+     "hook": "Clip 1",
+     "description": "",
+     "reason": "",
+     "score": 0
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 0,
+     "end": 30
+    },
+    {
+     "start": 29.8,
+     "end": 60
+    }
+   ],
+   "duration": 100,
+   "min": 30,
+   "max": 90,
+   "limit": 5,
+   "ranges": [],
+   "out": [
+    {
+     "start": 0.0,
+     "end": 30.0,
+     "title": "Clip 1",
+     "hook": "Clip 1",
+     "description": "",
+     "reason": "",
+     "score": 0
+    },
+    {
+     "start": 30.0,
+     "end": 60.0,
+     "title": "Clip 2",
+     "hook": "Clip 2",
+     "description": "",
+     "reason": "",
+     "score": 0
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 0,
+     "end": 30,
+     "title": "Fallback"
+    }
+   ],
+   "duration": 100,
+   "min": 30,
+   "max": 90,
+   "limit": 1,
+   "ranges": [],
+   "out": [
+    {
+     "start": 0.0,
+     "end": 30.0,
+     "title": "Fallback",
+     "hook": "Fallback",
+     "description": "",
+     "reason": "",
+     "score": 0
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 0,
+     "end": 30,
+     "hook": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "description": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     "score": 150
+    }
+   ],
+   "duration": 100,
+   "min": 30,
+   "max": 90,
+   "limit": 1,
+   "ranges": [],
+   "out": [
+    {
+     "start": 0.0,
+     "end": 30.0,
+     "title": "Clip 1",
+     "hook": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "description": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     "reason": "",
+     "score": 100
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 5,
+     "end": 20
+    },
+    {
+     "start": 30,
+     "end": 90
+    },
+    {
+     "start": 95,
+     "end": 200
+    }
+   ],
+   "duration": 100,
+   "min": 20,
+   "max": 60,
+   "limit": 2,
+   "ranges": [],
+   "out": [
+    {
+     "start": 5.0,
+     "end": 25.0,
+     "title": "Clip 1",
+     "hook": "Clip 1",
+     "description": "",
+     "reason": "",
+     "score": 0
+    },
+    {
+     "start": 30.0,
+     "end": 90.0,
+     "title": "Clip 2",
+     "hook": "Clip 2",
+     "description": "",
+     "reason": "",
+     "score": 0
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": "0:10",
+     "end": "0:50",
+     "title": "A",
+     "score": "80"
+    },
+    {
+     "start": 60,
+     "end": 55
+    },
+    {
+     "start": -5,
+     "end": 10
+    },
+    {
+     "bad": 1
+    },
+    "junk"
+   ],
+   "duration": 120,
+   "min": 20,
+   "max": 60,
+   "limit": 5,
+   "ranges": [],
+   "out": [
+    {
+     "start": 10.0,
+     "end": 50.0,
+     "title": "A",
+     "hook": "A",
+     "description": "",
+     "reason": "",
+     "score": 80
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 0,
+     "end": 30,
+     "score": 100
+    },
+    {
+     "start": 10,
+     "end": 15,
+     "score": 1
+    }
+   ],
+   "duration": 100,
+   "min": 20,
+   "max": 60,
+   "limit": 1,
+   "ranges": [
+    [
+     10,
+     15
+    ]
+   ],
+   "out": [
+    {
+     "start": 10.0,
+     "end": 15.0,
+     "title": "Clip 2",
+     "hook": "Clip 2",
+     "description": "",
+     "reason": "",
+     "score": 1
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 80,
+     "end": 100
+    }
+   ],
+   "duration": 100,
+   "min": 30,
+   "max": 90,
+   "limit": 1,
+   "ranges": [],
+   "out": [
+    {
+     "start": 70,
+     "end": 100,
+     "title": "Clip 1",
+     "hook": "Clip 1",
+     "description": "",
+     "reason": "",
+     "score": 0
+    }
+   ]
+  },
+  {
+   "items": [
+    {
+     "start": 0,
+     "end": 10
+    }
+   ],
+   "duration": 100,
+   "min": 30,
+   "max": 90,
+   "limit": 1,
+   "ranges": [],
+   "out": []
+  },
+  {
+   "items": [
+    {
+     "start": 0,
+     "end": 25,
+     "loop": " x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x "
+    }
+   ],
+   "duration": 100,
+   "min": 20,
+   "max": 60,
+   "limit": 1,
+   "ranges": [],
+   "out": [
+    {
+     "start": 0.0,
+     "end": 25.0,
+     "title": "Clip 1",
+     "hook": "Clip 1",
+     "description": "",
+     "reason": "",
+     "loop": "x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x  x ",
+     "score": 0
+    }
+   ]
+  }
+ ],
+ "transcript": [
+  {
+   "transcript": {
+    "language": "id",
+    "segments": [
+     {
+      "start": 0,
+      "end": 5,
+      "text": "halo dunia"
+     },
+     {
+      "start": 65,
+      "end": 70,
+      "text": "  bagian dua  "
+     },
+     {
+      "start": 600,
+      "end": 610,
+      "text": "jauh sekali"
+     },
+     {
+      "start": 620,
+      "end": 625,
+      "text": ""
+     }
+    ]
+   },
+   "max_chars": 200000,
+   "ranges": null,
+   "out": "[0:00] halo dunia\n[1:05] bagian dua\n[10:00] jauh sekali"
+  },
+  {
+   "transcript": {
+    "language": "id",
+    "segments": [
+     {
+      "start": 0,
+      "end": 5,
+      "text": "halo dunia"
+     },
+     {
+      "start": 65,
+      "end": 70,
+      "text": "  bagian dua  "
+     },
+     {
+      "start": 600,
+      "end": 610,
+      "text": "jauh sekali"
+     },
+     {
+      "start": 620,
+      "end": 625,
+      "text": ""
+     }
+    ]
+   },
+   "max_chars": 200000,
+   "ranges": [
+    [
+     60,
+     70
+    ]
+   ],
+   "out": "[0:00] halo dunia\n[1:05] bagian dua"
+  },
+  {
+   "transcript": {
+    "language": "id",
+    "segments": [
+     {
+      "start": 0,
+      "end": 5,
+      "text": "halo dunia"
+     },
+     {
+      "start": 65,
+      "end": 70,
+      "text": "  bagian dua  "
+     },
+     {
+      "start": 600,
+      "end": 610,
+      "text": "jauh sekali"
+     },
+     {
+      "start": 620,
+      "end": 625,
+      "text": ""
+     }
+    ]
+   },
+   "max_chars": 200000,
+   "ranges": [
+    [
+     5000,
+     6000
+    ]
+   ],
+   "out": "[0:00] halo dunia\n[1:05] bagian dua\n[10:00] jauh sekali"
+  }
+ ],
+ "extract_json": [
+  {
+   "in": "```json\n{\"clips\": []}\n```",
+   "out": {
+    "clips": []
+   }
+  },
+  {
+   "in": "[1, 2]",
+   "out": {
+    "clips": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "in": "teks {\"a\": 1} ekor",
+   "out": {
+    "a": 1
+   }
+  },
+  {
+   "in": "bukan json",
+   "err": "model did not return JSON"
+  },
+  {
+   "in": "{\"clips\": [{\"start\": 1}]}",
+   "out": {
+    "clips": [
+     {
+      "start": 1
+     }
+    ]
+   }
+  }
+ ],
+ "parse_body": [
+  {
+   "in": "data: {\"a\": 1}\n\ndata: [DONE]",
+   "out": {
+    "a": 1
+   }
+  },
+  {
+   "in": "{\"b\": [1,2]} trailing",
+   "out": {
+    "b": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "in": "  {\"c\": true}  ",
+   "out": {
+    "c": true
+   }
+  }
+ ],
+ "hook_candidates": [
+  {
+   "in": "[{\"hook\": \"Kamu harus tahu ini sekarang\", \"description\": \"desc #a\"}]",
+   "out": [
+    {
+     "hook": "Kamu harus tahu ini sekarang",
+     "description": "desc #a",
+     "hook_score": {
+      "verdict": 34,
+      "band": "WEAK",
+      "weakest": "STAKES",
+      "tip": "name what it costs them to keep doing it the current way",
+      "formula": "Unclassified"
+     }
+    }
+   ]
+  },
+  {
+   "in": "{\"clips\": [{\"hook\": \"  spasi   ganda  \"}, {\"hook\": \"\"}, {\"hook\": 5}, \"hook string\"]}",
+   "out": [
+    {
+     "hook": "spasi ganda",
+     "description": "",
+     "hook_score": {
+      "verdict": 25,
+      "band": "WEAK",
+      "weakest": "STAKES",
+      "tip": "name what it costs them to keep doing it the current way",
+      "formula": "Unclassified"
+     }
+    },
+    {
+     "hook": "hook string",
+     "description": "",
+     "hook_score": {
+      "verdict": 25,
+      "band": "WEAK",
+      "weakest": "STAKES",
+      "tip": "name what it costs them to keep doing it the current way",
+      "formula": "Unclassified"
+     }
+    }
+   ]
+  },
+  {
+   "in": "bukan json",
+   "out": []
+  }
+ ]
+}

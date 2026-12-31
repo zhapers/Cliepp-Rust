@@ -7,8 +7,7 @@
   "content_type": "text/html; charset=utf-8",
   "body": null,
   "body_omitted": {
-    "reason": "large non-JSON body; status and content-type only",
-    "bytes": 135756,
-    "sha256": "182968fe4b27bba333194f6612017249f43902bece9816bd476ddc86284f6882"
+    "bytes": 135768,
+    "sha256": "7a4c1673856dde13f4fc749095db564d9f632f6cc89a245d603abc9983944203"
   }
 }

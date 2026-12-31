@@ -91,12 +91,13 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   protection** (Settings → Code security) dan masukkan workflow ke
   `.github/workflows/`; Muse tidak punya izin admin/workflows.
 
-## Known gaps (jujur, per wave 2)
+## Known gaps (jujur, per wave 3)
 
-- Route ter-wire 38/96; hook/speakers/subtitles error-path saja,
-  eksekusi pipeline wave 7. Whisper/face/render/shell Tauri belum.
+- Route ter-wire penuh 40/96 (+5 error-path: hook/speakers/
+  subtitles/analyze/url-analyze, eksekusi pipeline wave 7). Whisper/face/render/
+  shell Tauri belum. llm.rs siap dipakai pipeline.
 - Kode `cfg(windows)` (DPAPI, registry font) belum terkompilasi target
   Windows di VM; verifikasi via GitHub Actions + tes PC Sul.
-- Teks UI lama masih menyebut key disimpan di `.env`; salah sejak
-  ADR-014, perbaikan teks menunggu keputusan ubah frontend minimal.
+- Teks UI kredensial sudah "terenkripsi di perangkat" EN+ID
+  (ADR-020, izin Sul wave 3).
 - Exe unsigned: SmartScreen "More info → Run anyway".

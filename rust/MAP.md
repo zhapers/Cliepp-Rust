@@ -33,6 +33,7 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-017 binary static .b64 + workflow copy + gitleaks
 - ADR-018 obligations kasus satu lokasi + numpy venv rekam
 - ADR-019 struktur repo rapi terkunci
+- ADR-020 ureq+rustls, HTTPS kecuali localhost, teks UI kredensial
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -47,7 +48,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 1 core | config 580 + media 133 (sirkular), storage 837 + project 352 (sirkular) | config, media, storage, project | done 2026-12-31 |
 | 1 core | route settings/storage/projects baca-tulis dasar, fonts | main.rs handler | done 2026-12-31, 20/96 route |
 | 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers, presets, credentials | done 2026-12-31, 38/96 route |
-| 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | open |
+| 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | done 2026-12-31, 40/96 route penuh |
 | 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004) | open |
 | 5 vision | face 692, background 227 | face, background (ort, ADR-005) | open |
 | 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | open |
@@ -125,3 +126,25 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   belum aktif; portable test folder sementara bersih di luar folder.
 - Soak RSS: 7.028 KB awal -> 53.668 KB sesudah 10k request ->
   53.784 KB 20k -> 53.784 KB 30k (plateau allocator, bukan monoton).
+
+## Cakupan wave 3 (terukur 2026-12-31)
+- Route ter-wire penuh 40/96 (+static), fallback 56/96 = 58,3%.
+  Baru penuh: settings/models + settings/test (2). Analyze +
+  url/analyze error-path sama asli, eksekusi 501 pipeline wave 7
+  (total handler error-path 5: hook/speakers/subtitles/analyze/
+  url-analyze, tidak dihitung penuh, konsisten wave 2).
+- llm.rs port penuh llm.py: chat fallback auto 429/5xx/404-model/
+  respons rusak, usage ai_meta, suggest/hook/typo/translate siap
+  pipeline wave 7. Differential lawan Python asli 52/52
+  (app-cases/llm-differential.json). Mock provider test: fallback
+  429->sukses + usage tercatat, key teredact error, list_models.
+- Rekaman HTTP 89 kasus (baru 78-89, mock lokal, key palsu); replay
+  Rust 76/89 persis, baru wave 3 12/12. Sisa: 4 asli crash Linux,
+  7 route belum port, 2 body 422 lama.
+- Dep baru 1: ureq =3.5.2 rustls+gzip (ADR-020). cargo test 75/75,
+  clippy -D warnings + fmt bersih. Obligations 1.144 blocker,
+  0 waived/attested/bound.
+- Teks UI kredensial EN+ID diubah minimal (ADR-020); hash static
+  berubah hanya index.html + i18n-en.js, kasus HTTP 01 diperbarui.
+- Soak route baru 10.000 request: RSS 8.856 -> 10.380 (5k) ->
+  10.520 KB (10k), plateau.

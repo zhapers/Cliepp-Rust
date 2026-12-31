@@ -213,3 +213,33 @@ Normalisasi tambahan wave 2, selain aturan wave 1 di atas:
 | `75-speakers-invalid-lang.json` | POST | `/api/projects/abcdef/clips/abcdef/speakers` | 422 | application/json |
 | `76-subtitles-project-not-found.json` | POST | `/api/projects/abcdef/clips/abcdef/subtitles` | 404 | application/json |
 | `77-subtitles-invalid-fmt.json` | POST | `/api/projects/abcdef/clips/abcdef/subtitles` | 422 | application/json |
+
+## Wave 3 (kasus 78-89, 2026-12-31)
+
+Direkam dari server asli yang sama (HEAD `cf1c833`), home sementara
+kosong baru, provider diganti mock HTTP lokal `127.0.0.1` (respons
+berurutan: models ok/401, chat ok/401/ok), key palsu
+`sk-test-FAKE-wave3`, tanpa API publik. Base URL mock dinormalisasi
+`<MOCK>` di request_body dan body; `replay.py` menjalankan mock yang
+sama dan mengganti `<MOCK>` dengan port bebasnya. Kasus 01 sha256/
+bytes diperbarui: teks UI kredensial berubah wave 3 (ADR-020, izin
+Sul), index.html 135.768 byte.
+
+| File | Method | Path | Status |
+|---|---|---|---|
+| `78-settings-models-mock-ok.json` | POST | `/api/settings/models` | 200 |
+| `79-settings-models-mock-401.json` | POST | `/api/settings/models` | 200 ok:false |
+| `80-settings-models-unknown-provider.json` | POST | `/api/settings/models` | 400 |
+| `81-settings-models-missing-provider.json` | POST | `/api/settings/models` | 422 |
+| `82-settings-test-mock-ok.json` | POST | `/api/settings/test` | 200 |
+| `83-settings-test-mock-401.json` | POST | `/api/settings/test` | 200 ok:false |
+| `84-settings-test-localhost-no-key.json` | POST | `/api/settings/test` | 200 |
+| `85-analyze-project-not-found.json` | POST | `/api/projects/abcdef/analyze` | 404 |
+| `86-analyze-invalid-count.json` | POST | `/api/projects/abcdef/analyze` | 422 |
+| `87-analyze-max-lt-min-project-not-found.json` | POST | `/api/projects/abcdef/analyze` | 404 |
+| `88-url-analyze-bad-url.json` | POST | `/api/projects/url/analyze` | 400 |
+| `89-url-analyze-max-lt-min.json` | POST | `/api/projects/url/analyze` | 400 |
+
+Replay Rust wave 3: 76/89 persis, kasus baru 12/12. Sisa gagal lama:
+4 asli crash Linux (02/06/15/33), 7 route belum port 501
+(07/16/17/18/20/21/27), 2 body 422 aproksimasi (29/31).

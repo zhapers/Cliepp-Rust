@@ -15,6 +15,47 @@ import urllib.error
 import urllib.request
 
 BASE = sys.argv[1].rstrip("/")
+
+# Mock provider wave 3: respons berurutan sama seperti saat rekam.
+MOCK_RESPONSES = {
+    "/v1/models": [(200, {"data": [{"id": "models/zeta"}, {"id": "alpha"}, {"id": "alpha"}]}),
+                   (401, {"error": "bad key"})],
+    "/v1/chat/completions": [(200, {"choices": [{"message": {"content": "OK"}}],
+                                     "usage": {"prompt_tokens": 5, "completion_tokens": 1}}),
+                              (401, {"error": {"message": "invalid api key"}}),
+                              (200, {"choices": [{"message": {"content": "OK"}}]})],
+}
+MOCK_BASE = None
+
+
+def start_mock():
+    global MOCK_BASE
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Mock(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _handle(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            queue = MOCK_RESPONSES.get(self.path, [])
+            status, body = queue.pop(0) if queue else (404, {"error": "no mock"})
+            raw = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        do_GET = _handle
+        do_POST = _handle
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Mock)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    MOCK_BASE = f"http://127.0.0.1:{server.server_address[1]}/v1"
+
 HOME = sys.argv[2]
 CASES = sorted(pathlib.Path(__file__).parent.glob("http/*.json"))
 learned = {}  # placeholder -> nilai nyata dari respons create
@@ -23,6 +64,8 @@ learned = {}  # placeholder -> nilai nyata dari respons create
 def normalize(value):
     if isinstance(value, str):
         value = value.replace(HOME, "<CLIPX_HOME>")
+        if MOCK_BASE:
+            value = value.replace(MOCK_BASE, "<MOCK>")
         for placeholder, real in learned.items():
             value = value.replace(real, placeholder)
         return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
@@ -61,6 +104,7 @@ def learn(case, body):
 
 
 def main():
+    start_mock()
     passed, failed = 0, []
     for path in CASES:
         case = json.loads(path.read_text())
@@ -70,7 +114,7 @@ def main():
         data = None
         headers = {}
         if case.get("request_body") is not None:
-            data = json.dumps(case["request_body"]).encode()
+            data = json.dumps(case["request_body"]).replace("<MOCK>", MOCK_BASE).encode()
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(BASE + url_path, data=data,
                                          headers=headers, method=case["method"])

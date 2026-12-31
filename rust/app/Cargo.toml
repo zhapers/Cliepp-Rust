@@ -13,6 +13,8 @@ description = "Cliepp Rust wave 1 core: axum server lokal + CLI, frontend lama u
 # getrandom = byte acak OS untuk data key + nonce
 # base64 = nonce/ciphertext/wrapped_key di credentials.json
 # windows-sys = DPAPI CryptProtectData lapisan 2, hanya target Windows
+# ureq = HTTP client blocking OpenAI-compatible + rustls (wave 3 llm);
+#   blocking cocok pipeline thread, pool koneksi di Agent, tanpa runtime async baru
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
@@ -21,6 +23,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 chacha20poly1305 = "=0.10.1"
 getrandom = "=0.3.4"
 base64 = "=0.22.1"
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "gzip"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

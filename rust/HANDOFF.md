@@ -1,39 +1,46 @@
-# Handoff wave 2 -> wave 3 (2026-12-31)
+# Handoff wave 3 -> wave 4 (2026-12-31)
 
-Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..019),
-ROUTES.md. Skill: rust-app-development wajib pertama, rust-anything,
-ponytail, caveman, cli-anything. Taste/Impeccable tidak (UI utuh).
+Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..020),
+ROUTES.md, research/whisper-rs.md. Skill: rust-app-development wajib
+pertama, rust-anything, ponytail, caveman. Taste/Impeccable tidak
+(UI utuh kecuali teks kredensial ADR-020).
 
 ## Posisi
-- Wave 2 checkpoint, belum commit/push koordinator; parent publish
-  sesudah secret scan. Repo publik zhapers/Cliepp-Rust, wave 1 09cfff8.
-- Route 38/96, fallback 58/96 = 60,4%. Replay HTTP 64/77 (baru 44/44).
-- cargo test 66/66, clippy -D warnings bersih, fmt bersih. Linux saja.
-- Modul: captions 3.402, timeline 1.433, ai_meta 1.215, hook 947,
-  speakers 882, sfx 771, credentials 704, posts 634, presets ~330.
-- Kredensial enkripsi ganda (ADR-014) + migrasi .env; DPAPI Windows
-  belum terkompilasi/terverifikasi, tunggu Actions + PC Sul.
-- Portable sungguhan ADR-015 teruji folder sementara: data di .\data,
-  fake HOME/AppData kosong, proses tertinggal 0, plaintext key tidak
-  ditemukan. Zip workflow sekarang menyertakan portable.txt.
-- Leak ADR-016: cache font dibatasi 32 family; soak RSS plateau
-  53,7 MB sesudah warmup 10k request, datar 20k-30k. Bukan klaim
-  bebas leak; audit lagi wave transcribe/face/render.
-- Obligations 1.146 blocker / 1.140 tanpa kasus, 0 waived.
-- Binary static .b64 round-trip 10/10; workflow+gitleaks belum aktif
-  (Sul masukkan .github/workflows/ + Secret scanning/Push protection).
+- Wave 3 checkpoint, belum commit/push koordinator; parent publish
+  sesudah secret scan. Repo publik zhapers/Cliepp-Rust, wave 2 f58ba7b.
+- Route penuh 40/96, fallback 56/96 = 58,3%; 5 handler error-path
+  (hook/speakers/subtitles/analyze/url-analyze) eksekusi 501 wave 7.
+- Replay HTTP 76/89 persis (baru wave 3 12/12, mock lokal).
+  Differential llm lawan Python asli 52/52.
+- cargo test 75/75, clippy -D warnings bersih, fmt bersih. Linux saja.
+- llm.rs port penuh: chat fallback auto, suggest/hook/typo/translate
+  siap pipeline; ureq =3.5.2 rustls+gzip (ADR-020), HTTPS wajib
+  kecuali localhost, key hanya dari enkripsi ganda, teredact error.
+- Obligations 1.144 blocker, 0 waived/attested/bound.
+- Workflow+gitleaks belum aktif (Sul masukkan .github/workflows/ +
+  Secret scanning/Push protection di GitHub).
 
 ## Gap jujur
-- Hook/speakers/subtitles eksekusi pipeline belum (501 sesudah load).
-- Teks UI lama "disimpan dalam .env" salah sejak ADR-014; ubah teks
-  frontend minimal perlu keputusan Sul (frontend utuh ADR-001).
-- Font registry Windows + DPAPI cfg(windows) belum compile Windows.
+- Analyze/hook/speakers/subtitles eksekusi pipeline belum (wave 7).
+- DPAPI + font registry cfg(windows) belum compile Windows;
+  verifikasi via GitHub Actions + tes PC Sul.
 - SFX noise tidak byte-sama (asli hash() teracak per proses).
-- 422 pydantic sebagian aproksimasi; renders cutoff UTC.
+- 422 pydantic sebagian aproksimasi (2 kasus lama).
 
-## Wave 3 berikutnya (AI)
-llm 552: provider OpenAI-compatible, fallback model, usage record
-(ai_meta extract/record/prompt sudah siap), route settings/test +
-projects analyze/clips yang tidak butuh transcribe/render. Kunci
-preset whisper GGML sebelum wave 4, model ONNX sebelum wave 5.
+## Wave 4 berikutnya (transkrip) — preset TERKUNCI rekomendasi
+Preset GGML dikunci dari research/whisper-rs.md (tinggal gas,
+Sul tinggal veto bila tidak setuju):
+- low = `ggml-small.bin` 465,0 MB, DTW preset Small.
+- medium = `ggml-large-v3-turbo-q8_0.bin` 833,7 MB (padanan int8
+  lama), DTW LargeV3Turbo. SHA-256 LFS q8_0 ambil dari HF saat
+  implementasi dan pin di kode (tidak ada di tabel README).
+- best = `ggml-large-v3-turbo.bin` 1,51 GB, DTW LargeV3Turbo.
+- VAD `ggml-silero-v6.2.0.bin` ~885 KB dibundel; VAD manual +
+  remap timestamp kata (research VAD), flash_attn=false untuk DTW,
+  whisper-rs pin =0.16.0 CPU, unduh .part + verifikasi hash +
+  rename atomik, model tidak di-embed.
+- Route wave 4: whisper/models + download/status + transcribe yang
+  tidak butuh pipeline penuh; eksekusi analyze tetap wave 7.
+- Keputusan Sul sebelum wave 5: model wajah ONNX + segmenter
+  (research/ort-face-segmenter.md: YuNet + u2netp/PP-HumanSeg).
 Checkpoint lagi, secret scan sebelum publish.

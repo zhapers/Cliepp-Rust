@@ -217,3 +217,22 @@ Decision: Root hanya README EN/ID, AGENTS, CONTRIBUTING, .gitignore,
 app-cases, research, dokumen MAP/DECISIONS/dkk), packaging/. Modul
 Rust per domain di rust/app/src/. Tidak ada file nyasar/folder kosong.
 Consequences: File baru masuk folder yang sudah ada; AGENTS.md peta.
+
+## ADR-020: HTTP client ureq + HTTPS wajib kecuali localhost + teks UI kredensial
+Status: accepted (2026-12-31, wave 3; teks UI izin Sul)
+Context: llm.py butuh HTTP client; key dari enkripsi ganda ADR-014
+hanya boleh ke base URL pilihan user. Asli menerima http:// apa pun
+dan teks UI lama menyebut key disimpan di .env (salah sejak ADR-014).
+Decision: ureq =3.5.2 (default-features false, rustls+gzip), blocking
+di spawn_blocking/thread pipeline, Agent per panggilan chat (pool
+dipakai ulang antar fallback, dibuang sesudahnya), body respons
+dibatasi 4 MiB, redirect maks 10, timeout global eksplisit. HTTPS
+wajib kecuali localhost/127.0.0.1/[::1] sebelum key dikirim;
+penyimpangan sadar dari asli demi kredensial tidak jalan plaintext.
+Key tidak pernah log/Debug/argumen CLI, diredact dari error.
+Teks UI minimal EN+ID: ".env" -> "terenkripsi di perangkat ini" /
+"stored encrypted on this device" (static/index.html + i18n-en.js
+saja; hash berubah hanya dua file itu).
+Consequences: Provider http non-localhost ditolak dengan pesan jelas;
+localhost (Ollama/LM Studio/9Router lokal) tetap jalan dan key-nya
+tetap terenkripsi ganda tanpa pengecualian.

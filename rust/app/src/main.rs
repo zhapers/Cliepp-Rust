@@ -16,6 +16,8 @@ mod config;
 mod credentials;
 #[allow(dead_code)] // hook/posts dipakai route hook/posts wave 7; modul terport wave 2
 mod hook;
+#[allow(dead_code)] // suggest/hook/typo/translate dipakai pipeline wave 7
+mod llm;
 mod media;
 #[allow(dead_code)]
 mod posts;
@@ -356,6 +358,8 @@ fn router() -> Router {
         .route("/api/storage/cleanup", post(api_cleanup_storage))
         .route("/api/storage/migrate", post(api_migrate_storage))
         .route("/api/settings", post(api_save_settings))
+        .route("/api/settings/models", post(api_settings_models))
+        .route("/api/settings/test", post(api_settings_test))
         .route("/api/projects", get(api_projects))
         .route("/api/renders", get(api_renders))
         .route(
@@ -397,6 +401,8 @@ fn router() -> Router {
             "/api/split-presets/{preset_id}",
             delete(api_split_preset_delete),
         )
+        .route("/api/projects/url/analyze", post(api_project_url_analyze))
+        .route("/api/projects/{pid}/analyze", post(api_project_analyze))
         .route("/api/projects/{pid}/words", get(api_words))
         .route("/api/projects/{pid}/clips/{cid}/hook", post(api_clip_hook))
         .route(
@@ -457,8 +463,6 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/updater/check",
     "/api/updater/install",
     "/api/updater/apply",
-    "/api/settings/models",
-    "/api/settings/test",
     "/api/gpu",
     "/api/gpu/detect",
     "/api/projects/file",
@@ -468,8 +472,6 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/media/branding/watermark",
     "/media/branding/bottom-banner",
     "/api/projects/{x}/posts/apply",
-    "/api/projects/url/analyze",
-    "/api/projects/{x}/analyze",
     "/api/projects/{x}/clips",
     "/api/projects/{x}/clips/{x}",
     "/api/projects/{x}/clips/{x}/template",
@@ -987,12 +989,21 @@ fn hostname_of(url: &str) -> Option<String> {
     }
 }
 
-async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Response {
-    let map = match body_object(&body) {
-        Ok(map) => map,
-        Err(response) => return response,
-    };
-    let fields_set: BTreeSet<&str> = map.keys().map(String::as_str).collect();
+struct DraftSettings {
+    settings: config::Settings,
+    api_key_input: String,
+    preset: &'static config::Provider,
+    config_dir: PathBuf,
+}
+
+/// Padanan `_draft` web.py + parse body LLMSettings: urutan validasi
+/// sama untuk save/models/test. Key kosong = pakai key tersimpan
+/// (enkripsi ganda) hanya bila hostname sama dengan tersimpan.
+fn draft_from_body(
+    state: &AppState,
+    map: &Map<String, Value>,
+    model_override: Option<&str>,
+) -> std::result::Result<DraftSettings, Response> {
     let text_field = |key: &str, default: &str| -> std::result::Result<String, Response> {
         match map.get(key) {
             None => Ok(default.to_string()),
@@ -1004,67 +1015,138 @@ async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Respon
             )),
         }
     };
-    let provider = match text_field("provider", "openai") {
-        Ok(value) => value,
-        Err(response) => return response,
+    if !map.contains_key("provider") {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({"detail": [{
+                "type": "missing",
+                "loc": ["body", "provider"],
+                "msg": "Field required",
+                "input": Value::Object(map.clone()),
+            }]})),
+        )
+            .into_response());
+    }
+    let provider = text_field("provider", "openai")?;
+    let base_url_input = text_field("base_url", "")?;
+    let model_input = match model_override {
+        Some(model) => model.to_string(),
+        None => text_field("model", "")?,
     };
-    let base_url_input = match text_field("base_url", "") {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    let model_input = match text_field("model", "") {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    let api_key_input = match text_field("api_key", "") {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
+    let api_key_input = text_field("api_key", "")?;
     let fallback_models: Vec<String> = match map.get("fallback_models") {
         None => Vec::new(),
         Some(Value::Array(items)) => {
             if items.len() > 10 {
-                return validation_error(
+                return Err(validation_error(
                     "fallback_models",
                     "List should have at most 10 items",
                     "too_long",
-                );
+                ));
             }
             let mut models = Vec::new();
             for item in items {
                 match item.as_str() {
                     Some(text) => models.push(text.to_string()),
                     None => {
-                        return validation_error(
+                        return Err(validation_error(
                             "fallback_models",
                             "Input should be a valid string",
                             "string_type",
-                        )
+                        ))
                     }
                 }
             }
             models
         }
         Some(_) => {
-            return validation_error(
+            return Err(validation_error(
                 "fallback_models",
                 "Input should be a valid list",
                 "list_type",
-            )
+            ))
         }
     };
-    let fallback_mode = match text_field("fallback_mode", "manual") {
-        Ok(value) if value == "manual" || value == "auto" => value,
-        Ok(_) => {
-            return validation_error(
+    let fallback_mode = match text_field("fallback_mode", "manual")? {
+        value if value == "manual" || value == "auto" => value,
+        _ => {
+            return Err(validation_error(
                 "fallback_mode",
                 "Input should be 'manual' or 'auto'",
                 "literal_error",
-            )
+            ))
         }
+    };
+    if !config::PROVIDERS.iter().any(|p| p.name == provider) {
+        return Err(bad_request("unknown provider"));
+    }
+    let preset = config::provider_preset(&provider);
+    let base_url = {
+        let trimmed = base_url_input.trim();
+        if trimmed.is_empty() {
+            preset.base_url.to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
+        return Err(bad_request("base URL must start with http:// or https://"));
+    }
+    let single_line = [&base_url, &model_input, &api_key_input]
+        .into_iter()
+        .chain(fallback_models.iter())
+        .all(|value| !value.contains('\n') && !value.contains('\r'));
+    if !single_line {
+        return Err(bad_request("values must be a single line"));
+    }
+    let model = {
+        let trimmed = model_input.trim();
+        if trimmed.is_empty() {
+            preset.model.to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    if model.is_empty() {
+        return Err(bad_request("model is required for a custom endpoint"));
+    }
+    let config_dir = state.storage.config_dir().to_path_buf();
+    let mut draft = config::load_settings_at(
+        &config_dir,
+        Some(&provider),
+        Some(&base_url),
+        Some(&model),
+        None,
+    );
+    let saved = config::load_settings_at(&config_dir, None, None, None, None);
+    let same_host = hostname_of(&base_url) == hostname_of(&saved.base_url);
+    draft.api_key = if !api_key_input.trim().is_empty() {
+        api_key_input.trim().to_string()
+    } else if same_host {
+        saved.api_key.clone()
+    } else {
+        String::new()
+    };
+    if fallback_models.iter().any(|value| value.contains(',')) {
+        return Err(bad_request("fallback model IDs cannot contain commas"));
+    }
+    draft.fallback_models = fallback_models;
+    draft.fallback_mode = fallback_mode;
+    draft.clamp();
+    Ok(DraftSettings {
+        settings: draft,
+        api_key_input,
+        preset,
+        config_dir,
+    })
+}
+
+async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
         Err(response) => return response,
     };
-
+    let fields_set: BTreeSet<&str> = map.keys().map(String::as_str).collect();
     if let Some(gpu) = map.get("gpu") {
         if !gpu.is_null() {
             let enabled = gpu.get("enabled").and_then(Value::as_bool);
@@ -1091,65 +1173,15 @@ async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Respon
             }
         }
     }
-
-    // _draft web.py, urutan validasi sama.
-    if !config::PROVIDERS.iter().any(|p| p.name == provider) {
-        return bad_request("unknown provider");
-    }
-    let preset = config::provider_preset(&provider);
-    let base_url = {
-        let trimmed = base_url_input.trim();
-        if trimmed.is_empty() {
-            preset.base_url.to_string()
-        } else {
-            trimmed.to_string()
-        }
+    let DraftSettings {
+        settings: draft,
+        api_key_input,
+        preset,
+        config_dir,
+    } = match draft_from_body(&state, &map, None) {
+        Ok(draft) => draft,
+        Err(response) => return response,
     };
-    if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
-        return bad_request("base URL must start with http:// or https://");
-    }
-    let single_line = [&base_url, &model_input, &api_key_input]
-        .into_iter()
-        .chain(fallback_models.iter())
-        .all(|value| !value.contains('\n') && !value.contains('\r'));
-    if !single_line {
-        return bad_request("values must be a single line");
-    }
-    let model = {
-        let trimmed = model_input.trim();
-        if trimmed.is_empty() {
-            preset.model.to_string()
-        } else {
-            trimmed.to_string()
-        }
-    };
-    if model.is_empty() {
-        return bad_request("model is required for a custom endpoint");
-    }
-    let config_dir = state.storage.config_dir().to_path_buf();
-    let mut draft = config::load_settings_at(
-        &config_dir,
-        Some(&provider),
-        Some(&base_url),
-        Some(&model),
-        None,
-    );
-    let saved = config::load_settings_at(&config_dir, None, None, None, None);
-    let same_host = hostname_of(&base_url) == hostname_of(&saved.base_url);
-    draft.api_key = if !api_key_input.trim().is_empty() {
-        api_key_input.trim().to_string()
-    } else if same_host {
-        saved.api_key.clone()
-    } else {
-        String::new()
-    };
-    if fallback_models.iter().any(|value| value.contains(',')) {
-        return bad_request("fallback model IDs cannot contain commas");
-    }
-    draft.fallback_models = fallback_models;
-    draft.fallback_mode = fallback_mode;
-    draft.clamp();
-
     let updates = vec![
         ("LLM_PROVIDER".to_string(), draft.provider.clone()),
         ("LLM_BASE_URL".to_string(), draft.base_url.clone()),
@@ -1182,6 +1214,93 @@ async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Respon
     match config::save_env_at(&env_path, &updates) {
         Ok(()) => Json(config_json(&state)).into_response(),
         Err(error) => error_response(error),
+    }
+}
+
+/// POST /api/settings/models: daftar model provider (wave 3 llm).
+/// HTTP blocking jalan di spawn_blocking, tidak menahan runtime axum.
+async fn api_settings_models(State(state): State<AppState>, body: Bytes) -> Response {
+    let mut map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    // Asli: body.model = body.model or "-" supaya custom tanpa model
+    // tetap bisa list.
+    let model_empty = map
+        .get("model")
+        .and_then(Value::as_str)
+        .is_none_or(|m| m.is_empty());
+    if model_empty {
+        map.insert("model".to_string(), json!("-"));
+    }
+    let draft = match draft_from_body(&state, &map, None) {
+        Ok(draft) => draft.settings,
+        Err(response) => return response,
+    };
+    match tokio::task::spawn_blocking(move || llm::list_models(&draft)).await {
+        Ok(Ok(models)) => Json(json!({"ok": true, "models": models})).into_response(),
+        Ok(Err(message)) => {
+            Json(json!({"ok": false, "models": [], "message": message})).into_response()
+        }
+        Err(error) => Json(json!({
+            "ok": false, "models": [],
+            "message": format!("Could not list models: {error}"),
+        }))
+        .into_response(),
+    }
+}
+
+/// POST /api/settings/test: chat "Reply with the word OK." (wave 3).
+async fn api_settings_test(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let mut draft = match draft_from_body(&state, &map, params.get("model").map(String::as_str)) {
+        Ok(draft) => draft.settings,
+        Err(response) => return response,
+    };
+    draft.fallback_mode = "manual".to_string();
+    draft.fallback_models = Vec::new();
+    let dir = state.storage.config_dir().to_path_buf();
+    let model_name = draft.model.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        llm::chat(
+            &dir,
+            &draft,
+            &json!([{"role": "user", "content": "Reply with the word OK."}]),
+            60,
+            None,
+            "test",
+            None,
+        )
+    })
+    .await;
+    match result {
+        Ok(Ok(answer)) => Json(json!({
+            "ok": true,
+            "model": answer.model,
+            "message": format!(
+                "{} replied: {}",
+                model_name,
+                answer.text.trim().chars().take(60).collect::<String>()
+            ),
+        }))
+        .into_response(),
+        Ok(Err(error)) => Json(json!({
+            "ok": false,
+            "message": error.to_string().chars().take(400).collect::<String>(),
+        }))
+        .into_response(),
+        Err(error) => Json(json!({
+            "ok": false,
+            "message": format!("{error}").chars().take(400).collect::<String>(),
+        }))
+        .into_response(),
     }
 }
 
@@ -1902,6 +2021,171 @@ async fn clip_pipeline_stub(state: &AppState, pid: &str, route: &str) -> Respons
     detail(
         StatusCode::NOT_IMPLEMENTED,
         &format!("route belum diport ke Rust: POST {route}"),
+    )
+}
+
+/// Validasi AnalyzeInput web.py (error-path sama; eksekusi pipeline
+/// wave 7, jadi sesudah valid lolos jawab 501 jujur).
+fn validate_analyze_body(
+    map: &Map<String, Value>,
+    check_order: bool,
+) -> std::result::Result<(), Response> {
+    if let Some(direction) = map.get("direction") {
+        match direction.as_str() {
+            Some(text) if text.chars().count() <= 12_000 => {}
+            Some(_) => {
+                return Err(validation_error(
+                    "direction",
+                    "String should have at most 12000 characters",
+                    "string_too_long",
+                ))
+            }
+            None => {
+                return Err(validation_error(
+                    "direction",
+                    "Input should be a valid string",
+                    "string_type",
+                ))
+            }
+        }
+    }
+    if let Some(count) = map.get("count") {
+        match count.as_i64() {
+            Some(v) if (1..=30).contains(&v) => {}
+            Some(v) if v < 1 => {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"detail": [{
+                        "type": "greater_than_equal",
+                        "loc": ["body", "count"],
+                        "msg": "Input should be greater than or equal to 1",
+                        "input": v,
+                        "ctx": {"ge": 1},
+                    }]})),
+                )
+                    .into_response())
+            }
+            Some(v) => {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"detail": [{
+                        "type": "less_than_equal",
+                        "loc": ["body", "count"],
+                        "msg": "Input should be less than or equal to 30",
+                        "input": v,
+                        "ctx": {"le": 30},
+                    }]})),
+                )
+                    .into_response())
+            }
+            None => {
+                return Err(validation_error(
+                    "count",
+                    "Input should be a valid integer",
+                    "int_type",
+                ))
+            }
+        }
+    }
+    let mut min_seconds = 20.0f64;
+    let mut max_seconds = 60.0f64;
+    for (key, slot) in [
+        ("min_seconds", &mut min_seconds),
+        ("max_seconds", &mut max_seconds),
+    ] {
+        if let Some(value) = map.get(key) {
+            match value.as_f64() {
+                Some(v) if v.is_finite() && v > 0.0 && v <= 600.0 => *slot = v,
+                Some(_) => {
+                    return Err(validation_error(
+                        key,
+                        "Input should be greater than 0 and less than or equal to 600",
+                        "range",
+                    ))
+                }
+                None => {
+                    return Err(validation_error(
+                        key,
+                        "Input should be a valid number",
+                        "float_type",
+                    ))
+                }
+            }
+        }
+    }
+    if let Some(lang) = map.get("title_language") {
+        match lang.as_str() {
+            Some(text) if text.chars().count() <= 40 => {}
+            Some(_) => {
+                return Err(validation_error(
+                    "title_language",
+                    "String should have at most 40 characters",
+                    "string_too_long",
+                ))
+            }
+            None => {
+                return Err(validation_error(
+                    "title_language",
+                    "Input should be a valid string",
+                    "string_type",
+                ))
+            }
+        }
+    }
+    if check_order && max_seconds < min_seconds {
+        return Err(bad_request("max_seconds must be at least min_seconds"));
+    }
+    Ok(())
+}
+
+async fn api_project_analyze(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let map = if body.is_empty() {
+        Map::new()
+    } else {
+        match body_object(&body) {
+            Ok(map) => map,
+            Err(response) => return response,
+        }
+    };
+    if let Err(response) = validate_analyze_body(&map, false) {
+        return response;
+    }
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    if let Err(response) = validate_analyze_body(&map, true) {
+        return response;
+    }
+    detail(
+        StatusCode::NOT_IMPLEMENTED,
+        &format!("route belum diport ke Rust: POST /api/projects/{pid}/analyze"),
+    )
+}
+
+async fn api_project_url_analyze(State(_state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let url = map.get("url").and_then(Value::as_str).unwrap_or("");
+    if url.is_empty() {
+        return validation_error("url", "Field required", "missing");
+    }
+    if let Err(response) = validate_analyze_body(&map, true) {
+        return response;
+    }
+    let scheme_ok =
+        (url.starts_with("http://") || url.starts_with("https://")) && hostname_of(url).is_some();
+    if !scheme_ok {
+        return bad_request("URL must use http or https");
+    }
+    detail(
+        StatusCode::NOT_IMPLEMENTED,
+        "route belum diport ke Rust: POST /api/projects/url/analyze",
     )
 }
 
