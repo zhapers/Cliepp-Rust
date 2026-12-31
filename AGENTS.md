@@ -3,9 +3,11 @@
 Rewrite Rust dari `zhapers/Cliepp-Python` (referensi read-only, jangan
 diubah). Tauri 2 + axum localhost, frontend lama + redesign wave 9
 (`static/wave9.js`/`wave9.css`), paritas fitur penuh, installer NSIS
-Windows saja (ADR-026). Publish ditahan; CI Windows pertama HIJAU
-(run 53018218438, commit cbf4ae1), instant clip wave 10 selesai kode
-(ADR-028), spike/tes PC Sul belum dilaksanakan. Status per wave: `rust/MAP.md` +
+Windows saja (ADR-026). Rilis pertama `v0.1.10` sudah terbit via
+GitHub Actions run 53038814615 (commit a59d030); CI Windows pertama
+HIJAU (run 53018218438, commit cbf4ae1), instant clip wave 10 selesai
+kode (ADR-028), spike/tes PC Sul belum dilaksanakan. Publish lanjutan
+tetap butuh persetujuan Sul. Status per wave: `rust/MAP.md` +
 `rust/HANDOFF.md`. Keputusan terkunci: `rust/DECISIONS.md` (ADR).
 
 ## Peta folder
@@ -87,12 +89,26 @@ Cliepp-windows-installer-cbf4ae1955f23353dc58c153c57b9414e1e2886f
 94.543.709 B sha256:8d12c7cb0965452271b89d22f2578998fbf06cd57e9f969956c61271af5b1c9c;
 update payload Cliepp-windows-update.zip 123.374.630 B
 sha256=13efb20bdec2af1c5662d69190936c1268597e6169627c1f85a026ca9c592b69;
-manifest version 0.1.9 full_asset Cliepp-windows-update.zip). Spike/tes
-PC Sul (install, buka app, capture instant clip F8, tray, autostart,
-uninstall, updater, dll) BELUM dilaksanakan; jangan klaim sudah lolos.
-**Publish rilis tetap DITAHAN** menunggu spike PC Sul lolos + izin
-Sul: jangan tag/release sebelum itu. Exe belum ditandatangani
-(unsigned). Distribusi tetap installer NSIS saja (ADR-026). Instant clip
+manifest version 0.1.9 full_asset Cliepp-windows-update.zip). Rilis
+pertama `v0.1.10` sudah terbit via GitHub Actions run 53038814615
+(commit a59d030): installer `Cliepp-0.1.10-setup.exe` 94.673.313 B
+sha256 dd34fb62e9034e0614ce682e2be0e43b22734cf964764bd6f06df7fdb54c0b6f;
+payload `Cliepp-windows-update.zip` 123.610.841 B sha256
+532c1efa9dd1b453bcb72afdb38b266ee0abc00d5c3131a673571a6510ca6c8b;
+`update-manifest.json` version 0.1.10 full_asset Cliepp-windows-update.zip;
+updater in-app v0.1.9 bisa check dan dapat v0.1.10. Isi 0.1.10: bump
+versi, perbaikan unduh YuNet di Settings, timeline lama dipakai +
+transkrip wave9 dilipat di bawah pane kanan, anti-tumpukan file
+updater (sweep yatim saat start/download, hapus stage parsial saat
+extract gagal, hapus apply.log setelah apply sukses), toast OS
+(tauri-plugin-notification) saat update tersedia lewat bridge
+`/api/_shell/notify` token. CI main run 53036723587 hijau (test
+126/126), tag run 53038814615 hijau. Spike/tes
+PC Sul (install, buka app, render, dialog, drop, updater apply,
+capture instant clip F8, tray, autostart, uninstall, dll) BELUM
+dilaksanakan; jangan klaim sudah lolos. Exe belum ditandatangani
+(unsigned). Publish lanjutan tetap butuh persetujuan Sul. Distribusi
+tetap installer NSIS saja (ADR-026). Instant clip
 wave 10: buffer 60 detik, hotkey F8, tray/autostart opt-in default
 mati, indikator selalu terlihat. Frontend `static/` terpisah di samping
 exe, termasuk `wave9.js`/`wave9.css` redesign.
@@ -127,20 +143,25 @@ exe, termasuk `wave9.js`/`wave9.css` redesign.
   (salinan arsip di `packaging/windows-installer.yml`); secret
   scanning + push protection sudah enabled (terverifikasi via GitHub
   API); CI Windows pertama hijau (run 53018218438, commit cbf4ae1).
-  Publish rilis tetap DITAHAN sampai spike PC Sul lolos + izin Sul.
+  Rilis `v0.1.10` sudah terbit (run 53038814615, commit a59d030);
+  publish lanjutan tetap butuh persetujuan Sul.
 
 ## Known gaps (jujur, per wave 9)
 
 - Route ter-wire penuh 96/96, fallback NOL (+ route shell
-  `/api/_shell/window` token). Shell Tauri + updater + dialog/reveal
+  `/api/_shell/window` dan `/api/_shell/notify` token). Shell Tauri + updater + dialog/reveal
   + CLI doctor/run penuh terimplementasi; build/test/clippy/installer
   NSIS lolos CI Windows pertama (run 53018218438, commit cbf4ae1),
   perilaku Windows-nya (frameless/drag/dialog/updater apply/NSIS
   terpasang/DPAPI) belum terbukti sampai tes PC Sul. Redesign wave 9
-  selesai; publish rilis tetap ditahan, instant clip wave 10
+  selesai; rilis `v0.1.10` sudah terbit, publish lanjutan butuh
+  persetujuan Sul; instant clip wave 10
   terimplementasi (ADR-028); capture/hotkey/tray Windows belum
   terbukti di PC (spike PC Sul belum dilaksanakan), audio sistem/mic
   belum ter-wire.
+- RAM idle ~104 MB sudah diinvestigasi: 96 MB dari WebView2
+  (Microsoft), binary Rust 6,9 MB; bukan leak, ORT/whisper lazy-load;
+  diputuskan tidak dikejar.
 - Vision tier ADR-023 (Low PP-HumanSeg default, Medium/High MODNet
   sisi pendek 320/512, u2netp dibuang) + YuNet + kustom .onnx DWYOR
   gerbang format keras jalan; ort statis Windows di CI sudah terbuild

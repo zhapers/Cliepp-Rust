@@ -63,6 +63,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 8 shell | desktop 319, updater 551, cli 220 penuh | shell, updater, doctor/run penuh, NSIS (portable dibatalkan ADR-026) | done 2026-12-31, 96/96 route |
 | 9 redesign | — (fitur baru) | library.rs + route aditif library/cut-ranges/waveform, static/wave9.js+wave9.css | done 2026-12-31, redesign selesai, publish tetap ditahan |
 | 10 instant clip | — (fitur baru) | instant.rs ring buffer + ddagrab + hotkey F8 + UI wave10 (ADR-028) | done 2027-01-01, CI Windows hijau run 53018218438, PC belum terbukti |
+| rilis 0.1.10 | — | bump versi, fix unduh YuNet Settings, timeline lama + transkrip wave9 dilipat, anti-tumpukan file updater, toast OS (tauri-plugin-notification) lewat `/api/_shell/notify` | terbit 2027-01-01 via run 53038814615 (commit a59d030), PC belum terbukti |
 
 Catatan dependensi: captions->vfx dan vfx->reframe->captions sirkular;
 bagian captions yang disentuh vfx/reframe mungkin harus naik wave.
@@ -405,4 +406,33 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   manifest version 0.1.9 full_asset Cliepp-windows-update.zip.
 - Spike/tes PC Sul (install, buka app, capture instant clip F8, tray,
   autostart, uninstall, updater, dll) BELUM dilaksanakan; exe belum
-  ditandatangani (unsigned); publish rilis tetap DITAHAN.
+  ditandatangani (unsigned). (Status publish dikoreksi di bagian
+  Rilis v0.1.10: rilis pertama sudah terbit, publish lanjutan butuh
+  persetujuan Sul.)
+
+## Rilis v0.1.10 (2027-01-01, run 53038814615, commit a59d030)
+- Rilis pertama `v0.1.10` sudah terbit via GitHub Actions run
+  53038814615 (commit a59d030): installer `Cliepp-0.1.10-setup.exe`
+  94.673.313 B sha256
+  dd34fb62e9034e0614ce682e2be0e43b22734cf964764bd6f06df7fdb54c0b6f;
+  payload `Cliepp-windows-update.zip` 123.610.841 B sha256
+  532c1efa9dd1b453bcb72afdb38b266ee0abc00d5c3131a673571a6510ca6c8b;
+  `update-manifest.json` version 0.1.10 full_asset
+  Cliepp-windows-update.zip. Updater in-app v0.1.9 bisa check dan
+  dapat v0.1.10.
+- Isi 0.1.10: bump versi, perbaikan unduh YuNet di Settings, timeline
+  lama dipakai + transkrip wave9 dilipat di bawah pane kanan,
+  anti-tumpukan file updater (sweep yatim saat start/download, hapus
+  stage parsial saat extract gagal, hapus apply.log setelah apply
+  sukses), toast OS (tauri-plugin-notification) saat update tersedia
+  lewat bridge `/api/_shell/notify` token (route shell ke-98, di luar
+  inventaris 96).
+- Verifikasi: CI main run 53036723587 hijau (test 126/126), tag run
+  53038814615 hijau.
+- RAM idle ~104 MB sudah diinvestigasi: 96 MB dari WebView2
+  (Microsoft), binary Rust 6,9 MB; bukan leak, ORT/whisper lazy-load;
+  diputuskan tidak dikejar.
+- Status jujur tetap: spike/tes PC Sul belum dilaksanakan (install,
+  buka app, render, dialog, drop, updater apply, instant clip F8/tray/
+  autostart, uninstall), exe unsigned, publish lanjutan tetap butuh
+  persetujuan Sul.

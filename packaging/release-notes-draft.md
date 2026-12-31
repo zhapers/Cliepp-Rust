@@ -1,10 +1,32 @@
-# Cliepp (Rust) — release notes (draft final, belum rilis)
+# Cliepp (Rust) — release notes (draft final, `v0.1.10` sudah rilis)
 
-> **Publish ditahan.** Wave 8 (shell, updater, CLI, packaging)
-> selesai di kode, tetapi rilis pertama menunggu redesign UI Sul.
-> Draft ini jadi final saat tag pertama sesudah redesign + tes PC
-> Windows lolos. Belum ada unduhan rilis Rust; pakai versi Python
-> untuk sekarang.
+> **`v0.1.10` sudah terbit** via GitHub Actions run 53038814615
+> (commit a59d030). Rilis pertama ini keluar sebelum tes PC Sul;
+> publish lanjutan tetap butuh persetujuan Sul. Draft ini jadi final
+> untuk rilis lanjutan saat tes PC Windows lolos.
+>
+> Installer: `Cliepp-0.1.10-setup.exe` 94.673.313 B sha256
+> `dd34fb62e9034e0614ce682e2be0e43b22734cf964764bd6f06df7fdb54c0b6f`.
+> Payload updater: `Cliepp-windows-update.zip` 123.610.841 B sha256
+> `532c1efa9dd1b453bcb72afdb38b266ee0abc00d5c3131a673571a6510ca6c8b`;
+> `update-manifest.json` version 0.1.10, full_asset
+> `Cliepp-windows-update.zip`. Updater in-app v0.1.9 bisa check dan
+> dapat v0.1.10.
+
+## Yang baru di 0.1.10
+
+- Bump versi ke 0.1.10.
+- Perbaikan unduh YuNet di Settings.
+- Timeline lama dipakai + transkrip wave9 dilipat di bawah pane kanan.
+- Anti-tumpukan file updater: sweep file yatim saat start/download,
+  hapus stage parsial saat extract gagal, hapus `apply.log` setelah
+  apply sukses.
+- Toast OS (tauri-plugin-notification) saat update tersedia, lewat
+  bridge `/api/_shell/notify` dengan token per-run.
+- Verifikasi: CI main run 53036723587 hijau (test 126/126), tag run
+  53038814615 hijau. RAM idle ~104 MB: 96 MB dari WebView2
+  (Microsoft), binary Rust 6,9 MB; bukan leak, ORT/whisper lazy-load;
+  diputuskan tidak dikejar.
 
 ## Yang baru di versi Rust
 
@@ -66,7 +88,10 @@ tidak terbaca, masukkan ulang.
 
 CI Windows pertama hijau (run 53018218438, commit cbf4ae1): build,
 fmt/clippy, test 125, dan installer NSIS terbukti di windows-latest.
+Rilis `v0.1.10` terbit via run 53038814615 (commit a59d030); CI main
+run 53036723587 hijau (test 126/126), tag run 53038814615 hijau.
 Tes di PC Windows belum dilaksanakan: perilaku window frameless,
 drag-drop, dialog, updater apply, installer terpasang, instant clip
-capture F8/tray/autostart, dan DPAPI baru terbukti di sana. Exe belum
-ditandatangani (unsigned). Jangan tag rilis sebelum tes PC itu lolos.
+capture F8/tray/autostart, toast OS, dan DPAPI baru terbukti di sana.
+Exe belum ditandatangani (unsigned). Publish lanjutan tetap butuh
+persetujuan Sul setelah tes PC lolos.

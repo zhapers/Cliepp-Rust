@@ -5,14 +5,30 @@ ROUTES.md. Skill: rust-app-development wajib pertama, rust-anything,
 ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
 
 ## Posisi
-- **Wave 10 instant clip SELESAI kode; publish rilis tetap
-  DITAHAN.** CI Windows pertama HIJAU (run 53018218438, commit
+- **Rilis pertama `v0.1.10` sudah terbit** via GitHub Actions run
+  53038814615 (commit a59d030): installer `Cliepp-0.1.10-setup.exe`
+  94.673.313 B sha256
+  dd34fb62e9034e0614ce682e2be0e43b22734cf964764bd6f06df7fdb54c0b6f;
+  payload `Cliepp-windows-update.zip` 123.610.841 B sha256
+  532c1efa9dd1b453bcb72afdb38b266ee0abc00d5c3131a673571a6510ca6c8b;
+  `update-manifest.json` version 0.1.10, full_asset
+  Cliepp-windows-update.zip. Updater in-app v0.1.9 bisa check dan
+  dapat v0.1.10. CI main run 53036723587 hijau (test 126/126), tag
+  run 53038814615 hijau.
+- **Wave 10 instant clip SELESAI kode; publish lanjutan tetap butuh
+  persetujuan Sul.** CI Windows pertama HIJAU (run 53018218438, commit
   cbf4ae1); spike/tes PC Sul belum dilaksanakan. Jangan
-  tag/release sebelum Sul bilang + tes PC lolos. Distribusi
+  tag/release lanjutan sebelum Sul bilang + tes PC lolos. Distribusi
   installer NSIS saja (ADR-026). Instant clip opt-in default mati,
   buffer 60 detik, F8, tray/autostart opt-in eksplisit (ADR-028);
   capture Windows belum terbukti di PC, spike di
   research/instant-clip.md.
+- Isi rilis 0.1.10: bump versi, perbaikan unduh YuNet di Settings,
+  timeline lama dipakai + transkrip wave9 dilipat di bawah pane
+  kanan, anti-tumpukan file updater (sweep yatim saat start/download,
+  hapus stage parsial saat extract gagal, hapus apply.log setelah
+  apply sukses), toast OS (tauri-plugin-notification) saat update
+  tersedia lewat bridge `/api/_shell/notify` token.
 - Wave 9: library folder manual/favorit/sampah/search nama+judul+
   kata transkrip, transkrip kanan pilih kata tandai-dulu (PUT draft
   cut-ranges) lalu terapkan (POST apply, undo sesi PATCH cuts lama),
@@ -20,7 +36,8 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   Frontend `static/wave9.js`+`wave9.css` kontrak persis backend
   aditif (`ROUTES.md`); fallback lokal hanya bila backend gagal,
   status UI jujur. Folder manual tanpa sortir otomatis (ADR-027).
-- Route penuh 96/96, fallback 0/96 (+ `/api/_shell/window` token +
+- Route penuh 96/96, fallback 0/96 (+ `/api/_shell/window` dan
+  `/api/_shell/notify` token +
   route aditif wave 9). Replay HTTP 176/185 (baru 178-185 8/8; sisa
   9 lama: 5 asli crash Linux, 2 body 422, 1 stderr ffmpeg, 1 pesan
   hook ADR-014). CLI replay 10/10 persis, 2 dikecualikan tercatat.
@@ -62,6 +79,9 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   apply robocopy, installer NSIS terpasang, WebView2 absen, instance
   kedua, ffmpeg mati saat exe di-kill, capture instant clip F8/tray/
   autostart/GPU encode, DPAPI.
+- RAM idle ~104 MB sudah diinvestigasi: 96 MB dari WebView2
+  (Microsoft), binary Rust 6,9 MB; bukan leak, ORT/whisper lazy-load;
+  diputuskan tidak dikejar.
 - Data installer `%LOCALAPPDATA%\clipx` (folder lama Python).
   Exe unsigned, SmartScreen More info -> Run anyway.
 - ffmpeg essentials tetap (ADR-024, keputusan Sul). Baseline CPU x86-64-v3 diterima, dicatat README/release
@@ -71,8 +91,9 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   tuntas di Windows; Job Object jaring pengaman exit/crash.
 
 ## Langkah Sul berikutnya (persis)
-1. Putuskan publish sesudah spike instant clip PC lolos; publish
-   tetap ditahan sampai Sul bilang.
+1. Rilis `v0.1.10` sudah terbit (run 53038814615, commit a59d030).
+   Publish lanjutan tetap butuh persetujuan Sul sesudah spike PC
+   lolos.
 2. Sudah: workflow aktif di
    `.github/workflows/windows-installer.yml`, Secret scanning +
    Push protection sudah enabled (terverifikasi via GitHub API), dan
@@ -82,12 +103,14 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
    Cliepp-0.1.9-setup.exe 94.530.508 B).
 4. Tes PC Windows (BELUM dilaksanakan): install -> buka app -> label
    versi di /api/config + header, import video copy, render, dialog,
-   drop file, updater check, capture instant clip F8/tray/autostart,
-   tutup app (proses anak mati), shortcut/autostart default mati,
-   uninstall tanya data.
+   drop file, updater check/apply, toast OS, capture instant clip
+   F8/tray/autostart, tutup app (proses anak mati), shortcut/autostart
+   default mati, uninstall tanya data.
 5. Lolos + Sul bilang publish -> baru tag `v*` (harus cocok versi
    `rust/app/Cargo.toml`) untuk Release. Checkpoint lagi, secret
-   scan sebelum publish.
+   scan sebelum publish. Rilis 0.1.10 sudah terbit lebih dulu
+   (run 53038814615, commit a59d030); aturan tetap berlaku untuk
+   rilis lanjutan.
 
 ## Wave 10 instant clip (2027-01-01)
 - Selesai kode: `instant.rs`, route `/api/instant/status|settings|start|stop|save`,
@@ -102,4 +125,5 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
 - Gap: audio sistem/mic belum ter-wire; Windows ddagrab/hotkey/
   tray/autostart/GPU encode belum terbukti di PC (spike PC belum
   dilaksanakan). Spike persis di `rust/research/instant-clip.md`.
-  Publish tetap DITAHAN.
+  Publish lanjutan butuh persetujuan Sul; rilis 0.1.10 sudah terbit
+  (run 53038814615, commit a59d030).
