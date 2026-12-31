@@ -1,18 +1,20 @@
 # Salinan workflow CI Cliepp-Rust. BELUM AKTIF: file ini sengaja disimpan di
 # packaging/, bukan .github/workflows/, karena Muse GitHub App tidak bisa
 # push .github/workflows/* (403, terbukti di GT-Review). Aktif hanya sesudah
-# Sul memasukkannya ke .github/workflows/windows-portable.yml lewat browser
+# Sul memasukkannya ke .github/workflows/windows-installer.yml lewat browser
 # GitHub. Jangan klaim CI jalan sebelum itu.
 #
-# Artefak PORTABLE (zip folder) saja di job ini. INSTALLER NSIS artefak
-# terpisah menyusul sesudah shell Tauri (ADR-015), jangan dicampur.
-# Sesudah aktif: push main = build + artifact zip sementara, tag v* = build
+# Distribusi INSTALLER SAJA (ADR-026, portable dibatalkan Sul):
+# installer NSIS (Program Files, shortcut opsional, autostart hanya
+# centang eksplisit default tidak, data %LOCALAPPDATA%\clipx).
+# Zip payload update internal untuk updater BUKAN distribusi portable.
+# Sesudah aktif: push main = build + artifact installer, tag v* = build
 # + GitHub Release permanen, workflow_dispatch = build manual, dan job
 # secret-scan (gitleaks) jalan di push + pull_request, gagal bila ada
 # temuan kredensial. Job itu pun belum aktif sampai file ini masuk
 # .github/workflows/; perlindungan kontributor lokal ada di
 # packaging/hooks/pre-commit + CONTRIBUTING.md.
-name: windows-portable
+name: windows-installer
 
 "on":
   push:
@@ -22,7 +24,7 @@ name: windows-portable
   workflow_dispatch:
 
 jobs:
-  windows-portable:
+  windows-installer:
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     permissions:
@@ -33,7 +35,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       # Binary static (woff2/png/ico) tersimpan sebagai teks .b64 di repo;
-      # decode ke lokasi asal sebelum rakit folder portable.
+      # decode ke lokasi asal sebelum rakit stage installer.
       - name: Decode static assets (.b64)
         run: python packaging/decode-assets.py
 
@@ -50,13 +52,18 @@ jobs:
           "LIBCLANG_PATH=$llvm" | Out-File -FilePath $env:GITHUB_ENV -Append
           cmake --version
 
+      - name: Format + clippy (rust/app)
+        run: |
+          cargo fmt --manifest-path rust/app/Cargo.toml --check
+          cargo clippy --all-targets --locked --manifest-path rust/app/Cargo.toml -- -D warnings
+
       - name: Test (rust/app)
         run: cargo test --locked --manifest-path rust/app/Cargo.toml
 
       - name: Build release (rust/app)
         run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
 
-      - name: Rakit folder portable Cliepp/
+      - name: Rakit stage installer Cliepp/
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force Cliepp/static | Out-Null
@@ -65,6 +72,8 @@ jobs:
           robocopy static Cliepp/static /E /XF *.b64
           if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
           Copy-Item README.md Cliepp/README.md
+          Copy-Item packaging/THIRD-PARTY.md Cliepp/licenses/THIRD-PARTY.md
+          Copy-Item packaging/release-notes-draft.md Cliepp/RELEASE-NOTES.md
           # VAD Silero GGML dibundel (885 KB, ADR-021): unduh dari HF resmi
           # ggml-org/whisper-vad dan verifikasi SHA-256 pin sebelum zip.
           New-Item -ItemType Directory -Force Cliepp/models | Out-Null
@@ -95,17 +104,39 @@ jobs:
           Copy-Item "$($ffmpegRoot.FullName)/bin/ffprobe.exe" Cliepp/tools/ffmpeg/ffprobe.exe
           Copy-Item "$($ffmpegRoot.FullName)/LICENSE" Cliepp/licenses/ffmpeg-LICENSE-GPLv3.txt
           Copy-Item "$($ffmpegRoot.FullName)/README.txt" Cliepp/licenses/ffmpeg-README.txt
-          # portable.txt penanda mode portable sungguhan (ADR-015):
-          # tanpa ini app menulis ke %LOCALAPPDATA%, bukan .\data
-          New-Item -ItemType File Cliepp/portable.txt | Out-Null
-          Compress-Archive -Path Cliepp -DestinationPath Cliepp-windows-portable.zip -Force
+          # Payload update internal updater (bukan distribusi portable):
+          # layout program yang sama dengan isi installer.
+          Compress-Archive -Path Cliepp -DestinationPath Cliepp-windows-update.zip -Force
           Get-ChildItem -Recurse Cliepp | Select-Object FullName, Length
+          $zip = Get-Item Cliepp-windows-update.zip
+          "update payload zip: $($zip.Length) bytes sha256=$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())"
 
-      - name: Upload artifact
+      # Manifest updater: nama asset full + versi. Tanpa runtime_hash
+      # patch, updater selalu ambil zip full (aman, ADR-025).
+      - name: Manifest updater
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          @{ version = $version; full_asset = "Cliepp-windows-update.zip" } |
+            ConvertTo-Json | Out-File -Encoding utf8 update-manifest.json
+          Get-Content update-manifest.json
+
+      # Installer NSIS dari stage layout program.
+      - name: Rakit installer NSIS
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $version = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          Copy-Item -Recurse Cliepp Cliepp-installer-stage
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" "/DSTAGE=$PWD\Cliepp-installer-stage" "/DOUTFILE=$PWD\Cliepp-$version-setup.exe" packaging\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "Cliepp-$version-setup.exe" | Select-Object Name, Length
+
+      - name: Upload artifact installer (label versi+hash)
         uses: actions/upload-artifact@v7
         with:
-          name: Cliepp-windows-portable
-          path: Cliepp-windows-portable.zip
+          name: Cliepp-windows-installer-${{ github.sha }}
+          path: Cliepp-*-setup.exe
           if-no-files-found: error
 
       # Release permanen hanya saat tag v*, bukan tiap push.
@@ -113,7 +144,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Cliepp-windows-portable.zip
+          files: |
+            Cliepp-windows-update.zip
+            Cliepp-*-setup.exe
+            update-manifest.json
 
   # Scan kredensial bocor (API key/token/cookie) di history + diff PR.
   # Gagal (exit non-zero) bila gitleaks menemukan apa pun.
