@@ -1,0 +1,11 @@
+{
+  "name": "words-project-invalid-id",
+  "method": "GET",
+  "path": "/api/projects/NGAWUR!!/words",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid id"
+  }
+}

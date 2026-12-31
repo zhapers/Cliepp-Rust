@@ -1,0 +1,11 @@
+{
+  "name": "gpu",
+  "method": "GET",
+  "path": "/api/gpu",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "creationflags is only supported on Windows platforms"
+  }
+}

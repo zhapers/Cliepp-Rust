@@ -1,0 +1,17 @@
+{
+  "name": "settings-keyboard-save",
+  "method": "PUT",
+  "path": "/api/settings/keyboard",
+  "request_body": {
+    "save": "Ctrl+Shift+S",
+    "play": "Space"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "keybindings": {
+      "save": "Ctrl+Shift+S",
+      "play": "Space"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "sfx-builtin-pop-bubble",
+  "method": "GET",
+  "path": "/api/sfx/builtin/pop_bubble",
+  "request_body": null,
+  "status": 200,
+  "content_type": "audio/wav",
+  "body": null,
+  "body_omitted": {
+    "reason": "binary audio body; status, content-type, byte count and sha256 only",
+    "bytes": 26924,
+    "sha256": "1c82fa1f5480869bae8555f21ca66063dfefa29b0beb772585abb863bf481af4"
+  }
+}

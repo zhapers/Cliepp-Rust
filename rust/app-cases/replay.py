@@ -90,13 +90,15 @@ def learn(case, body):
     if not isinstance(body, dict):
         return
     for placeholder, key in (("<skill-id>", None), ("<layout-preset-id>", None),
-                             ("<split-preset-id>", None)):
+                             ("<split-preset-id>", None), ("<job-id>", None)):
         expected = json.dumps(case.get("body"))
         if placeholder not in expected:
             continue
         real = None
         if isinstance(body.get("item"), dict):
             real = body["item"].get("id")
+        elif isinstance(body.get("job"), dict):
+            real = body["job"].get("id")
         elif isinstance(body.get("id"), str):
             real = body["id"]
         if real:
@@ -105,6 +107,11 @@ def learn(case, body):
 
 def main():
     start_mock()
+    # Fixture wave 4: file GGML lokal palsu untuk kasus download/select lokal.
+    home_path = pathlib.Path(HOME)
+    home_path.mkdir(parents=True, exist_ok=True)
+    (home_path / "exports").mkdir(exist_ok=True)
+    (home_path / "exports" / "fake-ggml.bin").write_bytes(b"ggml")
     passed, failed = 0, []
     for path in CASES:
         case = json.loads(path.read_text())
@@ -114,7 +121,7 @@ def main():
         data = None
         headers = {}
         if case.get("request_body") is not None:
-            data = json.dumps(case["request_body"]).replace("<MOCK>", MOCK_BASE).encode()
+            data = json.dumps(case["request_body"]).replace("<MOCK>", MOCK_BASE).replace("<CLIPX_HOME>", HOME).encode()
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(BASE + url_path, data=data,
                                          headers=headers, method=case["method"])
@@ -125,6 +132,23 @@ def main():
         except urllib.error.HTTPError as error:
             status, raw = error.code, error.read()
             ctype = error.headers.get_content_type()
+        if case.get("poll_until_terminal"):
+            import time
+            for _ in range(100):
+                try:
+                    current = json.loads(raw)
+                except ValueError:
+                    break
+                if current.get("status") in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.1)
+                poll = urllib.request.Request(BASE + url_path, method="GET")
+                try:
+                    with urllib.request.urlopen(poll) as response:
+                        status, raw = response.status, response.read()
+                except urllib.error.HTTPError as error:
+                    status, raw = error.code, error.read()
+                    break
         learn(case, json.loads(raw) if raw[:1] in b"[{" else None)
         ok = status == case["status"]
         detail = ""

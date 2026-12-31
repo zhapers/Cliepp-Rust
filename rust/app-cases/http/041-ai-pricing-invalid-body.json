@@ -1,0 +1,26 @@
+{
+  "name": "ai-pricing-invalid-body",
+  "method": "PUT",
+  "path": "/api/ai/pricing",
+  "request_body": {
+    "usd_to_idr": 0
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "greater_than",
+        "loc": [
+          "body",
+          "usd_to_idr"
+        ],
+        "msg": "Input should be greater than 0",
+        "input": 0,
+        "ctx": {
+          "gt": 0.0
+        }
+      }
+    ]
+  }
+}

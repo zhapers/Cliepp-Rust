@@ -2416,7 +2416,7 @@ VIEWS.models = async (root, ctx) => {
     }
   });
 
-  // Whisper model manager (Low / Medium / Best / Custom HuggingFace)
+  // Whisper model manager (Low / Medium / Best / Custom GGML Lokal)
   let whState = null, whTier = "low", whInspected = null, whSuggestRepo = "", whJob = "";
   const whSelectedSource = () => {
     if (whTier === "custom") return els.whCustomInput.value.trim();
@@ -2432,11 +2432,11 @@ VIEWS.models = async (root, ctx) => {
     if (info.size_mb) meta.push("~" + (info.size_mb >= 1000 ? (info.size_mb / 1000).toFixed(2) + " GB" : Math.round(info.size_mb) + " MB"));
     if (info.last_modified) meta.push("Update " + info.last_modified);
     els.whInspectMeta.textContent = meta.join(" · ");
-    els.whInspectBadge.textContent = info.installed ? "Tersimpan" : info.compatible ? "Kompatibel CT2" : "Tidak kompatibel";
+    els.whInspectBadge.textContent = info.installed ? "Tersimpan" : info.compatible ? "Kompatibel GGML" : "Tidak kompatibel";
     els.whInspectBadge.className = "badge " + (info.installed || info.compatible ? "ok" : "bad");
     whSuggestRepo = info.suggested_repo || "";
     els.whSuggestWrap.hidden = !whSuggestRepo;
-    if (whSuggestRepo) els.whSuggestBtn.textContent = "Pakai versi CTranslate2 (" + whSuggestRepo + ")";
+    if (whSuggestRepo) els.whSuggestBtn.textContent = "Pakai versi GGML (" + whSuggestRepo + ")";
     say(els.whInspectMsg, !info.error && info.compatible, info.error || (info.compatible ? "Repositori valid dan siap diunduh." : ""));
   };
   const drawWhisper = () => {
@@ -2542,9 +2542,9 @@ VIEWS.models = async (root, ctx) => {
   });
   ctx.on(els.whInspect, "click", async () => {
     const src = els.whCustomInput.value.trim();
-    if (!src) { say(els.whMsg, false, "Masukkan URL HuggingFace atau owner/repo terlebih dahulu."); return; }
+    if (!src) { say(els.whMsg, false, "Masukkan path file .bin GGML terlebih dahulu."); return; }
     els.whInspect.disabled = true;
-    say(els.whMsg, null, "Memeriksa repositori HuggingFace...");
+    say(els.whMsg, null, "Memeriksa file model GGML...");
     try {
       const info = await ctx.api("/api/whisper/inspect", { method: "POST", json: { source: src } });
       if (!ctx.alive) return;
@@ -2578,7 +2578,7 @@ VIEWS.models = async (root, ctx) => {
   });
   ctx.on(els.whDownload, "click", async () => {
     const src = whSelectedSource();
-    if (!src) { say(els.whMsg, false, "Masukkan URL HuggingFace atau owner/repo terlebih dahulu."); return; }
+    if (!src) { say(els.whMsg, false, "Masukkan path file .bin GGML terlebih dahulu."); return; }
     if (whJob) return;
     say(els.whMsg, null, "Memulai unduhan model Whisper... Progres tampil di tombol Jobs.");
     try {

@@ -1,0 +1,11 @@
+{
+  "name": "job-unknown",
+  "method": "GET",
+  "path": "/api/jobs/abc123def456",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "job not found"
+  }
+}

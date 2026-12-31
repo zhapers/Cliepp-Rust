@@ -1,0 +1,23 @@
+{
+  "name": "whisper-inspect-local-bin",
+  "method": "POST",
+  "path": "/api/whisper/inspect",
+  "request_body": {
+    "source": "<CLIPX_HOME>/exports/fake-ggml.bin"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "source": "<CLIPX_HOME>/exports/fake-ggml.bin",
+    "repo_id": "<CLIPX_HOME>/exports/fake-ggml.bin",
+    "url": "",
+    "compatible": true,
+    "size_mb": 0.0,
+    "last_modified": "",
+    "suggested_repo": "",
+    "error": "",
+    "installed": true,
+    "path": "<CLIPX_HOME>/exports/fake-ggml.bin",
+    "disk_mb": 0.0
+  }
+}

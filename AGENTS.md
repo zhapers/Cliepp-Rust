@@ -22,7 +22,7 @@ Cliepp-Rust/
       src/                  modul per domain: main, config, storage,
                             project, media, credentials, presets,
                             hook, posts, sfx, ai_meta, captions,
-                            timeline, speakers
+                            timeline, speakers, transcribe
     app-cases/              rekaman perilaku asli: cli/, http/, replay.py
     research/               riset dependensi (whisper, ort, shell, font)
     obligations.py          hitung obligations rust-anything dari kasus
@@ -49,6 +49,8 @@ CLIPX_HOME=/tmp/cliepp-home CLIEPP_PORT=38177 rust/app/target/debug/cliepp app
 python3 rust/app-cases/replay.py http://127.0.0.1:38177 /tmp/cliepp-home
 # decode binary static .b64 ke lokasi asal
 python3 packaging/decode-assets.py
+# spike whisper tiny+VAD di luar repo (model tidak masuk repo, ADR-021)
+CLIEPP_SPIKE_DIR=$HOME/workspace/.tmp-cargo/whisper-test CLIEPP_SPIKE_AUDIO=<audio> TMPDIR=$HOME/workspace/.tmp-cargo cargo test --locked --manifest-path rust/app/Cargo.toml spike_whisper_tiny -- --ignored --nocapture
 # obligations rust-anything (angka apa adanya, jangan waive sepihak)
 python3 rust/obligations.py
 ```
@@ -91,11 +93,15 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   protection** (Settings → Code security) dan masukkan workflow ke
   `.github/workflows/`; Muse tidak punya izin admin/workflows.
 
-## Known gaps (jujur, per wave 3)
+## Known gaps (jujur, per wave 4)
 
-- Route ter-wire penuh 40/96 (+5 error-path: hook/speakers/
-  subtitles/analyze/url-analyze, eksekusi pipeline wave 7). Whisper/face/render/
-  shell Tauri belum. llm.rs siap dipakai pipeline.
+- Route ter-wire penuh 48/96 (+5 error-path: hook/speakers/
+  subtitles/analyze/url-analyze, eksekusi pipeline wave 7).
+  Face/render/shell Tauri belum. llm.rs + transcribe.rs siap pipeline.
+- Model custom HF/CT2 ditolak jujur; custom whisper = file `.bin`
+  GGML lokal (ADR-021). Build Windows whisper-rs butuh CMake +
+  libclang (`LIBCLANG_PATH` di workflow salinan, belum teruji CI).
+- Audio tanpa speech: bahasa `und` (tidak ada deteksi tanpa decode).
 - Kode `cfg(windows)` (DPAPI, registry font) belum terkompilasi target
   Windows di VM; verifikasi via GitHub Actions + tes PC Sul.
 - Teks UI kredensial sudah "terenkripsi di perangkat" EN+ID

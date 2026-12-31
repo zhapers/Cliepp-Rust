@@ -1,0 +1,11 @@
+{
+  "name": "split-preset-delete-invalid-id",
+  "method": "DELETE",
+  "path": "/api/split-presets/NGAWUR!!",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid id"
+  }
+}

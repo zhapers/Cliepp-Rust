@@ -1,0 +1,11 @@
+{
+  "name": "hook-project-not-found",
+  "method": "POST",
+  "path": "/api/projects/abcdef/clips/abcdef/hook",
+  "request_body": {},
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "project or file not found"
+  }
+}

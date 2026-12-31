@@ -1,0 +1,44 @@
+{
+  "name": "layout-presets-after-create",
+  "method": "GET",
+  "path": "/api/layout-presets",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "presets": [
+      {
+        "id": "<layout-preset-id>",
+        "name": "Preset Uji",
+        "layout": {
+          "template": "custom",
+          "bg": "blur",
+          "color": "#101014",
+          "gap": 0,
+          "radius": 0,
+          "border": 0,
+          "border_color": "#ffffff",
+          "motion": "none",
+          "panes": [
+            {
+              "src": {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              },
+              "dst": {
+                "x": 0,
+                "y": 0,
+                "w": 1,
+                "h": 1
+              },
+              "shape": "rect",
+              "label": "A"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "url-analyze-max-lt-min",
+  "method": "POST",
+  "path": "/api/projects/url/analyze",
+  "request_body": {
+    "url": "https://example.com/v",
+    "min_seconds": 50,
+    "max_seconds": 10
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "max_seconds must be at least min_seconds"
+  }
+}

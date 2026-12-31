@@ -1,0 +1,19 @@
+{
+  "name": "ai-pricing-invalid-rate",
+  "method": "PUT",
+  "path": "/api/ai/pricing",
+  "request_body": {
+    "pricing": {
+      "model-uji": {
+        "input": -1,
+        "cached": 0,
+        "output": 0
+      }
+    }
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Tarif 'input' harus angka >= 0"
+  }
+}

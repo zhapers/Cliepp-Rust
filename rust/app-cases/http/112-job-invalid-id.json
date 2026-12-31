@@ -1,0 +1,11 @@
+{
+  "name": "job-invalid-id",
+  "method": "GET",
+  "path": "/api/jobs/XYZ!",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid id"
+  }
+}

@@ -37,6 +37,19 @@ jobs:
       - name: Decode static assets (.b64)
         run: python packaging/decode-assets.py
 
+      # whisper-rs (wave 4) build native via CMake + bindgen: butuh
+      # libclang. windows-latest menyediakan LLVM; verifikasi eksplisit
+      # dan set LIBCLANG_PATH, jangan asumsikan (research/whisper-rs.md).
+      - name: Siapkan libclang untuk whisper-rs
+        shell: pwsh
+        run: |
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (-not (Test-Path "$llvm\libclang.dll")) {
+            throw "libclang.dll tidak ditemukan di $llvm; pasang LLVM di workflow"
+          }
+          "LIBCLANG_PATH=$llvm" | Out-File -FilePath $env:GITHUB_ENV -Append
+          cmake --version
+
       - name: Test (rust/app)
         run: cargo test --locked --manifest-path rust/app/Cargo.toml
 
@@ -52,6 +65,14 @@ jobs:
           robocopy static Cliepp/static /E /XF *.b64
           if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
           Copy-Item README.md Cliepp/README.md
+          # VAD Silero GGML dibundel (885 KB, ADR-021): unduh dari HF resmi
+          # ggml-org/whisper-vad dan verifikasi SHA-256 pin sebelum zip.
+          New-Item -ItemType Directory -Force Cliepp/models | Out-Null
+          Invoke-WebRequest "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin" -OutFile Cliepp/models/ggml-silero-v6.2.0.bin
+          $hash = (Get-FileHash Cliepp/models/ggml-silero-v6.2.0.bin -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987") {
+            throw "SHA-256 VAD tidak cocok: $hash"
+          }
           # portable.txt penanda mode portable sungguhan (ADR-015):
           # tanpa ini app menulis ke %LOCALAPPDATA%, bukan .\data
           New-Item -ItemType File Cliepp/portable.txt | Out-Null

@@ -290,25 +290,16 @@ impl Storage {
     }
 
     pub fn effective_whisper_dir(&self) -> PathBuf {
-        for (name, suffix) in [
-            ("WHISPER_DIR", None),
-            ("HF_HUB_CACHE", None),
-            ("HF_HOME", Some("hub")),
-        ] {
-            if let Ok(value) = std::env::var(name) {
-                let value = value.trim();
-                if !value.is_empty() {
-                    let path = PathBuf::from(value);
-                    return match suffix {
-                        Some(part) => path.join(part),
-                        None => path,
-                    };
-                }
+        // Wave 4 GGML (ADR-021): WHISPER_DIR user atau models/whisper di
+        // folder app/data. Cache HF hub CT2 lama tidak dipakai lagi;
+        // default ini sama storage.py asli tanpa env HF_*.
+        if let Ok(value) = std::env::var("WHISPER_DIR") {
+            let value = value.trim();
+            if !value.is_empty() {
+                return PathBuf::from(value);
             }
         }
-        // config.py:33 setdefault HF_HOME=APP_DIR/cache/hf, jadi
-        // effective default = APP_DIR/cache/hf/hub (rekaman HTTP asli).
-        self.config_dir.join("cache").join("hf").join("hub")
+        self.whisper_models_dir()
     }
 
     pub fn summary(&self) -> Value {

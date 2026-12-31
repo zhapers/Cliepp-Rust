@@ -1,0 +1,23 @@
+{
+  "name": "whisper-inspect-preset",
+  "method": "POST",
+  "path": "/api/whisper/inspect",
+  "request_body": {
+    "source": "medium"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "source": "ggml-large-v3-turbo-q8_0.bin",
+    "repo_id": "ggerganov/whisper.cpp",
+    "url": "https://huggingface.co/ggerganov/whisper.cpp",
+    "compatible": true,
+    "size_mb": 833.7,
+    "last_modified": "2024-10-29",
+    "suggested_repo": "",
+    "error": "",
+    "installed": false,
+    "path": "",
+    "disk_mb": 0.0
+  }
+}

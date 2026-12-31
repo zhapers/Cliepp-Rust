@@ -1,0 +1,23 @@
+{
+  "name": "whisper-inspect-hf-ct2",
+  "method": "POST",
+  "path": "/api/whisper/inspect",
+  "request_body": {
+    "source": "https://huggingface.co/openai/whisper-small"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "source": "openai/whisper-small",
+    "repo_id": "openai/whisper-small",
+    "url": "https://huggingface.co/openai/whisper-small",
+    "compatible": false,
+    "size_mb": 0.0,
+    "last_modified": "",
+    "suggested_repo": "",
+    "error": "Repo 'openai/whisper-small' memakai format CTranslate2/PyTorch yang tidak didukung versi Rust. Gunakan preset GGML (low/medium/best) atau file .bin GGML lokal.",
+    "installed": false,
+    "path": "",
+    "disk_mb": 0.0
+  }
+}

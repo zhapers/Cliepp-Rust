@@ -36,3 +36,8 @@ Cliepp/
 static/fonts/*.woff2
 static/cliepp.png
 static/cliepp.ico
+
+# Model GGML whisper/VAD: diunduh terverifikasi ke folder data user,
+# tidak pernah masuk repo (ADR-021)
+**/ggml-*.bin
+**/*.bin.part

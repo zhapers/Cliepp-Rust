@@ -1,0 +1,31 @@
+{
+  "name": "ai-skills-create-invalid",
+  "method": "POST",
+  "path": "/api/ai/skills",
+  "request_body": {
+    "name": "Skill Ngawur",
+    "content": "Isi.",
+    "scope": [
+      "ngawur"
+    ]
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "literal_error",
+        "loc": [
+          "body",
+          "scope",
+          0
+        ],
+        "msg": "Input should be 'all', 'analyze', 'hook', 'translate' or 'typos'",
+        "input": "ngawur",
+        "ctx": {
+          "expected": "'all', 'analyze', 'hook', 'translate' or 'typos'"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "ai-prefs-invalid",
+  "method": "PUT",
+  "path": "/api/ai/prefs",
+  "request_body": {
+    "hook_rounds": 3
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "less_than_equal",
+        "loc": [
+          "body",
+          "hook_rounds"
+        ],
+        "msg": "Input should be less than or equal to 2",
+        "input": 3,
+        "ctx": {
+          "le": 2
+        }
+      }
+    ]
+  }
+}

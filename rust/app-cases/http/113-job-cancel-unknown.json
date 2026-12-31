@@ -1,0 +1,11 @@
+{
+  "name": "job-cancel-unknown",
+  "method": "POST",
+  "path": "/api/jobs/abc123def456/cancel",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "job not found"
+  }
+}

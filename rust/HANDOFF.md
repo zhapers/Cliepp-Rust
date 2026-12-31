@@ -1,46 +1,54 @@
-# Handoff wave 3 -> wave 4 (2026-12-31)
+# Handoff wave 4 -> wave 5 (2026-12-31)
 
-Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..020),
-ROUTES.md, research/whisper-rs.md. Skill: rust-app-development wajib
-pertama, rust-anything, ponytail, caveman. Taste/Impeccable tidak
-(UI utuh kecuali teks kredensial ADR-020).
+Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..022),
+ROUTES.md, research/ort-face-segmenter.md. Skill: rust-app-development
+wajib pertama, rust-anything, ponytail, caveman. Taste/Impeccable
+tidak (UI utuh kecuali teks kredensial ADR-020 + whisper ADR-021).
 
 ## Posisi
-- Wave 3 checkpoint, belum commit/push koordinator; parent publish
-  sesudah secret scan. Repo publik zhapers/Cliepp-Rust, wave 2 f58ba7b.
-- Route penuh 40/96, fallback 56/96 = 58,3%; 5 handler error-path
+- Wave 4 checkpoint, belum commit/push koordinator; parent publish
+  sesudah secret scan. Repo publik zhapers/Cliepp-Rust.
+- Route penuh 48/96, fallback 48/96 = 50,0%; 5 handler error-path
   (hook/speakers/subtitles/analyze/url-analyze) eksekusi 501 wave 7.
-- Replay HTTP 76/89 persis (baru wave 3 12/12, mock lokal).
-  Differential llm lawan Python asli 52/52.
-- cargo test 75/75, clippy -D warnings bersih, fmt bersih. Linux saja.
-- llm.rs port penuh: chat fallback auto, suggest/hook/typo/translate
-  siap pipeline; ureq =3.5.2 rustls+gzip (ADR-020), HTTPS wajib
-  kecuali localhost, key hanya dari enkripsi ganda, teredact error.
-- Obligations 1.144 blocker, 0 waived/attested/bound.
+- Replay HTTP 108/119 persis (baru wave 4 090-119: 30/30).
+  Differential transcribe lawan Python asli 28/28.
+- cargo test 85/85 (+1 ignored spike), clippy -D warnings + fmt
+  bersih. Linux saja; Windows via Actions + PC Sul.
+- transcribe.rs: preset GGML pin byte+SHA-256, unduh .part resume +
+  verifikasi + rename atomic, VAD manual + stitch/remap, DTW,
+  hallucination + refine + parse_srt port persis. Spike tiny+VAD di
+  luar repo: TTS 4,00 dtk persis, senyap kosong, RSS plateau
+  85.432 KB, `enable_vad` bawaan terbukti diabaikan (ADR-021).
+- Obligations 1.139 blocker, 0 waived/attested/bound.
 - Workflow+gitleaks belum aktif (Sul masukkan .github/workflows/ +
-  Secret scanning/Push protection di GitHub).
+  Secret scanning/Push protection di GitHub). Workflow salinan sudah
+  berisi LIBCLANG_PATH + bundel VAD terverifikasi SHA-256.
 
 ## Gap jujur
-- Analyze/hook/speakers/subtitles eksekusi pipeline belum (wave 7).
-- DPAPI + font registry cfg(windows) belum compile Windows;
-  verifikasi via GitHub Actions + tes PC Sul.
-- SFX noise tidak byte-sama (asli hash() teracak per proses).
-- 422 pydantic sebagian aproksimasi (2 kasus lama).
+- Analyze/hook/speakers/subtitles eksekusi pipeline belum (wave 7);
+  transcribe siap dipakai pipeline.
+- DPAPI + font registry cfg(windows) + build native whisper-rs
+  Windows belum terkompilasi Windows; verifikasi Actions + PC Sul.
+- Custom whisper HF/CT2 ditolak; custom = file `.bin` GGML lokal.
+  Audio tanpa speech bahasa `und`. Teks GGML tidak byte-sama CT2.
+- SFX noise tidak byte-sama; 422 pydantic sebagian aproksimasi.
 
-## Wave 4 berikutnya (transkrip) — preset TERKUNCI rekomendasi
-Preset GGML dikunci dari research/whisper-rs.md (tinggal gas,
-Sul tinggal veto bila tidak setuju):
-- low = `ggml-small.bin` 465,0 MB, DTW preset Small.
-- medium = `ggml-large-v3-turbo-q8_0.bin` 833,7 MB (padanan int8
-  lama), DTW LargeV3Turbo. SHA-256 LFS q8_0 ambil dari HF saat
-  implementasi dan pin di kode (tidak ada di tabel README).
-- best = `ggml-large-v3-turbo.bin` 1,51 GB, DTW LargeV3Turbo.
-- VAD `ggml-silero-v6.2.0.bin` ~885 KB dibundel; VAD manual +
-  remap timestamp kata (research VAD), flash_attn=false untuk DTW,
-  whisper-rs pin =0.16.0 CPU, unduh .part + verifikasi hash +
-  rename atomik, model tidak di-embed.
-- Route wave 4: whisper/models + download/status + transcribe yang
-  tidak butuh pipeline penuh; eksekusi analyze tetap wave 7.
-- Keputusan Sul sebelum wave 5: model wajah ONNX + segmenter
-  (research/ort-face-segmenter.md: YuNet + u2netp/PP-HumanSeg).
+## Wave 5 berikutnya (vision) — keputusan Sul TERKUNCI (ADR-022)
+- Tier kualitas visual Low/Standard, Medium (default), High;
+  nama konsisten low/medium/best sebisa mungkin, UI minimal.
+- Segmenter: Low/Standard PP-HumanSeg (~6,2 MB), Medium u2netp
+  (4,6 MB), High MODNet (25,9 MB). Unduh on-request per pilihan,
+  pin ukuran+SHA-256, tidak dibundel semua.
+- Face: YuNet satu model bawaan semua tier (~230 KB), jujur di UI.
+- Model kustom user: file `.onnx` lokal (face + segmenter) di
+  `data/models/custom`, hash dicatat prefs, tier bawaan tetap ada.
+  Gerbang FORMAT keras: hanya ONNX yang benar-benar parse
+  (ekstensi + protobuf); rename palsu (.exe/.zip/.py -> .onnx)
+  DITOLAK, wajib test. Di dalam ONNX valid: bebas + peringatan
+  sumber tepercaya + konfirmasi eksplisit "saya paham risikonya"
+  (DWYOR), validasi signature hanya memberi tahu risiko, bukan
+  gerbang larangan. Gagal teknis nyata = error jelas + tawarkan
+  bawaan, tanpa crash, setting user tidak dikunci. Tidak unduh
+  model kustom dari URL; tidak jalankan kode di luar inferensi ort.
+- Wajib benchmark tiap tier: ms/frame CPU + contoh mask.
 Checkpoint lagi, secret scan sebelum publish.

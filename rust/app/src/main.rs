@@ -29,11 +29,15 @@ mod speakers;
 mod storage;
 #[allow(dead_code)] // timeline dipakai pipeline/render wave 6-7
 mod timeline;
+#[allow(dead_code)] // transcribe dipakai pipeline wave 7; route model wave 4
+mod transcribe;
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, Query, Request, State};
@@ -339,12 +343,14 @@ fn cmd_app(args: &[String]) -> u8 {
 struct AppState {
     static_dir: PathBuf,
     storage: Storage,
+    jobs: Arc<Jobs>,
 }
 
 fn router() -> Router {
     let state = AppState {
         static_dir: static_dir(),
         storage: Storage::from_env(),
+        jobs: Arc::new(Jobs::default()),
     };
     Router::new()
         .route("/", get(index))
@@ -371,6 +377,14 @@ fn router() -> Router {
         .route("/api/branding", get(api_get_branding).put(api_put_branding))
         .route("/api/layout-templates", get(api_layout_templates))
         .route("/api/jobs", get(api_jobs))
+        .route("/api/jobs/{jid}", get(api_get_job))
+        .route("/api/jobs/{jid}/cancel", post(api_cancel_job))
+        .route("/api/whisper/models", get(api_whisper_models))
+        .route("/api/whisper/dir", post(api_whisper_dir))
+        .route("/api/whisper/inspect", post(api_whisper_inspect))
+        .route("/api/whisper/select", post(api_whisper_select))
+        .route("/api/whisper/download", post(api_whisper_download))
+        .route("/api/whisper/delete", post(api_whisper_delete))
         .route("/api/ai/usage", get(api_ai_usage))
         .route("/api/ai/usage/reset", post(api_ai_usage_reset))
         .route("/api/ai/pricing", put(api_ai_pricing))
@@ -486,18 +500,10 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/projects/{x}/estimate",
     "/api/models",
     "/api/models/{x}/download",
-    "/api/whisper/models",
-    "/api/whisper/dir",
-    "/api/whisper/inspect",
-    "/api/whisper/select",
-    "/api/whisper/download",
-    "/api/whisper/delete",
     "/api/projects/{x}/clips/{x}/cutout",
     "/api/projects/{x}/clips/{x}/track-face",
     "/api/projects/{x}/transcript/srt",
     "/api/projects/{x}/renders/{x}",
-    "/api/jobs/{x}",
-    "/api/jobs/{x}/cancel",
     "/media/{x}/source",
     "/media/{x}/thumb.jpg",
     "/media/{x}/clips/{x}/thumb.jpg",
@@ -1627,9 +1633,530 @@ async fn api_layout_templates() -> Json<Value> {
     Json(json!({"templates": templates}))
 }
 
-async fn api_jobs() -> Json<Value> {
-    // Belum ada worker job di wave 1; daftar kosong itu benar.
-    Json(json!([]))
+async fn api_jobs(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    let active = query
+        .get("active")
+        .is_some_and(|value| value != "0" && !value.is_empty());
+    Json(Value::Array(state.jobs.list(active)))
+}
+
+async fn api_get_job(State(state): State<AppState>, UrlPath(jid): UrlPath<String>) -> Response {
+    if let Err(response) = valid_id(&jid) {
+        return response;
+    }
+    match state.jobs.get(&jid) {
+        Some(job) => Json(job).into_response(),
+        None => detail(StatusCode::NOT_FOUND, "job not found"),
+    }
+}
+
+async fn api_cancel_job(State(state): State<AppState>, UrlPath(jid): UrlPath<String>) -> Response {
+    if let Err(response) = valid_id(&jid) {
+        return response;
+    }
+    match state.jobs.cancel(&jid) {
+        Some(job) => Json(job).into_response(),
+        None => detail(StatusCode::NOT_FOUND, "job not found"),
+    }
+}
+
+// ---------------------------------------------------------------- Jobs
+// Registry job pola asli (web.py Job/_submit/_event/_prune): bentuk
+// publik sama persis, antrian dibatasi, job selesai di-prune (ADR-016).
+// Wave 4 memakai untuk unduh model; pipeline wave 7 memakai pola sama.
+
+#[derive(Clone)]
+struct Job {
+    id: String,
+    kind: String,
+    project_id: Option<String>,
+    status: String,
+    stage: String,
+    message: String,
+    progress: f64,
+    error: String,
+    result: Option<Value>,
+    model: String,
+    source_url: String,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Job {
+    fn public(&self) -> Value {
+        json!({
+            "id": self.id,
+            "kind": self.kind,
+            "project_id": self.project_id,
+            "status": self.status,
+            "stage": self.stage,
+            "message": self.message,
+            "progress": self.progress,
+            "error": self.error,
+            "result": self.result,
+            "model": self.model,
+            "source_url": self.source_url,
+        })
+    }
+}
+
+#[derive(Default)]
+struct Jobs {
+    inner: Mutex<Vec<Job>>,
+}
+
+impl Jobs {
+    fn prune(jobs: &mut Vec<Job>) {
+        // Simpan 50 job selesai terakhir, seperti _prune asli.
+        let finished: Vec<usize> = jobs
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| matches!(job.status.as_str(), "done" | "error" | "cancelled"))
+            .map(|(index, _)| index)
+            .collect();
+        if finished.len() > 50 {
+            let remove: std::collections::HashSet<usize> =
+                finished[..finished.len() - 50].iter().copied().collect();
+            let mut index = 0;
+            jobs.retain(|_| {
+                let keep = !remove.contains(&index);
+                index += 1;
+                keep
+            });
+        }
+    }
+
+    fn list(&self, active: bool) -> Vec<Value> {
+        let jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.iter()
+            .filter(|job| !active || matches!(job.status.as_str(), "queued" | "running"))
+            .map(Job::public)
+            .collect()
+    }
+
+    fn get(&self, jid: &str) -> Option<Value> {
+        let jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.iter().find(|job| job.id == jid).map(Job::public)
+    }
+
+    fn cancel(&self, jid: &str) -> Option<Value> {
+        let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let job = jobs.iter_mut().find(|job| job.id == jid)?;
+        job.cancel.store(true, Ordering::Relaxed);
+        if job.status == "queued" {
+            job.status = "cancelled".to_string();
+            job.stage = "cancelled".to_string();
+        }
+        let public = job.public();
+        Self::prune(&mut jobs);
+        Some(public)
+    }
+
+    fn event(&self, jid: &str, stage: &str, message: &str, progress: f64) {
+        let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(job) = jobs.iter_mut().find(|job| job.id == jid) {
+            job.stage = stage.to_string();
+            job.message = message.chars().take(2000).collect();
+            job.progress = progress.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Padanan `_submit`: balas `{job}` status queued, kerja di thread.
+    /// `work(cancel, progress)` mengembalikan result dict job.
+    fn submit<F>(self: &Arc<Self>, kind: &str, work: F) -> std::result::Result<Value, Response>
+    where
+        F: FnOnce(&AtomicBool, &(dyn Fn(f64, &str) + Sync)) -> config::Result<Value>
+            + Send
+            + 'static,
+    {
+        let id = {
+            let mut bytes = [0u8; 6];
+            // Id acak 12 hex seperti uuid4().hex[:12] asli.
+            if getrandom::fill(&mut bytes).is_err() {
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                bytes.copy_from_slice(&nanos.to_le_bytes()[..6]);
+            }
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let job = Job {
+            id: id.clone(),
+            kind: kind.to_string(),
+            project_id: None,
+            status: "queued".to_string(),
+            stage: "queued".to_string(),
+            message: "waiting for the worker".to_string(),
+            progress: 0.0,
+            error: String::new(),
+            result: None,
+            model: String::new(),
+            source_url: String::new(),
+            cancel: cancel.clone(),
+        };
+        let public = {
+            let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let active = jobs
+                .iter()
+                .filter(|job| matches!(job.status.as_str(), "queued" | "running"))
+                .count();
+            if active >= 100 {
+                return Err(detail(StatusCode::TOO_MANY_REQUESTS, "job queue is full"));
+            }
+            let public = job.public();
+            jobs.push(job);
+            public
+        };
+        let registry = self.clone();
+        std::thread::spawn(move || {
+            {
+                let mut jobs = registry.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(job) = jobs.iter_mut().find(|job| job.id == id) {
+                    if job.status != "cancelled" {
+                        job.status = "running".to_string();
+                    }
+                }
+            }
+            let progress_registry = registry.clone();
+            let progress_id = id.clone();
+            let progress = move |frac: f64, message: &str| {
+                progress_registry.event(&progress_id, "download", message, frac);
+            };
+            let outcome = if cancel.load(Ordering::Relaxed) {
+                Err(Error::Runtime("cancelled".to_string()))
+            } else {
+                work(&cancel, &progress)
+            };
+            let mut jobs = registry.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(job) = jobs.iter_mut().find(|job| job.id == id) {
+                match outcome {
+                    Ok(result) => {
+                        // _consume asli: result mulai {project_id} lalu update.
+                        let mut merged = json!({"project_id": job.project_id});
+                        if let (Some(target), Some(source)) =
+                            (merged.as_object_mut(), result.as_object())
+                        {
+                            for (key, value) in source {
+                                target.insert(key.clone(), value.clone());
+                            }
+                        }
+                        job.result = Some(merged);
+                        job.status = if cancel.load(Ordering::Relaxed) {
+                            "cancelled".to_string()
+                        } else {
+                            "done".to_string()
+                        };
+                        job.stage = job.status.clone();
+                        if job.status == "done" {
+                            job.progress = 1.0;
+                        }
+                    }
+                    Err(error) => {
+                        job.status = if cancel.load(Ordering::Relaxed) {
+                            "cancelled".to_string()
+                        } else {
+                            "error".to_string()
+                        };
+                        job.stage = job.status.clone();
+                        job.error = error.to_string();
+                        job.message = error.to_string();
+                    }
+                }
+            }
+            Jobs::prune(&mut jobs);
+        });
+        Ok(json!({"job": public}))
+    }
+}
+
+// ---------------------------------------------------------------- Whisper
+// Route 73-78 ROUTES.md. Bentuk respons sama asli; nilai preset GGML
+// dan custom HF ditolak jujur (ADR-021).
+
+fn whisper_settings(state: &AppState) -> config::Settings {
+    config::load_settings_at(state.storage.config_dir(), None, None, None, None)
+}
+
+fn whisper_status(state: &AppState, model: &str, dir: &str) -> Value {
+    transcribe::models_status(model, dir, &state.storage.whisper_models_dir())
+}
+
+/// Validasi field string pydantic: required/min/max/type persis rekaman.
+fn body_string(
+    map: &Map<String, Value>,
+    field: &str,
+    required: bool,
+    min_len: usize,
+    max_len: usize,
+) -> std::result::Result<Option<String>, Response> {
+    match map.get(field) {
+        None => {
+            if required {
+                Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"detail": [{
+                        "type": "missing",
+                        "loc": ["body", field],
+                        "msg": "Field required",
+                        "input": Value::Object(map.clone()),
+                    }]})),
+                )
+                    .into_response())
+            } else {
+                Ok(None)
+            }
+        }
+        Some(Value::Null) if !required => Ok(None),
+        Some(Value::String(text)) => {
+            let len = text.chars().count();
+            if len < min_len {
+                Err(validation_ctx(
+                    field,
+                    "string_too_short",
+                    &format!("String should have at least {min_len} character"),
+                    json!(text),
+                    json!({"min_length": min_len}),
+                ))
+            } else if len > max_len {
+                Err(validation_ctx(
+                    field,
+                    "string_too_long",
+                    &format!("String should have at most {max_len} characters"),
+                    json!(text),
+                    json!({"max_length": max_len}),
+                ))
+            } else {
+                Ok(Some(text.clone()))
+            }
+        }
+        Some(other) => Err(validation_ctx(
+            field,
+            "string_type",
+            "Input should be a valid string",
+            other.clone(),
+            json!({}),
+        )),
+    }
+}
+
+fn whisper_source_body(body: &Bytes) -> std::result::Result<Map<String, Value>, Response> {
+    body_object(body)
+}
+
+fn validate_whisper_dir(value: &str) -> std::result::Result<String, Response> {
+    let cleaned = value.trim();
+    if cleaned.contains('\n') || cleaned.contains('\r') {
+        return Err(bad_request("lokasi folder model tidak valid"));
+    }
+    if cleaned.is_empty() {
+        return Ok(String::new());
+    }
+    let target = Path::new(cleaned);
+    if !target.is_absolute() {
+        return Err(bad_request(
+            "folder model harus berupa path lengkap (mis. D:\\Models\\Whisper)",
+        ));
+    }
+    std::fs::create_dir_all(target)
+        .map_err(|error| bad_request(&format!("tidak bisa membuat folder model: {error}")))?;
+    if !target.is_dir() {
+        return Err(bad_request("path tujuan bukan folder"));
+    }
+    Ok(config::path_str(target))
+}
+
+fn save_whisper_env(
+    state: &AppState,
+    updates: &[(String, String)],
+) -> std::result::Result<(), Response> {
+    config::save_env_at(&state.storage.config_dir().join(".env"), updates).map_err(error_response)
+}
+
+async fn api_whisper_models(State(state): State<AppState>) -> Json<Value> {
+    let settings = whisper_settings(&state);
+    Json(whisper_status(
+        &state,
+        &settings.whisper_model,
+        &settings.whisper_dir,
+    ))
+}
+
+async fn api_whisper_dir(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match whisper_source_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let raw = match body_string(&map, "whisper_dir", false, 0, 400) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(response) => return response,
+    };
+    let value = match validate_whisper_dir(&raw) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    if let Err(response) = save_whisper_env(&state, &[("WHISPER_DIR".into(), value.clone())]) {
+        return response;
+    }
+    let settings = whisper_settings(&state);
+    Json(json!({
+        "whisper_dir": value,
+        "config": config_json(&state),
+        "whisper": whisper_status(&state, &settings.whisper_model, &value),
+    }))
+    .into_response()
+}
+
+async fn api_whisper_inspect(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match whisper_source_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let source = match body_string(&map, "source", true, 1, 300) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(response) => return response,
+    };
+    let settings = whisper_settings(&state);
+    match transcribe::inspect_source(
+        &source,
+        &settings.whisper_dir,
+        &state.storage.whisper_models_dir(),
+    ) {
+        Ok(info) => Json(info).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_whisper_select(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match whisper_source_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let source = match body_string(&map, "source", true, 1, 300) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(response) => return response,
+    };
+    let parsed = match transcribe::parse_source(&source) {
+        Ok(parsed) => parsed,
+        Err(error) => return error_response(error),
+    };
+    let model_arg = parsed.model_arg();
+    if let Err(response) = save_whisper_env(&state, &[("WHISPER_MODEL".into(), model_arg.clone())])
+    {
+        return response;
+    }
+    let settings = whisper_settings(&state);
+    Json(json!({
+        "config": config_json(&state),
+        "whisper": whisper_status(&state, &model_arg, &settings.whisper_dir),
+    }))
+    .into_response()
+}
+
+async fn api_whisper_download(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match whisper_source_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let source = match body_string(&map, "source", true, 1, 300) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(response) => return response,
+    };
+    // Custom HF ditolak sebelum job dibuat (asli: job gagal belakangan).
+    if let Err(error) = transcribe::parse_source(&source) {
+        return error_response(error);
+    }
+    let activate = match map.get("activate") {
+        None => true,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => {
+            return validation_error("activate", "Input should be a valid boolean", "bool_type")
+        }
+    };
+    let cache_dir_input = match body_string(&map, "cache_dir", false, 0, 400) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let chosen_dir = match cache_dir_input {
+        Some(raw) => {
+            let value = match validate_whisper_dir(&raw) {
+                Ok(value) => value,
+                Err(response) => return response,
+            };
+            if let Err(response) =
+                save_whisper_env(&state, &[("WHISPER_DIR".into(), value.clone())])
+            {
+                return response;
+            }
+            value
+        }
+        None => whisper_settings(&state).whisper_dir,
+    };
+    let default_dir = state.storage.whisper_models_dir();
+    let env_path = state.storage.config_dir().join(".env");
+    match state.jobs.submit("model", move |cancel, progress| {
+        let result = transcribe::download_model(
+            &source,
+            &chosen_dir,
+            &default_dir,
+            Some(progress),
+            Some(cancel),
+        )?;
+        if activate {
+            if let Some(model) = result["model"].as_str() {
+                config::save_env_at(&env_path, &[("WHISPER_MODEL".into(), model.to_string())])?;
+            }
+        }
+        Ok(result)
+    }) {
+        Ok(job) => Json(job).into_response(),
+        Err(response) => response,
+    }
+}
+
+async fn api_whisper_delete(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match whisper_source_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let source = match body_string(&map, "source", true, 1, 300) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(response) => return response,
+    };
+    let settings = whisper_settings(&state);
+    let parsed = match transcribe::parse_source(&source) {
+        Ok(parsed) => parsed,
+        Err(error) => return error_response(error),
+    };
+    let model_arg = parsed.model_arg();
+    let result = match transcribe::delete_model(
+        &source,
+        &settings.whisper_dir,
+        &state.storage.whisper_models_dir(),
+    ) {
+        Ok(result) => result,
+        Err(error) => return error_response(error),
+    };
+    let mut current = settings.whisper_model.clone();
+    // Padanan asli: model aktif yang dihapus (selain low) balik ke low.
+    let current_arg = transcribe::parse_source(&current)
+        .map(|source| source.model_arg())
+        .unwrap_or_else(|_| current.clone());
+    if current_arg == model_arg && model_arg != "ggml-small.bin" {
+        if let Err(response) =
+            save_whisper_env(&state, &[("WHISPER_MODEL".into(), "ggml-small.bin".into())])
+        {
+            return response;
+        }
+        current = "ggml-small.bin".to_string();
+    }
+    let mut response = result;
+    response["config"] = config_json(&state);
+    response["whisper"] = whisper_status(&state, &current, &settings.whisper_dir);
+    Json(response).into_response()
 }
 
 // ---------------------------------------------------------------- Wave 2 teks
@@ -2848,6 +3375,7 @@ mod tests {
         let state = AppState {
             static_dir: dir.clone(),
             storage: Storage::at(dir),
+            jobs: Arc::new(Jobs::default()),
         };
         let cfg = config_json(&state);
         let keys: Vec<&str> = cfg
@@ -2900,6 +3428,7 @@ mod tests {
         let state = AppState {
             static_dir: dir.clone(),
             storage: Storage::at(dir.clone()),
+            jobs: Arc::new(Jobs::default()),
         };
         let fake = "sk-test-FAKE-localhost-1234WXYZ";
         let body = Bytes::from(

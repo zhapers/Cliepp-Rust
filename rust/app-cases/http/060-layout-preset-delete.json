@@ -1,0 +1,11 @@
+{
+  "name": "layout-preset-delete",
+  "method": "DELETE",
+  "path": "/api/layout-presets/<layout-preset-id>",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true
+  }
+}

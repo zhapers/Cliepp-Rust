@@ -1,0 +1,11 @@
+{
+  "name": "error-unknown-api-route",
+  "method": "GET",
+  "path": "/api/tidak-ada",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Not Found"
+  }
+}

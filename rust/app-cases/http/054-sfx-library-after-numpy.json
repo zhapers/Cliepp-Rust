@@ -1,0 +1,162 @@
+{
+  "name": "sfx-library-after-numpy",
+  "method": "GET",
+  "path": "/api/sfx/library",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "sfx": [
+      {
+        "id": "whoosh_fast",
+        "name": "Whoosh Cepat",
+        "category": "transition",
+        "category_label": "Transisi",
+        "description": "Angin transisi cepat untuk teks atau ganti adegan",
+        "duration": 0.32,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/whoosh_fast_v1.wav",
+        "url": "/api/sfx/builtin/whoosh_fast"
+      },
+      {
+        "id": "swoosh_soft",
+        "name": "Swoosh Halus",
+        "category": "transition",
+        "category_label": "Transisi",
+        "description": "Transisi udara lembut untuk podcast & edukasi",
+        "duration": 0.42,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/swoosh_soft_v1.wav",
+        "url": "/api/sfx/builtin/swoosh_soft"
+      },
+      {
+        "id": "riser_whoosh",
+        "name": "Riser Tension",
+        "category": "transition",
+        "category_label": "Transisi",
+        "description": "Suara menanjak sebelum punchline atau reveal",
+        "duration": 0.85,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/riser_whoosh_v1.wav",
+        "url": "/api/sfx/builtin/riser_whoosh"
+      },
+      {
+        "id": "rewind_zip",
+        "name": "Rewind / Tape Zip",
+        "category": "transition",
+        "category_label": "Transisi",
+        "description": "Efek mundur cepat ala kaset/timeline",
+        "duration": 0.38,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/rewind_zip_v1.wav",
+        "url": "/api/sfx/builtin/rewind_zip"
+      },
+      {
+        "id": "boom_impact",
+        "name": "Cinematic Boom",
+        "category": "impact",
+        "category_label": "Hentakan",
+        "description": "Sub-bass dalam untuk judul hentak atau klimaks",
+        "duration": 0.75,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/boom_impact_v1.wav",
+        "url": "/api/sfx/builtin/boom_impact"
+      },
+      {
+        "id": "vine_boom",
+        "name": "Bass Hit Meme",
+        "category": "impact",
+        "category_label": "Hentakan",
+        "description": "Hentakan bass ikonik untuk momen lucu/kaget",
+        "duration": 0.65,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/vine_boom_v1.wav",
+        "url": "/api/sfx/builtin/vine_boom"
+      },
+      {
+        "id": "slam_hit",
+        "name": "Slam Punch",
+        "category": "impact",
+        "category_label": "Hentakan",
+        "description": "Pukulan rapat + sub cepat untuk animasi Hentak",
+        "duration": 0.4,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/slam_hit_v1.wav",
+        "url": "/api/sfx/builtin/slam_hit"
+      },
+      {
+        "id": "glitch_cut",
+        "name": "Digital Glitch",
+        "category": "impact",
+        "category_label": "Hentakan",
+        "description": "Statik digital pendek untuk highlight gaming/edit",
+        "duration": 0.24,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/glitch_cut_v1.wav",
+        "url": "/api/sfx/builtin/glitch_cut"
+      },
+      {
+        "id": "pop_bubble",
+        "name": "Pop Gelembung",
+        "category": "ui",
+        "category_label": "Pop & UI",
+        "description": "Pop renyah saat teks atau stiker muncul",
+        "duration": 0.14,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/pop_bubble_v1.wav",
+        "url": "/api/sfx/builtin/pop_bubble"
+      },
+      {
+        "id": "click_tick",
+        "name": "Klik CTA",
+        "category": "ui",
+        "category_label": "Pop & UI",
+        "description": "Klik mekanis tajam untuk tombol & cursor outro",
+        "duration": 0.08,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/click_tick_v1.wav",
+        "url": "/api/sfx/builtin/click_tick"
+      },
+      {
+        "id": "type_key",
+        "name": "Ketik Mesin Tik",
+        "category": "ui",
+        "category_label": "Pop & UI",
+        "description": "Ketukan tombol singkat untuk teks faktual",
+        "duration": 0.07,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/type_key_v1.wav",
+        "url": "/api/sfx/builtin/type_key"
+      },
+      {
+        "id": "camera_shutter",
+        "name": "Shutter Kamera",
+        "category": "ui",
+        "category_label": "Pop & UI",
+        "description": "Jepretan kamera untuk freeze-frame atau foto",
+        "duration": 0.18,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/camera_shutter_v1.wav",
+        "url": "/api/sfx/builtin/camera_shutter"
+      },
+      {
+        "id": "ding_chime",
+        "name": "Ding / Chime",
+        "category": "callout",
+        "category_label": "Notifikasi",
+        "description": "Lonceng bersih saat tips atau jawaban benar muncul",
+        "duration": 0.55,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/ding_chime_v1.wav",
+        "url": "/api/sfx/builtin/ding_chime"
+      },
+      {
+        "id": "notify_ping",
+        "name": "Notifikasi Ping",
+        "category": "callout",
+        "category_label": "Notifikasi",
+        "description": "Ping dua nada modern untuk callout & pesan",
+        "duration": 0.36,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/notify_ping_v1.wav",
+        "url": "/api/sfx/builtin/notify_ping"
+      },
+      {
+        "id": "news_alert",
+        "name": "Breaking Alert",
+        "category": "callout",
+        "category_label": "Notifikasi",
+        "description": "Nada perhatian cepat untuk hook berita & fakta",
+        "duration": 0.52,
+        "path": "<CLIPX_HOME>/cache/builtin-sfx/news_alert_v1.wav",
+        "url": "/api/sfx/builtin/news_alert"
+      }
+    ]
+  }
+}

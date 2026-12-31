@@ -1,0 +1,25 @@
+{
+  "name": "updater",
+  "method": "GET",
+  "path": "/api/updater",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "current_version": "0.1.9",
+    "frozen": false,
+    "portable": false,
+    "prefs": {
+      "auto_update": false,
+      "check_on_startup": true,
+      "repo": "zhapers/Cliepp",
+      "has_token": false,
+      "token_hint": "",
+      "last_checked": "",
+      "skipped_version": ""
+    },
+    "staged": false,
+    "staged_version": "",
+    "last_apply_error": ""
+  }
+}

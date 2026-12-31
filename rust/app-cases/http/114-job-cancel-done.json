@@ -1,0 +1,28 @@
+{
+  "name": "job-cancel-done",
+  "method": "POST",
+  "path": "/api/jobs/<job-id>/cancel",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "id": "<job-id>",
+    "kind": "model",
+    "project_id": null,
+    "status": "done",
+    "stage": "done",
+    "message": "waiting for the worker",
+    "progress": 1.0,
+    "error": "",
+    "result": {
+      "project_id": null,
+      "model": "<CLIPX_HOME>/exports/fake-ggml.bin",
+      "repo_id": "<CLIPX_HOME>/exports/fake-ggml.bin",
+      "installed": true,
+      "path": "<CLIPX_HOME>/exports/fake-ggml.bin",
+      "disk_mb": 0.0
+    },
+    "model": "",
+    "source_url": ""
+  }
+}

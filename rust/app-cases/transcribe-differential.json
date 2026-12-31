@@ -1,0 +1,747 @@
+{
+ "refine": [
+  {
+   "name": "punct-merge",
+   "words": [
+    {
+     "w": "halo",
+     "s": 0.1,
+     "e": 0.5
+    },
+    {
+     "w": ",",
+     "s": 0.5,
+     "e": 0.55
+    },
+    {
+     "w": "dunia",
+     "s": 0.6,
+     "e": 1.0
+    },
+    {
+     "w": "!",
+     "s": 1.0,
+     "e": 1.05
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 1.2,
+   "offset": 0.0,
+   "audio": null,
+   "expected": [
+    {
+     "w": "halo,",
+     "s": 0.1,
+     "e": 0.55
+    },
+    {
+     "w": "dunia!",
+     "s": 0.6,
+     "e": 1.05
+    }
+   ]
+  },
+  {
+   "name": "blank-and-clamp",
+   "words": [
+    {
+     "w": "  ",
+     "s": 0.0,
+     "e": 0.1
+    },
+    {
+     "w": "awal",
+     "s": -1.0,
+     "e": 0.2
+    },
+    {
+     "w": "akhir",
+     "s": 1.9,
+     "e": 5.0
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 2.0,
+   "offset": 0.0,
+   "audio": null,
+   "expected": [
+    {
+     "w": "awal",
+     "s": 0.0,
+     "e": 0.2
+    },
+    {
+     "w": "akhir",
+     "s": 1.9,
+     "e": 2.0
+    }
+   ]
+  },
+  {
+   "name": "stutter-5",
+   "words": [
+    {
+     "w": "ya",
+     "s": 0.0,
+     "e": 0.15
+    },
+    {
+     "w": "ya",
+     "s": 0.2,
+     "e": 0.35
+    },
+    {
+     "w": "ya",
+     "s": 0.4,
+     "e": 0.55
+    },
+    {
+     "w": "ya",
+     "s": 0.6000000000000001,
+     "e": 0.7500000000000001
+    },
+    {
+     "w": "ya",
+     "s": 0.8,
+     "e": 0.9500000000000001
+    },
+    {
+     "w": "sudah",
+     "s": 1.0,
+     "e": 1.4
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 1.5,
+   "offset": 0.0,
+   "audio": null,
+   "expected": [
+    {
+     "w": "ya",
+     "s": 0.0,
+     "e": 0.15
+    },
+    {
+     "w": "ya",
+     "s": 0.2,
+     "e": 0.35
+    },
+    {
+     "w": "ya",
+     "s": 0.4,
+     "e": 0.95
+    },
+    {
+     "w": "sudah",
+     "s": 1.0,
+     "e": 1.4
+    }
+   ]
+  },
+  {
+   "name": "stutter-3-keep",
+   "words": [
+    {
+     "w": "ya",
+     "s": 0.0,
+     "e": 0.15
+    },
+    {
+     "w": "ya",
+     "s": 0.2,
+     "e": 0.35
+    },
+    {
+     "w": "ya",
+     "s": 0.4,
+     "e": 0.55
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 0.7,
+   "offset": 0.0,
+   "audio": null,
+   "expected": [
+    {
+     "w": "ya",
+     "s": 0.0,
+     "e": 0.15
+    },
+    {
+     "w": "ya",
+     "s": 0.2,
+     "e": 0.35
+    },
+    {
+     "w": "ya",
+     "s": 0.4,
+     "e": 0.55
+    }
+   ]
+  },
+  {
+   "name": "squished",
+   "words": [
+    {
+     "w": "a",
+     "s": 0.5,
+     "e": 0.51
+    },
+    {
+     "w": "b",
+     "s": 0.52,
+     "e": 0.53
+    },
+    {
+     "w": "c",
+     "s": 0.54,
+     "e": 0.9
+    }
+   ],
+   "seg_start": 0.4,
+   "seg_end": 1.0,
+   "offset": 0.0,
+   "audio": null,
+   "expected": [
+    {
+     "w": "a",
+     "s": 0.5,
+     "e": 0.64
+    },
+    {
+     "w": "b",
+     "s": 0.64,
+     "e": 0.78
+    },
+    {
+     "w": "c",
+     "s": 0.78,
+     "e": 0.9
+    }
+   ]
+  },
+  {
+   "name": "overlap",
+   "words": [
+    {
+     "w": "satu",
+     "s": 0.0,
+     "e": 0.8
+    },
+    {
+     "w": "dua",
+     "s": 0.5,
+     "e": 1.0
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 1.0,
+   "offset": 0.0,
+   "audio": null,
+   "expected": [
+    {
+     "w": "satu",
+     "s": 0.0,
+     "e": 0.8
+    },
+    {
+     "w": "dua",
+     "s": 0.8,
+     "e": 1.0
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "words": [],
+   "seg_start": 0.0,
+   "seg_end": 1.0,
+   "offset": 0.0,
+   "audio": null,
+   "expected": []
+  },
+  {
+   "name": "audio-tail-trim",
+   "words": [
+    {
+     "w": "panjang",
+     "s": 0.0,
+     "e": 2.0
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 2.0,
+   "offset": 0.0,
+   "audio": {
+    "len": 32000,
+    "speech": [
+     3200,
+     9600
+    ],
+    "amp": 0.5
+   },
+   "expected": [
+    {
+     "w": "panjang",
+     "s": 0.16,
+     "e": 0.65
+    }
+   ]
+  },
+  {
+   "name": "audio-offset",
+   "words": [
+    {
+     "w": "panjang",
+     "s": 10.0,
+     "e": 12.0
+    }
+   ],
+   "seg_start": 10.0,
+   "seg_end": 12.0,
+   "offset": 10.0,
+   "audio": {
+    "len": 32000,
+    "speech": [
+     3200,
+     9600
+    ],
+    "amp": 0.5
+   },
+   "expected": [
+    {
+     "w": "panjang",
+     "s": 10.16,
+     "e": 10.65
+    }
+   ]
+  },
+  {
+   "name": "short-word-no-trim",
+   "words": [
+    {
+     "w": "hi",
+     "s": 0.0,
+     "e": 0.3
+    }
+   ],
+   "seg_start": 0.0,
+   "seg_end": 2.0,
+   "offset": 0.0,
+   "audio": {
+    "len": 32000,
+    "speech": [
+     3200,
+     9600
+    ],
+    "amp": 0.5
+   },
+   "expected": [
+    {
+     "w": "hi",
+     "s": 0.0,
+     "e": 0.3
+    }
+   ]
+  }
+ ],
+ "hallucination": [
+  {
+   "name": "keep-normal",
+   "text": "halo dunia",
+   "no_speech_prob": 0.1,
+   "avg_logprob": -0.3,
+   "dropped": false
+  },
+  {
+   "name": "drop-nospeech-logprob",
+   "text": "halo dunia",
+   "no_speech_prob": 0.9,
+   "avg_logprob": -1.5,
+   "dropped": true
+  },
+  {
+   "name": "keep-nospeech-good-logprob",
+   "text": "halo dunia",
+   "no_speech_prob": 0.9,
+   "avg_logprob": -0.5,
+   "dropped": false
+  },
+  {
+   "name": "drop-thanks-id",
+   "text": "Terima kasih telah menonton",
+   "no_speech_prob": 0.6,
+   "avg_logprob": -0.4,
+   "dropped": true
+  },
+  {
+   "name": "keep-thanks-low-nospeech",
+   "text": "Terima kasih telah menonton",
+   "no_speech_prob": 0.4,
+   "avg_logprob": -0.4,
+   "dropped": false
+  },
+  {
+   "name": "drop-subscribe",
+   "text": "jangan lupa subscribe",
+   "no_speech_prob": 0.51,
+   "avg_logprob": -0.2,
+   "dropped": true
+  },
+  {
+   "name": "drop-thanks-en",
+   "text": "Thanks for watching",
+   "no_speech_prob": 0.8,
+   "avg_logprob": -0.2,
+   "dropped": true
+  },
+  {
+   "name": "drop-amara",
+   "text": "amara.org",
+   "no_speech_prob": 0.9,
+   "avg_logprob": -0.2,
+   "dropped": true
+  },
+  {
+   "name": "keep-thanks-sentence",
+   "text": "terima kasih menonton video ini kemarin",
+   "no_speech_prob": 0.9,
+   "avg_logprob": -0.2,
+   "dropped": false
+  },
+  {
+   "name": "drop-copyright",
+   "text": "Copyright 2024 someone",
+   "no_speech_prob": 0.7,
+   "avg_logprob": -0.2,
+   "dropped": true
+  }
+ ],
+ "parse_srt": [
+  {
+   "name": "basic",
+   "content": "1\n00:00:01,000 --> 00:00:03,000\nHalo dunia apa kabar\n\n2\n00:00:03,500 --> 00:00:05,000\nBaik sekali\n",
+   "language": "und",
+   "expected": {
+    "model": "srt",
+    "language": "und",
+    "duration": 5.0,
+    "segments": [
+     {
+      "start": 1.0,
+      "end": 3.0,
+      "text": "Halo dunia apa kabar",
+      "words": [
+       {
+        "w": "Halo",
+        "s": 1.0,
+        "e": 1.471
+       },
+       {
+        "w": "dunia",
+        "s": 1.471,
+        "e": 2.059
+       },
+       {
+        "w": "apa",
+        "s": 2.059,
+        "e": 2.412
+       },
+       {
+        "w": "kabar",
+        "s": 2.412,
+        "e": 3.0
+       }
+      ]
+     },
+     {
+      "start": 3.5,
+      "end": 5.0,
+      "text": "Baik sekali",
+      "words": [
+       {
+        "w": "Baik",
+        "s": 3.5,
+        "e": 4.1
+       },
+       {
+        "w": "sekali",
+        "s": 4.1,
+        "e": 5.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "speakers",
+   "content": "1\n00:00:00,000 --> 00:00:02,000\n[Speaker 1] Halo semua\n\n2\n00:00:02,000 --> 00:00:04,000\nBudi: Hai juga\n\n3\n00:00:04,000 --> 00:00:06,000\n- Apa kabar\n- Baik\n",
+   "language": "und",
+   "expected": {
+    "model": "srt",
+    "language": "und",
+    "duration": 6.0,
+    "segments": [
+     {
+      "start": 0.0,
+      "end": 2.0,
+      "text": "[Speaker 1] Halo semua",
+      "words": [
+       {
+        "w": "[Speaker",
+        "s": 0.0,
+        "e": 0.842,
+        "speaker": 1
+       },
+       {
+        "w": "1]",
+        "s": 0.842,
+        "e": 1.053,
+        "speaker": 1
+       },
+       {
+        "w": "Halo",
+        "s": 1.053,
+        "e": 1.474,
+        "speaker": 1
+       },
+       {
+        "w": "semua",
+        "s": 1.474,
+        "e": 2.0,
+        "speaker": 1
+       }
+      ]
+     },
+     {
+      "start": 2.0,
+      "end": 4.0,
+      "text": "Budi: Hai juga",
+      "words": [
+       {
+        "w": "Budi:",
+        "s": 2.0,
+        "e": 2.833,
+        "speaker": "Budi"
+       },
+       {
+        "w": "Hai",
+        "s": 2.833,
+        "e": 3.333,
+        "speaker": "Budi"
+       },
+       {
+        "w": "juga",
+        "s": 3.333,
+        "e": 4.0,
+        "speaker": "Budi"
+       }
+      ]
+     },
+     {
+      "start": 4.0,
+      "end": 6.0,
+      "text": "- Apa kabar\n- Baik",
+      "words": [
+       {
+        "w": "-",
+        "s": 4.0,
+        "e": 4.143,
+        "speaker": 1
+       },
+       {
+        "w": "Apa",
+        "s": 4.143,
+        "e": 4.571,
+        "speaker": 1
+       },
+       {
+        "w": "kabar",
+        "s": 4.571,
+        "e": 5.286,
+        "speaker": 1
+       },
+       {
+        "w": "-",
+        "s": 5.286,
+        "e": 5.429,
+        "speaker": 2
+       },
+       {
+        "w": "Baik",
+        "s": 5.429,
+        "e": 6.0,
+        "speaker": 2
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "bom-crlf-html",
+   "content": "﻿1\r\n00:00:00,500 --> 00:00:01,500\r\n<i>Halo</i> <b>dunia</b>\r\n",
+   "language": "und",
+   "expected": {
+    "model": "srt",
+    "language": "und",
+    "duration": 1.5,
+    "segments": [
+     {
+      "start": 0.5,
+      "end": 1.5,
+      "text": "Halo dunia",
+      "words": [
+       {
+        "w": "Halo",
+        "s": 0.5,
+        "e": 0.944
+       },
+       {
+        "w": "dunia",
+        "s": 0.944,
+        "e": 1.5
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "invalid-cues-skipped",
+   "content": "1\n00:00:99,000 --> 00:01:00,000\nBad menit\n\n2\n00:00:01,000 --> 00:00:02,000\nBagus ini\n\n3\n00:00:03,000 --> 00:00:03,000\nNol durasi\n",
+   "language": "und",
+   "expected": {
+    "model": "srt",
+    "language": "und",
+    "duration": 2.0,
+    "segments": [
+     {
+      "start": 1.0,
+      "end": 2.0,
+      "text": "Bagus ini",
+      "words": [
+       {
+        "w": "Bagus",
+        "s": 1.0,
+        "e": 1.625
+       },
+       {
+        "w": "ini",
+        "s": 1.625,
+        "e": 2.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "sort-order",
+   "content": "1\n00:00:05,000 --> 00:00:06,000\nKedua\n\n2\n00:00:01,000 --> 00:00:02,000\nPertama\n",
+   "language": "id",
+   "expected": {
+    "model": "srt",
+    "language": "id",
+    "duration": 6.0,
+    "segments": [
+     {
+      "start": 1.0,
+      "end": 2.0,
+      "text": "Pertama",
+      "words": [
+       {
+        "w": "Pertama",
+        "s": 1.0,
+        "e": 2.0
+       }
+      ]
+     },
+     {
+      "start": 5.0,
+      "end": 6.0,
+      "text": "Kedua",
+      "words": [
+       {
+        "w": "Kedua",
+        "s": 5.0,
+        "e": 6.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "no-valid",
+   "content": "bukan srt sama sekali\n",
+   "language": "und",
+   "error": "SRT has no valid cues"
+  },
+  {
+   "name": "dot-ms",
+   "content": "1\n00:01:02.250 --> 01:01:03.750\nPanjang sekali ini\n",
+   "language": "und",
+   "expected": {
+    "model": "srt",
+    "language": "und",
+    "duration": 3663.75,
+    "segments": [
+     {
+      "start": 62.25,
+      "end": 3663.75,
+      "text": "Panjang sekali ini",
+      "words": [
+       {
+        "w": "Panjang",
+        "s": 62.25,
+        "e": 1637.906
+       },
+       {
+        "w": "sekali",
+        "s": 1637.906,
+        "e": 2988.469
+       },
+       {
+        "w": "ini",
+        "s": 2988.469,
+        "e": 3663.75
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "format": [
+  {
+   "name": "transcript-json-indent1",
+   "data": {
+    "language": "id",
+    "duration": 3.25,
+    "model": "ggml-small.bin",
+    "segments": [
+     {
+      "start": 0.1,
+      "end": 1.5,
+      "text": "Halo dunia é",
+      "words": [
+       {
+        "w": "Halo",
+        "s": 0.1,
+        "e": 0.7
+       },
+       {
+        "w": "dunia",
+        "s": 0.8,
+        "e": 1.5
+       }
+      ]
+     }
+    ]
+   },
+   "expected_text": "{\n \"language\": \"id\",\n \"duration\": 3.25,\n \"model\": \"ggml-small.bin\",\n \"segments\": [\n  {\n   \"start\": 0.1,\n   \"end\": 1.5,\n   \"text\": \"Halo dunia é\",\n   \"words\": [\n    {\n     \"w\": \"Halo\",\n     \"s\": 0.1,\n     \"e\": 0.7\n    },\n    {\n     \"w\": \"dunia\",\n     \"s\": 0.8,\n     \"e\": 1.5\n    }\n   ]\n  }\n ]\n}"
+  }
+ ]
+}

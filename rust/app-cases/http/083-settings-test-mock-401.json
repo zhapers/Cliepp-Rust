@@ -1,0 +1,17 @@
+{
+  "name": "settings-test-mock-401",
+  "method": "POST",
+  "path": "/api/settings/test",
+  "request_body": {
+    "provider": "custom",
+    "base_url": "<MOCK>",
+    "model": "model-a",
+    "api_key": "sk-test-FAKE-wave3"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": false,
+    "message": "Model model-a failed: model-a: LLM request failed (401): {\"error\": {\"message\": \"invalid api key\"}}"
+  }
+}

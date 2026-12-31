@@ -1,0 +1,71 @@
+{
+  "name": "whisper-models-after-delete",
+  "method": "GET",
+  "path": "/api/whisper/models",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "current": "ggml-small.bin",
+    "active_tier": "low",
+    "cache_dir": "",
+    "effective_cache_dir": "<CLIPX_HOME>/models/whisper",
+    "custom_source": "",
+    "custom_info": {
+      "installed": false,
+      "path": "",
+      "disk_mb": 0.0
+    },
+    "presets": [
+      {
+        "id": "low",
+        "title": "Low Quality",
+        "subtitle": "Multibahasa Ringan · small",
+        "model": "ggml-small.bin",
+        "repo_id": "ggerganov/whisper.cpp",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp",
+        "size_mb": 465.0,
+        "last_modified": "2024-10-29",
+        "multilingual": true,
+        "description": "Cepat & hemat RAM untuk spesifikasi standar (default saat ini).",
+        "installed": false,
+        "path": "",
+        "disk_mb": 0.0,
+        "active": true
+      },
+      {
+        "id": "medium",
+        "title": "Medium Quality",
+        "subtitle": "Multibahasa Terbaru · Turbo Q8_0",
+        "model": "ggml-large-v3-turbo-q8_0.bin",
+        "repo_id": "ggerganov/whisper.cpp",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp",
+        "size_mb": 833.7,
+        "last_modified": "2024-10-29",
+        "multilingual": true,
+        "description": "Arsitektur large-v3-turbo Q8_0: 2x lebih ringan dari versi penuh, akurat untuk ID & multibahasa.",
+        "installed": false,
+        "path": "",
+        "disk_mb": 0.0,
+        "active": false
+      },
+      {
+        "id": "best",
+        "title": "Best Quality",
+        "subtitle": "Multibahasa Maksimal · Large-v3 Turbo",
+        "model": "ggml-large-v3-turbo.bin",
+        "repo_id": "ggerganov/whisper.cpp",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp",
+        "size_mb": 1549.3,
+        "last_modified": "2024-10-29",
+        "multilingual": true,
+        "description": "Konversi GGML (whisper.cpp) dari openai/whisper-large-v3-turbo dengan akurasi maksimal.",
+        "installed": false,
+        "path": "",
+        "disk_mb": 0.0,
+        "active": false
+      }
+    ],
+    "pytorch_aliases": {}
+  }
+}

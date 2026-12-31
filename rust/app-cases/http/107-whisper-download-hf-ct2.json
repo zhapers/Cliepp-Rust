@@ -1,0 +1,13 @@
+{
+  "name": "whisper-download-hf-ct2",
+  "method": "POST",
+  "path": "/api/whisper/download",
+  "request_body": {
+    "source": "someone/some-model"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Repo 'someone/some-model' memakai format CTranslate2/PyTorch yang tidak didukung versi Rust. Gunakan preset GGML (low/medium/best) atau file .bin GGML lokal."
+  }
+}

@@ -34,6 +34,8 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-018 obligations kasus satu lokasi + numpy venv rekam
 - ADR-019 struktur repo rapi terkunci
 - ADR-020 ureq+rustls, HTTPS kecuali localhost, teks UI kredensial
+- ADR-021 wave 4 GGML: preset/VAD manual/custom lokal, CT2 ditolak
+- ADR-022 wave 5 visual: tier PP-HumanSeg/u2netp/MODNet, YuNet, ONNX kustom DWYOR + gerbang format
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -49,7 +51,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 1 core | route settings/storage/projects baca-tulis dasar, fonts | main.rs handler | done 2026-12-31, 20/96 route |
 | 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers, presets, credentials | done 2026-12-31, 38/96 route |
 | 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | done 2026-12-31, 40/96 route penuh |
-| 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004) | open |
+| 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004/021) | done 2026-12-31, 48/96 route |
 | 5 vision | face 692, background 227 | face, background (ort, ADR-005) | open |
 | 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | open |
 | 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | open |
@@ -93,10 +95,8 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
 1. SELESAI ADR-011: scope obligations clipx/ saja.
 2. SELESAI ADR-012: CLI --json aditif ya.
 3. SELESAI ADR-013: 501 cukup, tanpa proxy Python.
-4. Model wajah ONNX konkret + segmenter: rekomendasi riset
-   `research/ort-face-segmenter.md`, perlu persetujuan sebelum wave 5.
-5. Preset whisper GGML persisnya (quantized mana untuk large-v3-turbo):
-   rekomendasi `research/whisper-rs.md`, kunci sebelum wave 4.
+4. SELESAI ADR-022: tier visual + YuNet + ONNX kustom (keputusan Sul).
+5. SELESAI ADR-021: preset GGML terkunci + terimplementasi wave 4.
 6. Jembatan shell yang mungkin memaksa ubah JS kecil (drag-drop path,
    titlebar pywebview): terima perubahan JS minimal terdaftar, atau
    emulasi `window.pywebview` dari shell? Lihat
@@ -148,3 +148,34 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   berubah hanya index.html + i18n-en.js, kasus HTTP 01 diperbarui.
 - Soak route baru 10.000 request: RSS 8.856 -> 10.380 (5k) ->
   10.520 KB (10k), plateau.
+
+## Cakupan wave 4 (terukur 2026-12-31)
+- Route ter-wire penuh 48/96 (+static), fallback 48/96 = 50,0%.
+  Baru: whisper models/dir/inspect/select/download/delete (6) +
+  jobs detail/cancel (2, polling unduhan frontend). Download = job
+  thread + progress + cancel, registry prune 50 selesai.
+- transcribe.rs: katalog GGML pin byte+SHA-256 LFS HF resmi, unduh
+  `.part` resume Range + verifikasi + rename atomic, VAD manual
+  Silero + stitch/remap, DTW + token_timestamps fallback, beam 5,
+  no_context, bahasa auto/manual, hallucination + refine port persis,
+  parse_srt/load_transcript, format transkrip indent=1 sama asli.
+  Custom HF/CT2 ditolak jujur; custom = file `.bin` GGML lokal.
+- Spike tiny 77.691.713 B (11,9 dtk unduh) + VAD 885.098 B (2,7 dtk),
+  SHA cocok pin, di luar repo. Flite TTS 4,00 dtk tertranskrip persis
+  "Hello world, this is a test of the whisper transcription system.",
+  13 kata monoton 0,01-4,00 dtk, bahasa en. VAD senyap 10 dtk =
+  0 segment, hasil kosong. `enable_vad` bawaan terbukti diabaikan
+  (identik false/true). RSS 16.748 -> plateau 85.432 KB run 4-6.
+- Differential Python asli 28/28 (refine 10, hallucination 10,
+  parse_srt 7, format 1; app-cases/transcribe-differential.json).
+  Teks model CT2 vs GGML tidak byte-sama (engine beda).
+- Rekaman HTTP 119 kasus (baru 090-119, 30 kasus; asli direkam venv
+  terpisah, config-embedded asli 500 Linux winreg jadi expected Rust
+  200); replay Rust 108/119 persis, baru wave 4 30/30. Sisa 11 lama:
+  4 asli crash Linux, 5 route belum port, 2 body 422 lama.
+  Kasus di-rename 3 digit (001-119) agar urutan sekuens benar.
+- Dep baru 1: whisper-rs =0.16.0 CPU. cargo test 85/85 (+1 ignored
+  spike), clippy -D warnings + fmt bersih. Obligations 1.139 blocker,
+  route matched tool 30/96, 0 waived/attested/bound.
+- Teks UI whisper GGML EN+ID (ADR-021); hash static berubah
+  index.html + views.js + i18n-en.js, kasus 001/005/018 diperbarui.

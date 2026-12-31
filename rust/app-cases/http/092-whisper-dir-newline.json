@@ -1,0 +1,13 @@
+{
+  "name": "whisper-dir-newline",
+  "method": "POST",
+  "path": "/api/whisper/dir",
+  "request_body": {
+    "whisper_dir": "a\nb"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "lokasi folder model tidak valid"
+  }
+}

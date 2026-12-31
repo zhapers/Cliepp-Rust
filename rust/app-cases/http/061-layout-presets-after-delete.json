@@ -1,0 +1,11 @@
+{
+  "name": "layout-presets-after-delete",
+  "method": "GET",
+  "path": "/api/layout-presets",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "presets": []
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "ai-prefs-after-update",
+  "method": "GET",
+  "path": "/api/ai/prefs",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "auto_polish_hook": false,
+    "hook_rounds": 1,
+    "max_transcript_chars": 50000,
+    "slice_prompt_ranges": false
+  }
+}

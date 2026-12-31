@@ -1142,7 +1142,7 @@
       <section class="stack models" data-settings-panel="transcript" hidden>
         <div class="panel pad stack models">
           <div class="gpu-row wh-head">
-            <div class="gpu-txt"><h2 class="panel-t">Model Transkrip (Whisper)</h2><span class="hint">Pilih tingkat kualitas model transkripsi multibahasa atau muat repo CTranslate2 kustom dari HuggingFace.</span></div>
+            <div class="gpu-txt"><h2 class="panel-t">Model Transkrip (Whisper)</h2><span class="hint">Pilih tingkat kualitas model transkripsi multibahasa atau muat file GGML kustom lokal.</span></div>
             <span class="badge wh-now" data-el="whNow">Aktif: Low Quality</span>
           </div>
           <div class="field">
@@ -1158,34 +1158,34 @@
           </div>
           <div class="provider-cards" role="group" aria-label="Kualitas model Whisper" data-el="whCards">
             <button type="button" class="provider-card" data-whisper-tier="low" aria-pressed="false">
-              <div class="wh-card-top"><b>Low Quality</b><span class="badge" data-wh-badge="low">~486 MB</span></div>
-              <span class="mono wh-repo">Systran/faster-whisper-small</span>
+              <div class="wh-card-top"><b>Low Quality</b><span class="badge" data-wh-badge="low">~465 MB</span></div>
+              <span class="mono wh-repo">ggerganov/whisper.cpp · ggml-small.bin</span>
               <span class="hint">Paling ringan &amp; cepat untuk spesifikasi standar (multibahasa).</span>
             </button>
             <button type="button" class="provider-card" data-whisper-tier="medium" aria-pressed="false">
-              <div class="wh-card-top"><b>Medium Quality</b><span class="badge" data-wh-badge="medium">~818 MB</span></div>
-              <span class="mono wh-repo">Zoont/faster-whisper-large-v3-turbo-int8-ct2</span>
-              <span class="hint">Turbo INT8 multibahasa terbaru: cepat, hemat RAM, dan akurat untuk ID/EN.</span>
+              <div class="wh-card-top"><b>Medium Quality</b><span class="badge" data-wh-badge="medium">~834 MB</span></div>
+              <span class="mono wh-repo">ggerganov/whisper.cpp · ggml-large-v3-turbo-q8_0.bin</span>
+              <span class="hint">Turbo Q8_0 multibahasa terbaru: cepat, hemat RAM, dan akurat untuk ID/EN.</span>
             </button>
             <button type="button" class="provider-card" data-whisper-tier="best" aria-pressed="false">
-              <div class="wh-card-top"><b>Best Quality</b><span class="badge" data-wh-badge="best">~1.62 GB</span></div>
-              <span class="mono wh-repo">deepdml/faster-whisper-large-v3-turbo-ct2</span>
-              <span class="hint">Akurasi maksimal multibahasa (konversi CTranslate2 openai/whisper-large-v3-turbo).</span>
+              <div class="wh-card-top"><b>Best Quality</b><span class="badge" data-wh-badge="best">~1.55 GB</span></div>
+              <span class="mono wh-repo">ggerganov/whisper.cpp · ggml-large-v3-turbo.bin</span>
+              <span class="hint">Akurasi maksimal multibahasa (GGML whisper.cpp dari openai/whisper-large-v3-turbo).</span>
             </button>
             <button type="button" class="provider-card" data-whisper-tier="custom" aria-pressed="false">
-              <div class="wh-card-top"><b>Custom HuggingFace</b><span class="badge" data-wh-badge="custom">Kustom</span></div>
-              <span class="mono wh-repo">URL / owner/repo</span>
-              <span class="hint">Masukkan link HuggingFace langsung untuk mengunduh model CTranslate2 pilihanmu.</span>
+              <div class="wh-card-top"><b>Custom GGML Lokal</b><span class="badge" data-wh-badge="custom">Kustom</span></div>
+              <span class="mono wh-repo">Path file .bin</span>
+              <span class="hint">Masukkan path file model GGML (.bin) lokal pilihanmu.</span>
             </button>
           </div>
           <div class="stack" data-el="whCustomBox" hidden>
             <div class="field">
-              <label for="wh-custom-url">Link atau Repo ID HuggingFace</label>
+              <label for="wh-custom-url">Path File Model GGML</label>
               <div class="keyrow">
-                <input class="input mono" id="wh-custom-url" data-el="whCustomInput" spellcheck="false" placeholder="https://huggingface.co/owner/repo atau owner/repo">
+                <input class="input mono" id="wh-custom-url" data-el="whCustomInput" spellcheck="false" placeholder="Contoh: D:\Models\ggml-small.bin">
                 <button class="btn" type="button" data-el="whInspect">Periksa</button>
               </div>
-              <span class="hint">Harus memakai format CTranslate2 (<code>model.bin</code>) untuk faster-whisper.</span>
+              <span class="hint">Harus memakai format GGML (<code>.bin</code>) untuk whisper.cpp. Repo HuggingFace CTranslate2 tidak didukung.</span>
             </div>
             <div class="panel pad stack" data-el="whInspectBox" hidden>
               <div class="gpu-row">
@@ -1194,7 +1194,7 @@
               </div>
               <p class="msg" data-el="whInspectMsg" role="status" aria-live="polite"></p>
               <div class="bar" data-el="whSuggestWrap" hidden>
-                <button class="btn small" type="button" data-el="whSuggestBtn">Pakai versi CTranslate2</button>
+                <button class="btn small" type="button" data-el="whSuggestBtn">Pakai versi GGML</button>
               </div>
             </div>
           </div>

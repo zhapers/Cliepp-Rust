@@ -1,0 +1,13 @@
+{
+  "name": "root-index",
+  "method": "GET",
+  "path": "/",
+  "request_body": null,
+  "status": 200,
+  "content_type": "text/html; charset=utf-8",
+  "body": null,
+  "body_omitted": {
+    "bytes": 135746,
+    "sha256": "0f0e95670b3274d19a47ae46765b0fa2aba5f60d4ce45ea74ec26518d64fc7e1"
+  }
+}

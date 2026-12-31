@@ -20,3 +20,12 @@
   --evidence/--check`, lalu menghapus stage. Hasil 2026-12-31 (77 kasus):
   route matched 23/96, uncovered 1.140, blocker lift 1.146
   (6 family belum attest, 0 waived/attested/bound).
+
+- Wave 4 (2026-12-31): kasus HTTP 001-119 (rename 3 digit agar urutan
+  sekuens benar). Baru 090-119 whisper/jobs: bentuk direkam dari server
+  asli venv terpisah (salinan /tmp, home kosong, tanpa key); respons
+  yang menyematkan `config()` asli 500 di Linux (winreg) jadi expected
+  Rust 200, nilai preset GGML + penolakan CT2 sesuai ADR-021.
+  Replay Rust 108/119, baru 30/30. `transcribe-differential.json`:
+  fixture Python asli refine/hallucination/parse_srt/format, 28 kasus
+  dicek unit test transcribe.rs.

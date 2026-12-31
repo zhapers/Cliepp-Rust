@@ -236,3 +236,84 @@ saja; hash berubah hanya dua file itu).
 Consequences: Provider http non-localhost ditolak dengan pesan jelas;
 localhost (Ollama/LM Studio/9Router lokal) tetap jalan dan key-nya
 tetap terenkripsi ganda tanpa pengecualian.
+
+## ADR-021: Wave 4 transkrip GGML — preset, VAD manual, custom lokal
+Status: accepted (2026-12-31, preset disetujui Sul; turunan ADR-004)
+Context: faster-whisper/CT2 tidak ada jalur Rust. Research
+`research/whisper-rs.md`; spike wave 4 membuktikan `enable_vad`
+bawaan lewat `state.full` diam-diam diabaikan (hasil identik
+false/true pada audio senyap+ucapan+senyap), VAD manual
+`WhisperVadContext` jalan (senyap 10 dtk = 0 segment).
+Decision: `whisper-rs =0.16.0` CPU `default-features=false`.
+Preset nama UI sama: low=`ggml-small.bin` (487.601.967 B, DTW Small),
+medium=`ggml-large-v3-turbo-q8_0.bin` (874.188.075 B, DTW
+LargeV3Turbo), best=`ggml-large-v3-turbo.bin` (1.624.555.275 B, DTW
+LargeV3Turbo), semua dari HF resmi `ggerganov/whisper.cpp`; VAD
+`ggml-silero-v6.2.0.bin` (885.098 B, `ggml-org/whisper-vad`) dibundel
+zip portable di `models/`, fallback unduh terverifikasi. SHA-256 pin
+dari LFS oid HF tree API (tabel research berisi SHA-1 40 hex, bukan
+SHA-256). `size_mb` API = MiB (465,0/833,7/1549,3). Model di folder
+`models/whisper` dalam data app (portable `.\data`) atau `whisper_dir`
+pilihan user; cache HF hub CT2 lama tidak dipakai, env HF_* diabaikan.
+Unduh `.part` + resume Range + verifikasi ukuran/SHA-256 + rename
+atomic; cancel menyimpan `.part`. Custom HF/CT2 ditolak jujur di
+inspect/select/download/delete; custom yang didukung = file `.bin`
+GGML lokal (DTW ditebak dari nama file, tak dikenal fallback
+token_timestamps). Nilai legacy preset CT2 (`small`, repo preset lama)
+dipetakan ke preset GGML; `WHISPER_MODEL` kanonis = nama file GGML.
+Transkrip: ffmpeg PCM f32 16 kHz mono filter `highpass+dynaudnorm`
+untuk jalur penuh DAN range (asli range tanpa filter — penyatuan
+sadar), VAD manual threshold 0,35/min-speech 120/min-silence 600/
+pad 250/overlap 0,1 + stitch celah 0,1 dtk + remap timestamp kata,
+beam 5, `no_context`, bahasa auto (`set_language(None)`, manual
+id/en tersedia di API modul), DTW + `flash_attn=false` +
+token_timestamps fallback, `suppress_nst=true` (paritas
+faster-whisper), progress/abort callback, post-filter hallucination +
+`_refine_segment_words` port persis. Context/state per job dilepas;
+VAD context cache tepat satu entri karena `WhisperVadContext::new`
+whisper-rs membocorkan CString path. Teks UI whisper diubah minimal
+ke GGML (kartu preset/custom, EN+ID). Route jobs detail/cancel
+di-wire sekalian (frontend polling unduhan membutuhkannya).
+Consequences: Teks/timestamp model GGML tidak byte-sama CT2.
+Audio tanpa speech = segment kosong + bahasa `und` (tidak ada deteksi
+bahasa tanpa decode). Build Windows butuh CMake + libclang
+(`LIBCLANG_PATH` di workflow salinan). Spike tiny (bukan preset):
+ucapan flite 4,00 dtk tertranskrip persis, kata monoton, RSS
+16.748 -> plateau 85.432 KB run 4-6 (arena allocator, bukan leak).
+
+## ADR-022: Wave 5 visual — tier kualitas + model ONNX kustom user
+Status: accepted (2026-12-31, keputusan Sul; BELUM dikerjakan wave 4)
+Context: face.py/background.py MediaPipe -> ONNX `ort` (ADR-005),
+riset `research/ort-face-segmenter.md`.
+Decision: Pilihan kualitas visual user Low/Standard, Medium, High
+(nama tier konsisten preset whisper low/medium/best sebisa mungkin
+tanpa ubah UI besar; default Medium; setting di prefs). Segmenter:
+Low/Standard = PP-HumanSeg (~6,2 MB), Medium = u2netp (4,6 MB,
+quality lama), High = MODNet (25,9 MB, tepi rambut paling rapi,
+berat CPU). Model diunduh on-request per pilihan user, pin
+ukuran+SHA-256, tidak dibundel semua. Face tracking: YuNet satu
+model bawaan semua tier (~230 KB; beda hanya resolusi
+input/sampling per tier bila perlu) — dinyatakan jujur di UI, bukan
+tier palsu. User bebas memakai model sendiri: file `.onnx` lokal
+pilihan user (face detector + segmenter), direferensikan di
+`data/models/custom` dalam folder app (portable tetap `.\data`),
+tier bawaan tetap ada, kustom = pilihan tambahan eksplisit, hash
+file dicatat di prefs. Gerbang FORMAT keras: hanya file yang
+benar-benar parse sebagai model ONNX (ekstensi + isi/protobuf ONNX)
+yang bisa dimasukkan; `.exe`/`.zip`/`.py` di-rename `.onnx` DITOLAK
+dengan pesan format yang diterima; wave 5 wajib test file rename
+palsu ditolak. Di dalam format ONNX valid, pilihan user bebas:
+peringatan jelas sumber tepercaya + konfirmasi eksplisit user
+(checkbox/tombol "saya paham risikonya", do-with-your-own-risk),
+lalu app tetap mencoba memakai model pilihan user. Validasi
+signature input/output (YuNet-style face; mask 1-channel segmenter)
+sifatnya memberi tahu risiko/ketidakcocokan, BUKAN gerbang larangan.
+Hanya kegagalan teknis nyata (file tidak terbaca, ort menolak load,
+output tidak bisa diinterpretasikan) yang membuat app error jelas +
+tawarkan kembali model bawaan, tanpa crash dan tanpa mengunci
+setting user. App tidak mengunduh model kustom dari URL sembarang
+(file lokal pilihan user saja), tidak menjalankan kode model di
+luar inferensi ort; batas format didukung ditulis apa adanya di
+UI/docs, jangan janji semua model bisa.
+Consequences: Wave 5 wajib benchmark tiap tier (ms/frame CPU +
+contoh mask) agar pilihan user berdasarkan angka, bukan label.

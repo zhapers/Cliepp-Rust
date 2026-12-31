@@ -1,0 +1,14 @@
+{
+  "name": "analyze-max-lt-min-project-not-found",
+  "method": "POST",
+  "path": "/api/projects/abcdef/analyze",
+  "request_body": {
+    "min_seconds": 50,
+    "max_seconds": 10
+  },
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "project or file not found"
+  }
+}

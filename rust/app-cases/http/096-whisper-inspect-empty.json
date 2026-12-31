@@ -1,0 +1,26 @@
+{
+  "name": "whisper-inspect-empty",
+  "method": "POST",
+  "path": "/api/whisper/inspect",
+  "request_body": {
+    "source": ""
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "string_too_short",
+        "loc": [
+          "body",
+          "source"
+        ],
+        "msg": "String should have at least 1 character",
+        "input": "",
+        "ctx": {
+          "min_length": 1
+        }
+      }
+    ]
+  }
+}

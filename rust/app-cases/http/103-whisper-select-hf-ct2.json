@@ -1,0 +1,13 @@
+{
+  "name": "whisper-select-hf-ct2",
+  "method": "POST",
+  "path": "/api/whisper/select",
+  "request_body": {
+    "source": "openai/whisper-small"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Repo 'openai/whisper-small' memakai format CTranslate2/PyTorch yang tidak didukung versi Rust. Gunakan preset GGML (low/medium/best) atau file .bin GGML lokal."
+  }
+}

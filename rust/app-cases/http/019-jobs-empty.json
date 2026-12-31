@@ -1,0 +1,9 @@
+{
+  "name": "jobs-empty",
+  "method": "GET",
+  "path": "/api/jobs",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": []
+}

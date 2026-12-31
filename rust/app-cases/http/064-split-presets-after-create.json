@@ -1,0 +1,32 @@
+{
+  "name": "split-presets-after-create",
+  "method": "GET",
+  "path": "/api/split-presets",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "presets": [
+      {
+        "id": "<split-preset-id>",
+        "name": "Split Uji",
+        "split": {
+          "ratio": 0.4,
+          "swap": true,
+          "a": {
+            "x": 0.7,
+            "y": 0.0,
+            "w": 0.3,
+            "h": 0.3
+          },
+          "b": {
+            "x": 0.25,
+            "y": 0.0,
+            "w": 0.5,
+            "h": 1.0
+          }
+        }
+      }
+    ]
+  }
+}

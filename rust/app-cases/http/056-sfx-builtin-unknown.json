@@ -1,0 +1,11 @@
+{
+  "name": "sfx-builtin-unknown",
+  "method": "GET",
+  "path": "/api/sfx/builtin/tidak_ada",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "unknown builtin sfx: tidak_ada"
+  }
+}

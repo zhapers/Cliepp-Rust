@@ -1,0 +1,15 @@
+{
+  "name": "settings-models-unknown-provider",
+  "method": "POST",
+  "path": "/api/settings/models",
+  "request_body": {
+    "provider": "ngawur",
+    "base_url": "<MOCK>",
+    "model": "x"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "unknown provider"
+  }
+}

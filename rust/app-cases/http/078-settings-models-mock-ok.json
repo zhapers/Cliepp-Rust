@@ -1,0 +1,20 @@
+{
+  "name": "settings-models-mock-ok",
+  "method": "POST",
+  "path": "/api/settings/models",
+  "request_body": {
+    "provider": "custom",
+    "base_url": "<MOCK>",
+    "model": "",
+    "api_key": "sk-test-FAKE-wave3"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true,
+    "models": [
+      "alpha",
+      "zeta"
+    ]
+  }
+}

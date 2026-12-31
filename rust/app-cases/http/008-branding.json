@@ -1,0 +1,89 @@
+{
+  "name": "branding",
+  "method": "GET",
+  "path": "/api/branding",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "watermark": {
+      "enabled": false,
+      "path": "",
+      "x": 0.95,
+      "y": 0.05,
+      "scale": 0.18,
+      "opacity": 0.85
+    },
+    "intro": {
+      "enabled": false,
+      "path": ""
+    },
+    "outro": {
+      "enabled": false,
+      "path": "",
+      "transition": "cut",
+      "transition_duration": 0.75,
+      "hex": false,
+      "cta": {
+        "enabled": false,
+        "x": 0.5,
+        "y": 0.7
+      },
+      "click_at": null,
+      "generate": {
+        "enabled": false,
+        "channel": "",
+        "cta_text": "Ikuti channel"
+      }
+    },
+    "seam_handle": {
+      "enabled": false,
+      "text": "",
+      "y": null,
+      "size": 56,
+      "color": "#FFD166",
+      "outline": "#100F0E"
+    },
+    "bottom_banner": {
+      "enabled": false,
+      "path": "",
+      "y": 0.76,
+      "width": 0.75
+    },
+    "sfx": {
+      "hook": {
+        "enabled": false,
+        "path": ""
+      },
+      "transition": {
+        "enabled": false,
+        "path": ""
+      },
+      "click": {
+        "enabled": false,
+        "path": ""
+      },
+      "main_gain": 1.0,
+      "sfx_gain": 1.0
+    },
+    "hook": {
+      "enabled": false,
+      "duration": 3.0,
+      "font": "Arial",
+      "size": 84,
+      "color": "#FFFFFF",
+      "box": "#000000",
+      "box_opacity": 0.75,
+      "shape": "box",
+      "y": 0.22,
+      "line_spacing": 0,
+      "letter_spacing": 0,
+      "padding": 0.08,
+      "align": "center",
+      "radius": 0,
+      "tilt": 0,
+      "animation": "none",
+      "micro_zoom": false
+    }
+  }
+}

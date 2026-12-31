@@ -1,0 +1,13 @@
+{
+  "name": "whisper-dir-relative",
+  "method": "POST",
+  "path": "/api/whisper/dir",
+  "request_body": {
+    "whisper_dir": "rel/path"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "folder model harus berupa path lengkap (mis. D:\\Models\\Whisper)"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "subtitles-invalid-fmt",
+  "method": "POST",
+  "path": "/api/projects/abcdef/clips/abcdef/subtitles",
+  "request_body": {
+    "fmt": "txt"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "literal_error",
+        "loc": [
+          "body",
+          "fmt"
+        ],
+        "msg": "Input should be 'srt' or 'ass'",
+        "input": "txt",
+        "ctx": {
+          "expected": "'srt' or 'ass'"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "whisper-select-invalid",
+  "method": "POST",
+  "path": "/api/whisper/select",
+  "request_body": {
+    "source": "!!!"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Model Whisper tidak dikenali. Pilih preset GGML (low/medium/best) atau file .bin GGML lokal."
+  }
+}
