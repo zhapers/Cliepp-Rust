@@ -1,27 +1,34 @@
-//! Cliepp Rust front door, wave 0.
+//! Cliepp Rust front door, wave 1 core.
 //!
-//! Yang sudah jalan: sajikan `clipx/static/` utuh, `GET /api/config`
-//! (bentuk JSON sama seperti handler asli web.py:315), route kosong-state
-//! `/api/projects`, `/api/renders`, `/api/jobs`, CLI `run`/`doctor`/`app`
-//! ter-parse dengan help teks asli persis.
-//! Yang belum diport: route lain -> 501 JSON menyebut route-nya (jujur,
-//! bukan pura-pura jalan). Proxy ke server Python asli belum dibuat;
-//! itu keputusan wave 1 (lihat rust/MAP.md).
+//! Ter-wire nyata: static utuh, config/fonts, settings keyboard/editor/
+//! output/LLM, storage status/put/cleanup/migrate, projects list/renders/
+//! get/patch/delete, branding get/put, layout-templates, jobs kosong.
+//! Route lain -> 501 JSON menyebut route-nya (jujur, ADR-009).
 //!
 //! Path native selalu PathBuf join, tidak pernah prefix string
 //! (pelajaran os error 161 GT-Review). Error file menyertakan path.
 
+mod config;
+mod media;
+mod project;
+mod storage;
+
+use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, Query, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+
+use config::Error;
+use storage::Storage;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.9, sama __version__ asli
 const GIT_HASH: &str = env!("CLIEPP_GIT_HASH");
@@ -138,17 +145,30 @@ fn simple_help(args: &[String], name: &str) -> Option<u8> {
 }
 
 fn cmd_doctor(args: &[String]) -> u8 {
+    // --json aditif: satu objek JSON stdout, mode default tidak berubah.
+    if args.len() == 1 && args[0] == "--json" {
+        let ffmpeg = config::find_ffmpeg();
+        let state = if ffmpeg.is_some() { "ok" } else { "missing" };
+        println!(
+            "{}",
+            json!({
+                "state": state,
+                "version": VERSION,
+                "git": GIT_HASH,
+                "os": std::env::consts::OS,
+                "ffmpeg": ffmpeg.map(|p| config::path_str(&p))
+            })
+        );
+        return 0;
+    }
     if let Some(code) = simple_help(args, "doctor") {
         return code;
     }
-    // Wave 0: label build + cek ffmpeg PATH saja. Doctor penuh (deps,
-    // webview2, storage) wave core. Asli di Linux crash creationflags;
-    // di Windows jalan. Bentuk baris pertama dipertahankan.
     println!(
         "clipx {VERSION} (rust wave0, git {GIT_HASH})  |  {}",
         std::env::consts::OS
     );
-    match find_in_path("ffmpeg") {
+    match config::find_ffmpeg() {
         Some(path) => println!("ffmpeg   {}", path.display()),
         None => println!("ffmpeg   MISSING - run: winget install Gyan.FFmpeg"),
     }
@@ -178,6 +198,7 @@ fn cmd_run(args: &[String]) -> u8 {
         "--segment",
     ];
     let mut video: Option<PathBuf> = None;
+    let mut json_mode = false;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -185,6 +206,10 @@ fn cmd_run(args: &[String]) -> u8 {
             "-h" | "--help" => {
                 print!("{HELP_RUN}");
                 return 0;
+            }
+            "--json" => {
+                json_mode = true;
+                i += 1;
             }
             "--retranscribe" | "--no-captions" => i += 1,
             flag if VALUE_FLAGS.contains(&flag) => {
@@ -233,7 +258,14 @@ fn cmd_run(args: &[String]) -> u8 {
         return 2;
     };
     if !video.exists() {
-        // Teks + exit code sama asli (cli.py command_run SystemExit).
+        // Teks + exit code sama asli (cli.py command_run SystemExit);
+        // --json menambah satu objek di stdout, stderr tetap baris asli.
+        if json_mode {
+            println!(
+                "{}",
+                json!({"state": "error", "error": format!("video not found: {}", video.display())})
+            );
+        }
         eprintln!("video not found: {}", video.display());
         return 1;
     }
@@ -248,7 +280,7 @@ fn cmd_app(args: &[String]) -> u8 {
     if let Some(code) = simple_help(args, "app") {
         return code;
     }
-    // Wave 0: server axum saja, belum shell Tauri (wave terakhir).
+    // Server axum saja, belum shell Tauri (wave terakhir).
     // Port: CLIEPP_PORT, default 0 = bebas dari OS seperti desktop.py.
     let port: u16 = std::env::var("CLIEPP_PORT")
         .ok()
@@ -289,40 +321,72 @@ fn cmd_app(args: &[String]) -> u8 {
 #[derive(Clone)]
 struct AppState {
     static_dir: PathBuf,
-    home: PathBuf,
+    storage: Storage,
 }
 
 fn router() -> Router {
     let state = AppState {
         static_dir: static_dir(),
-        home: app_home(),
+        storage: Storage::from_env(),
     };
     Router::new()
         .route("/", get(index))
         .route("/static/{*path}", get(static_file))
         .route("/api/config", get(api_config))
+        .route("/api/fonts", get(api_fonts))
+        .route("/api/settings/keyboard", put(api_save_keyboard))
+        .route("/api/settings/editor", put(api_save_editor))
+        .route("/api/settings/output", post(api_save_output))
+        .route("/api/storage", get(api_storage).put(api_update_storage))
+        .route("/api/storage/cleanup", post(api_cleanup_storage))
+        .route("/api/storage/migrate", post(api_migrate_storage))
+        .route("/api/settings", post(api_save_settings))
         .route("/api/projects", get(api_projects))
         .route("/api/renders", get(api_renders))
+        .route(
+            "/api/projects/{pid}",
+            get(api_get_project)
+                .patch(api_patch_project)
+                .delete(api_delete_project),
+        )
+        .route("/api/branding", get(api_get_branding).put(api_put_branding))
+        .route("/api/layout-templates", get(api_layout_templates))
         .route("/api/jobs", get(api_jobs))
         .fallback(not_ported)
+        .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn(local_only_and_label))
         .with_state(state)
 }
 
 /// Padanan `_local_only` web.py + header label build di semua respons.
 async fn local_only_and_label(request: Request, next: Next) -> Response {
-    let host = request
-        .headers()
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    let hostname = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    if !matches!(hostname, "127.0.0.1" | "localhost" | "[::1]") {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({"detail": "API is only available from localhost"})),
-        )
-            .into_response();
+    let path = request.uri().path().to_string();
+    if path.starts_with("/api/") || path.starts_with("/media/") {
+        let host = request
+            .headers()
+            .get(header::HOST)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let hostname = host
+            .rsplit_once(':')
+            .map_or(host.as_str(), |(name, _)| name);
+        let origin = request
+            .headers()
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let scheme = request.uri().scheme_str().unwrap_or("http");
+        let origin_ok = origin
+            .as_ref()
+            .is_none_or(|origin| *origin == format!("{scheme}://{host}"));
+        if !matches!(hostname, "127.0.0.1" | "localhost" | "[::1]") || !origin_ok {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({"detail": "API is only available from localhost"})),
+            )
+                .into_response();
+        }
     }
     let mut response = next.run(request).await;
     if let Ok(label) = HeaderValue::from_str(&format!("{VERSION}+{GIT_HASH}")) {
@@ -331,19 +395,179 @@ async fn local_only_and_label(request: Request, next: Next) -> Response {
     response
 }
 
+/// Pola route asli belum terport (ROUTES.md); {x} = satu segmen.
+const UNPORTED_ROUTES: &[&str] = &[
+    "/api/updater",
+    "/api/updater/settings",
+    "/api/updater/check",
+    "/api/updater/install",
+    "/api/updater/apply",
+    "/api/settings/models",
+    "/api/settings/test",
+    "/api/ai/usage",
+    "/api/ai/usage/reset",
+    "/api/ai/pricing",
+    "/api/ai/prefs",
+    "/api/ai/skills",
+    "/api/ai/skills/{x}",
+    "/api/gpu",
+    "/api/gpu/detect",
+    "/api/projects/file",
+    "/api/projects/upload",
+    "/api/projects/url",
+    "/api/sfx/library",
+    "/api/sfx/builtin/{x}",
+    "/api/projects/{x}/branding",
+    "/media/branding/watermark",
+    "/media/branding/bottom-banner",
+    "/api/projects/{x}/posts/apply",
+    "/api/projects/url/analyze",
+    "/api/projects/{x}/analyze",
+    "/api/projects/{x}/clips",
+    "/api/projects/{x}/clips/{x}",
+    "/api/projects/{x}/clips/{x}/template",
+    "/api/projects/{x}/template",
+    "/api/projects/{x}/clips/{x}/fill-subtitles",
+    "/api/projects/{x}/clips/{x}/faces",
+    "/api/layout-presets",
+    "/api/layout-presets/{x}",
+    "/api/split-presets",
+    "/api/split-presets/{x}",
+    "/api/projects/{x}/clips/{x}/duplicate",
+    "/api/projects/{x}/clips/{x}/hook",
+    "/api/projects/{x}/clips/{x}/track",
+    "/api/projects/{x}/clips/{x}/speakers",
+    "/api/projects/{x}/translate",
+    "/api/projects/{x}/clips/{x}/typos",
+    "/api/projects/{x}/clips/{x}/subtitles",
+    "/api/projects/{x}/render",
+    "/api/projects/{x}/estimate",
+    "/api/models",
+    "/api/models/{x}/download",
+    "/api/whisper/models",
+    "/api/whisper/dir",
+    "/api/whisper/inspect",
+    "/api/whisper/select",
+    "/api/whisper/download",
+    "/api/whisper/delete",
+    "/api/projects/{x}/clips/{x}/cutout",
+    "/api/projects/{x}/clips/{x}/track-face",
+    "/api/projects/{x}/transcript/srt",
+    "/api/projects/{x}/renders/{x}",
+    "/api/projects/{x}/words",
+    "/api/jobs/{x}",
+    "/api/jobs/{x}/cancel",
+    "/media/{x}/source",
+    "/media/{x}/thumb.jpg",
+    "/media/{x}/clips/{x}/thumb.jpg",
+    "/media/{x}/render-thumbs/{x}",
+    "/media/{x}/clips/{x}/strip.jpg",
+    "/api/projects/{x}/clips/{x}/wave",
+    "/media/{x}/overlay/{x}/{x}",
+    "/media/{x}/renders/{x}",
+    "/api/dialog/open",
+    "/api/reveal",
+];
+
+fn is_known_unported(path: &str) -> bool {
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    UNPORTED_ROUTES.iter().any(|pattern| {
+        let parts: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+        parts.len() == segments.len()
+            && parts
+                .iter()
+                .zip(&segments)
+                .all(|(p, s)| *p == "{x}" || p == s)
+    })
+}
+
 async fn not_ported(method: Method, uri: axum::http::Uri) -> Response {
     let path = uri.path();
-    if path.starts_with("/api/") || path.starts_with("/media/") {
+    if is_known_unported(path) {
         (
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({"detail": format!(
-                "route belum diport ke Rust: {method} {path} (wave 0 skeleton)"
+                "route belum diport ke Rust: {method} {path}"
             )})),
         )
             .into_response()
     } else {
-        // Bentuk 404 FastAPI asli.
+        // Route ngawur: 404 FastAPI asli (rekaman HTTP 22/23).
         (StatusCode::NOT_FOUND, Json(json!({"detail": "Not Found"}))).into_response()
+    }
+}
+
+async fn method_not_allowed() -> Response {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        Json(json!({"detail": "Method Not Allowed"})),
+    )
+        .into_response()
+}
+
+/// Exception handler asli: FileNotFound -> 404, ValueError -> 400.
+fn error_response(error: Error) -> Response {
+    match error {
+        Error::NotFound => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"detail": "project or file not found"})),
+        )
+            .into_response(),
+        Error::Value(message) => {
+            (StatusCode::BAD_REQUEST, Json(json!({"detail": message}))).into_response()
+        }
+        other => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"detail": other.to_string()})),
+        )
+            .into_response(),
+    }
+}
+
+fn bad_request(message: &str) -> Response {
+    (StatusCode::BAD_REQUEST, Json(json!({"detail": message}))).into_response()
+}
+
+/// Bentuk 422 FastAPI/pydantic seperlunya untuk body tidak valid.
+fn validation_error(field: &str, message: &str, kind: &str) -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(json!({"detail": [{
+            "type": kind,
+            "loc": ["body", field],
+            "msg": message,
+            "input": null
+        }]})),
+    )
+        .into_response()
+}
+
+fn parse_body(body: &Bytes) -> std::result::Result<Value, Response> {
+    if body.is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_slice(body).map_err(|_| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({"detail": [{
+                "type": "json_invalid",
+                "loc": ["body"],
+                "msg": "JSON decode error",
+                "input": {}
+            }]})),
+        )
+            .into_response()
+    })
+}
+
+fn body_object(body: &Bytes) -> std::result::Result<Map<String, Value>, Response> {
+    match parse_body(body)? {
+        Value::Object(map) => Ok(map),
+        _ => Err(validation_error(
+            "",
+            "Input should be a valid dictionary",
+            "dict_type",
+        )),
     }
 }
 
@@ -370,7 +594,6 @@ fn safe_join(base: &Path, url_path: &str) -> Option<PathBuf> {
         }
         full.push(part);
     }
-    // Pastikan hasil tetap di bawah base secara komponen.
     full.starts_with(base).then_some(full)
 }
 
@@ -386,11 +609,7 @@ async fn serve_file(path: &Path, no_cache: bool) -> Response {
             }
             response
         }
-        Err(error) => (
-            StatusCode::NOT_FOUND,
-            Json(json!({"detail": format!("{}: {error}", path.display())})),
-        )
-            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, Json(json!({"detail": "Not Found"}))).into_response(),
     }
 }
 
@@ -409,308 +628,1387 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// Folder frontend lama, tidak dicopy (ADR-001). Urutan: env eksplisit,
-/// samping exe (portable nanti), layout repo dev, cwd.
+/// Folder frontend utuh. Urutan: env eksplisit, samping exe (portable),
+/// `static/` repo Cliepp-Rust (../../static dari rust/app), fallback
+/// layout lama `clipx/static`.
 fn static_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("CLIEPP_STATIC_DIR") {
         return PathBuf::from(dir);
     }
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut candidates = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("static"));
-            candidates.push(dir.join("clipx").join("static"));
-        }
+    if let Some(dir) = config::exe_dir() {
+        candidates.push(dir.join("static"));
     }
-    // Dev di repo: rust/app -> ../../clipx/static
-    candidates.push(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("clipx")
-            .join("static"),
-    );
+    candidates.push(manifest.join("..").join("..").join("static"));
+    if let Some(dir) = config::exe_dir() {
+        candidates.push(dir.join("clipx").join("static"));
+    }
+    candidates.push(manifest.join("..").join("..").join("clipx").join("static"));
+    candidates.push(PathBuf::from("static"));
     candidates.push(PathBuf::from("clipx").join("static"));
     candidates
         .into_iter()
         .find(|dir| dir.join("index.html").is_file())
-        .unwrap_or_else(|| PathBuf::from("clipx").join("static"))
+        .unwrap_or_else(|| PathBuf::from("static"))
 }
 
-/// Padanan `_resolve_app_dir` config.py untuk kasus non-frozen:
-/// CLIPX_HOME, selain itu %LOCALAPPDATA%\clipx atau ~/clipx.
-fn app_home() -> PathBuf {
-    if let Ok(home) = std::env::var("CLIPX_HOME") {
-        if !home.is_empty() {
-            return PathBuf::from(home);
-        }
-    }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("clipx")
-}
+// ---------------------------------------------------------------- Config
 
-fn find_in_path(name: &str) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
-    let exe_name = if cfg!(windows) {
-        format!("{name}.exe")
+fn config_json(state: &AppState) -> Value {
+    let settings = config::load_settings(None, None, None, None);
+    let dir = state.storage.config_dir();
+    let key_hint: String = if settings.api_key.chars().count() >= 12 {
+        settings
+            .api_key
+            .chars()
+            .skip(settings.api_key.chars().count() - 4)
+            .collect()
     } else {
-        name.to_string()
+        String::new()
     };
-    std::env::split_paths(&path_var)
-        .map(|dir| dir.join(&exe_name))
-        .find(|candidate| candidate.is_file())
-}
-
-fn env_or(name: &str, default: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| default.to_string())
-}
-
-fn env_f64(name: &str, default: f64) -> f64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(default)
-}
-
-/// Bentuk JSON sama handler `config` web.py:315 untuk keadaan default.
-/// Beda jujur wave 0: `fonts` kosong (enumerasi font Windows wave core),
-/// `keybindings`/`editor` default (baca file prefs wave core),
-/// `storage` layout isolated CLIPX_HOME saja.
-fn config_json(home: &Path) -> Value {
-    let provider = env_or("LLM_PROVIDER", "openai").to_lowercase();
-    let (preset_base, preset_model, key_env) = match provider.as_str() {
-        "anthropic" => (
-            "https://api.anthropic.com/v1",
-            "claude-opus-5-5",
-            "ANTHROPIC_API_KEY",
-        ),
-        "gemini" => (
-            "https://generativelanguage.googleapis.com/v1beta/openai",
-            "gemini-2.5-flash",
-            "GEMINI_API_KEY",
-        ),
-        "groq" => (
-            "https://api.groq.com/openai/v1",
-            "llama-3.3-70b-versatile",
-            "GROQ_API_KEY",
-        ),
-        "custom" => ("http://127.0.0.1:11434/v1", "", "LLM_API_KEY"),
-        _ => ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"),
-    };
-    let base_url = env_or("LLM_BASE_URL", preset_base);
-    let model = env_or("LLM_MODEL", preset_model);
-    let api_key = std::env::var("LLM_API_KEY")
-        .ok()
-        .filter(|k| !k.is_empty())
-        .or_else(|| std::env::var(key_env).ok().filter(|k| !k.is_empty()))
-        .unwrap_or_default();
-    let fallback_models: Vec<String> = env_or("LLM_FALLBACK_MODELS", "")
-        .split(',')
-        .map(|m| m.trim().to_string())
-        .filter(|m| !m.is_empty() && *m != model)
-        .take(10)
-        .collect();
-    let fallback_mode = {
-        let mode = env_or("LLM_FALLBACK_MODE", "manual");
-        if mode == "auto" {
-            "auto"
-        } else {
-            "manual"
-        }
-    };
-    let min_seconds = env_f64("CLIP_MIN_SECONDS", 30.0).clamp(5.0, 600.0);
-    let max_seconds = env_f64("CLIP_MAX_SECONDS", 90.0).clamp(min_seconds, 600.0);
-    let has_llm =
-        !api_key.is_empty() || base_url.contains("127.0.0.1") || base_url.contains("localhost");
     json!({
         "version": VERSION,
-        "provider": provider,
-        "base_url": base_url,
-        "model": model,
-        "gpu": {"enabled": env_or("CLIPX_GPU_ENABLED", "false").to_lowercase() == "true"},
-        "fallback_models": fallback_models,
-        "fallback_mode": fallback_mode,
-        "output_dir": env_or("CLIPX_OUTPUT_DIR", ""),
-        "shortcuts": {
-            "save": {"label": "Save project", "default": ["Ctrl+S"]},
-            "undo": {"label": "Undo", "default": ["Ctrl+Z"]},
-            "redo": {"label": "Redo", "default": ["Ctrl+Y", "Ctrl+Shift+Z"]},
-            "split": {"label": "Split at playhead", "default": ["S"]},
-            "delete": {"label": "Delete selection", "default": ["Delete", "Backspace"]},
-            "select_all": {"label": "Select all captions", "default": ["Ctrl+A"]},
-            "fullscreen": {"label": "Toggle fullscreen", "default": ["F"]},
-            "frame_prev": {"label": "Previous frame", "default": ["Comma"]},
-            "frame_next": {"label": "Next frame", "default": ["Period"]},
-            "seek_start": {"label": "Go to start", "default": ["Home"]},
-            "seek_end": {"label": "Go to end", "default": ["End"]},
-            "play": {"label": "Play / pause", "default": ["Space"]}
-        },
-        "keybindings": {},
-        "editor": {"autosave_enabled": true, "autosave_mode": "changes",
-                   "autosave_changes": 1, "autosave_minutes": 2, "undo_limit": 100},
-        "has_key": !api_key.is_empty(),
-        "key_hint": if api_key.chars().count() >= 12 {
-            api_key.chars().skip(api_key.chars().count() - 4).collect::<String>()
-        } else { String::new() },
-        "providers": {
-            "anthropic": {"base_url": "https://api.anthropic.com/v1", "model": "claude-opus-5-5"},
-            "openai": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
-            "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.5-flash"},
-            "groq": {"base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile"},
-            "custom": {"base_url": "http://127.0.0.1:11434/v1", "model": ""}
-        },
-        "reframe": env_or("REFRAME", "blur"),
-        "min_seconds": min_seconds,
-        "max_seconds": max_seconds,
-        "clip_count": std::env::var("CLIP_COUNT").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(5),
-        "whisper_model": env_or("WHISPER_MODEL", "small"),
-        "whisper_dir": env_or("WHISPER_DIR", ""),
-        "llm_ready": has_llm,
-        "storage": {
-            "mode": "isolated",
-            "config_dir": home.display().to_string(),
-            "data_dir": home.display().to_string(),
-            "projects_dir": home.join("projects").display().to_string(),
-            "exports_dir": "",
-            "recommended_exports_dir": home.join("exports").display().to_string(),
-            "models_dir": home.join("models").display().to_string(),
-            "whisper_models_dir": home.join("models").join("whisper").display().to_string(),
-            "vision_models_dir": home.join("models").join("vision").display().to_string(),
-            "cache_dir": home.join("cache").display().to_string(),
-            "temp_dir": home.join("temp").display().to_string()
-        },
-        "fonts": [],
+        "provider": settings.provider,
+        "base_url": settings.base_url,
+        "model": settings.model,
+        "gpu": {"enabled": config::gpu_enabled()},
+        "fallback_models": settings.fallback_models,
+        "fallback_mode": settings.fallback_mode,
+        "output_dir": settings.output_dir,
+        "shortcuts": config::shortcuts_json(),
+        "keybindings": config::load_keybindings(dir),
+        "editor": config::load_editor_prefs(dir),
+        "has_key": !settings.api_key.is_empty(),
+        "key_hint": key_hint,
+        "providers": config::providers_json(),
+        "reframe": settings.reframe,
+        "min_seconds": settings.min_seconds,
+        "max_seconds": settings.max_seconds,
+        "clip_count": settings.clip_count,
+        "whisper_model": settings.whisper_model,
+        "whisper_dir": settings.whisper_dir,
+        "llm_ready": settings.has_llm(),
+        "storage": state.storage.summary(),
+        "fonts": config::available_fonts(),
         "formats": ["9:16", "1:1", "16:9"],
         "desktop": false
     })
 }
 
 async fn api_config(State(state): State<AppState>) -> Json<Value> {
-    Json(config_json(&state.home))
+    Json(config_json(&state))
 }
 
-fn projects_nonempty(home: &Path) -> bool {
-    let dir = home.join("projects");
-    std::fs::read_dir(&dir)
-        .map(|mut entries| {
-            entries.any(|e| {
-                e.map(|e| e.path().join("project.json").is_file())
-                    .unwrap_or(false)
+async fn api_fonts() -> Json<Value> {
+    Json(json!({"fonts": config::available_fonts()}))
+}
+
+async fn api_save_keyboard(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let data = Value::Object(map);
+    if let Err(error) = config::validate_keybindings(&data) {
+        return error_response(error);
+    }
+    let path = state.storage.config_dir().join("keyboard.json");
+    match config::write_json_atomic(&path, &data) {
+        Ok(()) => Json(json!({"keybindings": data})).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_save_editor(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let defaults = config::editor_defaults();
+    if map
+        .keys()
+        .any(|k| !defaults.as_object().unwrap().contains_key(k))
+    {
+        return bad_request("unknown editor preference");
+    }
+    let mut merged_input = config::load_editor_prefs(state.storage.config_dir());
+    if let Some(merged_map) = merged_input.as_object_mut() {
+        for (key, value) in map {
+            merged_map.insert(key, value);
+        }
+    }
+    let merged = match config::validate_editor_prefs(&merged_input) {
+        Ok(merged) => merged,
+        Err(error) => return error_response(error),
+    };
+    let path = state.storage.config_dir().join("editor.json");
+    match config::write_json_atomic(&path, &merged) {
+        Ok(()) => Json(json!({"editor": merged})).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_save_output(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let value = match map.get("output_dir") {
+        None => String::new(),
+        Some(Value::String(text)) => text.clone(),
+        Some(_) => {
+            return validation_error(
+                "output_dir",
+                "Input should be a valid string",
+                "string_type",
+            )
+        }
+    };
+    if value.contains('\n')
+        || value.contains('\r')
+        || (!value.is_empty() && (!Path::new(&value).is_absolute() || !Path::new(&value).is_dir()))
+    {
+        return bad_request("output directory must be an absolute existing directory");
+    }
+    let env_path = state.storage.config_dir().join(".env");
+    if let Err(error) = config::save_env_at(
+        &env_path,
+        &[("CLIPX_OUTPUT_DIR".to_string(), value.clone())],
+    ) {
+        return error_response(error);
+    }
+    let configured = state
+        .storage
+        .load_config()
+        .get("exports_dir")
+        .and_then(Value::as_str)
+        .is_some_and(|v| !v.is_empty());
+    if configured {
+        let mut patch = Map::new();
+        patch.insert("exports_dir".to_string(), json!(value));
+        if let Err(error) = state.storage.save_config(&patch) {
+            return error_response(error);
+        }
+    }
+    Json(json!({"output_dir": value})).into_response()
+}
+
+// ---------------------------------------------------------------- Storage
+
+async fn api_storage(State(state): State<AppState>) -> Json<Value> {
+    Json(state.storage.status())
+}
+
+async fn api_update_storage(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    // Urutan field StorageConfigInput; key asing diabaikan pydantic.
+    let mut patch = Map::new();
+    for key in storage::STORAGE_KEYS {
+        if let Some(value) = map.get(key) {
+            if value.is_null() {
+                continue;
+            }
+            match value.as_str() {
+                Some(text) if text.chars().count() <= 400 => {
+                    patch.insert(key.to_string(), value.clone());
+                }
+                Some(_) => {
+                    return validation_error(
+                        key,
+                        "String should have at most 400 characters",
+                        "string_too_long",
+                    )
+                }
+                None => {
+                    return validation_error(key, "Input should be a valid string", "string_type")
+                }
+            }
+        }
+    }
+    // Job aktif belum ada di wave 1 (jobs kosong), jadi guard 409 asli
+    // belum bisa terpicu.
+    match state.storage.save_config(&patch) {
+        Ok(_) => {
+            project::clear_listing_cache();
+            Json(state.storage.status()).into_response()
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_cleanup_storage(State(state): State<AppState>, body: Bytes) -> Response {
+    let targets = if body.is_empty() {
+        None
+    } else {
+        let map = match body_object(&body) {
+            Ok(map) => map,
+            Err(response) => return response,
+        };
+        match map.get("targets") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(items)) => {
+                let mut targets = Vec::new();
+                for item in items {
+                    match item.as_str() {
+                        Some(target)
+                            if [
+                                "temp",
+                                "cache",
+                                "orphan_cutouts",
+                                "orphan_renders",
+                                "updates",
+                                "legacy_cache",
+                            ]
+                            .contains(&target) =>
+                        {
+                            targets.push(target.to_string())
+                        }
+                        _ => {
+                            return validation_error(
+                                "targets",
+                                "Input should be a valid list of cleanup targets",
+                                "literal_error",
+                            )
+                        }
+                    }
+                }
+                Some(targets)
+            }
+            Some(_) => {
+                return validation_error("targets", "Input should be a valid list", "list_type")
+            }
+        }
+    };
+    match state
+        .storage
+        .cleanup(targets, &BTreeSet::new(), &BTreeSet::new())
+    {
+        Ok(mut result) => {
+            result["storage"] = state.storage.status();
+            Json(result).into_response()
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_migrate_storage(State(state): State<AppState>, body: Bytes) -> Response {
+    let (mut include_projects, mut include_models, mut cleanup_legacy) = (true, true, true);
+    if !body.is_empty() {
+        let map = match body_object(&body) {
+            Ok(map) => map,
+            Err(response) => return response,
+        };
+        for (key, slot) in [
+            ("include_projects", &mut include_projects),
+            ("include_models", &mut include_models),
+            ("cleanup_legacy_cache", &mut cleanup_legacy),
+        ] {
+            if let Some(value) = map.get(key) {
+                match value.as_bool() {
+                    Some(flag) => *slot = flag,
+                    None => {
+                        return validation_error(
+                            key,
+                            "Input should be a valid boolean",
+                            "bool_type",
+                        )
+                    }
+                }
+            }
+        }
+    }
+    match state
+        .storage
+        .migrate_legacy(include_projects, include_models, cleanup_legacy)
+    {
+        Ok(mut result) => {
+            result["storage"] = state.storage.status();
+            Json(result).into_response()
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+// ---------------------------------------------------------------- Settings LLM
+
+fn hostname_of(url: &str) -> Option<String> {
+    let rest = url.split("://").nth(1)?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let host = if let Some(stripped) = host_port.strip_prefix('[') {
+        stripped.split(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_lowercase())
+    }
+}
+
+async fn api_save_settings(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let fields_set: BTreeSet<&str> = map.keys().map(String::as_str).collect();
+    let text_field = |key: &str, default: &str| -> std::result::Result<String, Response> {
+        match map.get(key) {
+            None => Ok(default.to_string()),
+            Some(Value::String(text)) => Ok(text.clone()),
+            Some(_) => Err(validation_error(
+                key,
+                "Input should be a valid string",
+                "string_type",
+            )),
+        }
+    };
+    let provider = match text_field("provider", "openai") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let base_url_input = match text_field("base_url", "") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let model_input = match text_field("model", "") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let api_key_input = match text_field("api_key", "") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let fallback_models: Vec<String> = match map.get("fallback_models") {
+        None => Vec::new(),
+        Some(Value::Array(items)) => {
+            if items.len() > 10 {
+                return validation_error(
+                    "fallback_models",
+                    "List should have at most 10 items",
+                    "too_long",
+                );
+            }
+            let mut models = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(text) => models.push(text.to_string()),
+                    None => {
+                        return validation_error(
+                            "fallback_models",
+                            "Input should be a valid string",
+                            "string_type",
+                        )
+                    }
+                }
+            }
+            models
+        }
+        Some(_) => {
+            return validation_error(
+                "fallback_models",
+                "Input should be a valid list",
+                "list_type",
+            )
+        }
+    };
+    let fallback_mode = match text_field("fallback_mode", "manual") {
+        Ok(value) if value == "manual" || value == "auto" => value,
+        Ok(_) => {
+            return validation_error(
+                "fallback_mode",
+                "Input should be 'manual' or 'auto'",
+                "literal_error",
+            )
+        }
+        Err(response) => return response,
+    };
+
+    if let Some(gpu) = map.get("gpu") {
+        if !gpu.is_null() {
+            let enabled = gpu.get("enabled").and_then(Value::as_bool);
+            match enabled {
+                Some(enabled) => {
+                    let env_path = state.storage.config_dir().join(".env");
+                    if let Err(error) = config::save_env_at(
+                        &env_path,
+                        &[("CLIPX_GPU_ENABLED".to_string(), enabled.to_string())],
+                    ) {
+                        return error_response(error);
+                    }
+                    if fields_set.iter().all(|field| *field == "gpu") {
+                        return Json(config_json(&state)).into_response();
+                    }
+                }
+                None => {
+                    return validation_error(
+                        "gpu",
+                        "Input should be a valid dictionary",
+                        "dict_type",
+                    )
+                }
+            }
+        }
+    }
+
+    // _draft web.py, urutan validasi sama.
+    if !config::PROVIDERS.iter().any(|p| p.name == provider) {
+        return bad_request("unknown provider");
+    }
+    let preset = config::provider_preset(&provider);
+    let base_url = {
+        let trimmed = base_url_input.trim();
+        if trimmed.is_empty() {
+            preset.base_url.to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
+        return bad_request("base URL must start with http:// or https://");
+    }
+    let single_line = [&base_url, &model_input, &api_key_input]
+        .into_iter()
+        .chain(fallback_models.iter())
+        .all(|value| !value.contains('\n') && !value.contains('\r'));
+    if !single_line {
+        return bad_request("values must be a single line");
+    }
+    let model = {
+        let trimmed = model_input.trim();
+        if trimmed.is_empty() {
+            preset.model.to_string()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    if model.is_empty() {
+        return bad_request("model is required for a custom endpoint");
+    }
+    let mut draft = config::load_settings(Some(&provider), Some(&base_url), Some(&model), None);
+    let saved = config::load_settings(None, None, None, None);
+    let same_host = hostname_of(&base_url) == hostname_of(&saved.base_url);
+    draft.api_key = if !api_key_input.trim().is_empty() {
+        api_key_input.trim().to_string()
+    } else if same_host {
+        saved.api_key.clone()
+    } else {
+        String::new()
+    };
+    if fallback_models.iter().any(|value| value.contains(',')) {
+        return bad_request("fallback model IDs cannot contain commas");
+    }
+    draft.fallback_models = fallback_models;
+    draft.fallback_mode = fallback_mode;
+    draft.clamp();
+
+    let mut updates = vec![
+        ("LLM_PROVIDER".to_string(), draft.provider.clone()),
+        ("LLM_BASE_URL".to_string(), draft.base_url.clone()),
+        ("LLM_MODEL".to_string(), draft.model.clone()),
+        (
+            "LLM_FALLBACK_MODELS".to_string(),
+            draft.fallback_models.join(","),
+        ),
+        ("LLM_FALLBACK_MODE".to_string(), draft.fallback_mode.clone()),
+    ];
+    if !api_key_input.trim().is_empty() {
+        updates.push(("LLM_API_KEY".to_string(), api_key_input.trim().to_string()));
+    }
+    let env_path = state.storage.config_dir().join(".env");
+    match config::save_env_at(&env_path, &updates) {
+        Ok(()) => Json(config_json(&state)).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+// ---------------------------------------------------------------- Projects
+
+fn valid_id(pid: &str) -> std::result::Result<&str, Response> {
+    // _id web.py: HTTPException 400 "invalid id" (beda pesan project.py).
+    if (6..=16).contains(&pid.len())
+        && pid
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    {
+        Ok(pid)
+    } else {
+        Err(bad_request("invalid id"))
+    }
+}
+
+fn load_project(state: &AppState, pid: &str) -> std::result::Result<Value, Response> {
+    valid_id(pid)?;
+    let mut data = project::load(&state.storage, pid).map_err(error_response)?;
+    if let Some(clips) = data.get_mut("clips").and_then(Value::as_array_mut) {
+        for clip in clips {
+            if let Some(map) = clip.as_object_mut() {
+                map.entry("hook".to_string()).or_insert_with(|| json!(""));
+                map.entry("description".to_string())
+                    .or_insert_with(|| json!(""));
+            }
+        }
+    }
+    Ok(data)
+}
+
+async fn api_projects(State(state): State<AppState>) -> Json<Value> {
+    let rows: Vec<Value> = project::list_all(&state.storage)
+        .iter()
+        .map(|p| {
+            let pid = p.get("id").and_then(Value::as_str).unwrap_or("");
+            json!({
+                "id": p.get("id").cloned().unwrap_or(Value::Null),
+                "name": p.get("name").cloned().unwrap_or(Value::Null),
+                "created": p.get("created").cloned().unwrap_or(Value::Null),
+                "updated": p.get("updated").cloned().unwrap_or(Value::Null),
+                "status": p.get("status").cloned().unwrap_or(Value::Null),
+                "duration": p.get("source").and_then(|s| s.get("duration")).cloned().unwrap_or_else(|| json!(0)),
+                "clip_count": p.get("clips").and_then(Value::as_array).map_or(0, Vec::len),
+                "render_count": p.get("renders").and_then(Value::as_array).map_or(0, Vec::len),
+                "thumb": format!("/media/{pid}/thumb.jpg")
             })
         })
-        .unwrap_or(false)
+        .collect();
+    Json(Value::Array(rows))
 }
 
-fn not_ported_json(what: &str) -> Response {
-    (
-        StatusCode::NOT_IMPLEMENTED,
-        Json(json!({"detail": format!("{what} belum diport ke Rust (wave 0 skeleton)")})),
-    )
-        .into_response()
-}
-
-async fn api_projects(State(state): State<AppState>) -> Response {
-    if projects_nonempty(&state.home) {
-        return not_ported_json("GET /api/projects dengan project tersimpan");
+fn parse_iso_timestamp(text: &str) -> f64 {
+    // Cukup untuk format project/render: tanggal, T, fraksi, Z/offset.
+    let text = text.trim();
+    if text.len() < 10 {
+        return 0.0;
     }
-    Json(json!([])).into_response()
+    let parse = |slice: &str| slice.parse::<i64>().unwrap_or(0);
+    let year = parse(&text[0..4]);
+    let month = parse(&text[5..7]) as u32;
+    let day = parse(&text[8..10]) as u32;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return 0.0;
+    }
+    let mut seconds = config::days_from_civil(year, month, day) * 86_400;
+    let mut fraction = 0.0f64;
+    if text.len() > 10 {
+        let time = &text[11..];
+        if time.len() >= 8 {
+            seconds += parse(&time[0..2]) * 3600 + parse(&time[3..5]) * 60 + parse(&time[6..8]);
+            let rest = &time[8..];
+            let (frac, offset) = if let Some(stripped) = rest.strip_prefix('.') {
+                let digits: String = stripped
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect();
+                let value = format!("0.{digits}").parse::<f64>().unwrap_or(0.0);
+                (value, &stripped[digits.len()..])
+            } else {
+                (0.0, rest)
+            };
+            fraction = frac;
+            if offset != "Z" && offset.len() >= 3 {
+                let sign = if offset.starts_with('-') { -1 } else { 1 };
+                let cleaned: String = offset.chars().filter(|c| c.is_ascii_digit()).collect();
+                if cleaned.len() >= 4 {
+                    let hours: i64 = cleaned[0..2].parse().unwrap_or(0);
+                    let minutes: i64 = cleaned[2..4].parse().unwrap_or(0);
+                    seconds -= sign * (hours * 3600 + minutes * 60);
+                }
+            }
+        }
+    }
+    seconds as f64 + fraction
+}
+
+fn quote_path(text: &str) -> String {
+    // urllib quote(safe="/")
+    let mut out = String::new();
+    for byte in text.bytes() {
+        let ch = byte as char;
+        if ch.is_ascii_alphanumeric() || "_.-~/".contains(ch) {
+            out.push(ch);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 async fn api_renders(
     State(state): State<AppState>,
-    Query(params): Query<std::collections::HashMap<String, String>>,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    let offset: i64 = params
-        .get("offset")
-        .and_then(|v| v.parse().ok())
+    let query = params.get("q").cloned().unwrap_or_default();
+    let range = params.get("range").map(String::as_str).unwrap_or("all");
+    let sort = params.get("sort").map(String::as_str).unwrap_or("newest");
+    if !["all", "today", "week"].contains(&range) {
+        return validation_error(
+            "range",
+            "Input should be 'all', 'today' or 'week'",
+            "literal_error",
+        );
+    }
+    if !["newest", "score", "duration"].contains(&sort) {
+        return validation_error(
+            "sort",
+            "Input should be 'newest', 'score' or 'duration'",
+            "literal_error",
+        );
+    }
+    let offset: i64 = match params.get("offset") {
+        None => 0,
+        Some(value) => match value.parse() {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                return validation_error("offset", "Input should be a valid integer", "int_parsing")
+            }
+        },
+    };
+    let limit: i64 = match params.get("limit") {
+        None => 48,
+        Some(value) => match value.parse() {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                return validation_error("limit", "Input should be a valid integer", "int_parsing")
+            }
+        },
+    };
+    if offset < 0 || !(1..=200).contains(&limit) || query.chars().count() > 500 {
+        return bad_request(
+            "offset must be nonnegative, limit 1..200, search at most 500 characters",
+        );
+    }
+    // shortcut: cutoff today/week dihitung UTC, bukan timezone lokal
+    // (std tanpa tz); selisih hanya di tepi tengah malam lokal.
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    let limit: i64 = params
-        .get("limit")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(48);
-    // Validasi + teks error sama handler asli web.py:699.
-    if offset < 0 || !(1..=200).contains(&limit) {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"detail": "offset must be nonnegative, limit 1..200, search at most 500 characters"})),
-        )
-            .into_response();
+    let today = now_secs - now_secs.rem_euclid(86_400);
+    let cutoff = match range {
+        "today" => Some(today as f64),
+        "week" => Some((today - 6 * 86_400) as f64),
+        _ => None,
+    };
+    let needle = query.trim().to_lowercase();
+    let mut rows: Vec<Value> = project::list_renders(&state.storage)
+        .into_iter()
+        .filter(|row| {
+            let title = row.get("title").and_then(Value::as_str).unwrap_or("");
+            let name = row
+                .get("project_name")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let matches =
+                needle.is_empty() || format!("{title} {name}").to_lowercase().contains(&needle);
+            let created =
+                parse_iso_timestamp(row.get("created").and_then(Value::as_str).unwrap_or(""));
+            matches && cutoff.is_none_or(|cutoff| cutoff <= created)
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        let created_a = parse_iso_timestamp(a.get("created").and_then(Value::as_str).unwrap_or(""));
+        let created_b = parse_iso_timestamp(b.get("created").and_then(Value::as_str).unwrap_or(""));
+        let primary = |row: &Value, created: f64| match sort {
+            "newest" => created,
+            key => row.get(key).and_then(Value::as_f64).unwrap_or(0.0),
+        };
+        primary(b, created_b)
+            .partial_cmp(&primary(a, created_a))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                created_b
+                    .partial_cmp(&created_a)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| {
+                b.get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .cmp(a.get("id").and_then(Value::as_str).unwrap_or(""))
+            })
+    });
+    let total = rows.len();
+    let start = (offset as usize).min(total);
+    let end = (start + limit as usize).min(total);
+    let mut items: Vec<Value> = rows[start..end].to_vec();
+    for row in items.iter_mut() {
+        let pid = row
+            .get("project_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let file = row
+            .get("file")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let rid = row
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        row["url"] = json!(format!("/media/{pid}/{}", quote_path(&file)));
+        row["thumbnail"] = json!(format!("/media/{pid}/render-thumbs/{rid}.jpg"));
     }
-    if projects_nonempty(&state.home) {
-        return not_ported_json("GET /api/renders dengan project tersimpan");
+    Json(json!({"items": items, "total": total, "offset": offset, "limit": limit})).into_response()
+}
+
+async fn api_get_project(State(state): State<AppState>, UrlPath(pid): UrlPath<String>) -> Response {
+    let mut data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    if let Some(map) = data.as_object_mut() {
+        map.entry("branding".to_string())
+            .or_insert_with(|| json!({}));
     }
-    Json(json!({"items": [], "total": 0, "offset": offset, "limit": limit})).into_response()
+    let override_branding = data.get("branding").cloned().unwrap_or_else(|| json!({}));
+    let effective =
+        config::effective_branding(state.storage.config_dir(), Some(&override_branding));
+    data["branding_effective"] = effective.clone();
+    let project_style = data.get("style").cloned().unwrap_or_else(|| json!({}));
+    if let Some(clips) = data.get_mut("clips").and_then(Value::as_array_mut) {
+        for clip in clips.iter_mut() {
+            let mut style = project_style.clone();
+            if let (Some(style_map), Some(clip_style)) = (
+                style.as_object_mut(),
+                clip.get("style").and_then(Value::as_object),
+            ) {
+                for (key, value) in clip_style {
+                    style_map.insert(key.clone(), value.clone());
+                }
+            }
+            let anchor = config::caption_anchor(clip, &style, &effective);
+            clip["caption_anchor"] = anchor;
+        }
+    }
+    data["source_url"] = json!(format!("/media/{pid}/source"));
+    if let Some(renders) = data.get_mut("renders").and_then(Value::as_array_mut) {
+        for render in renders.iter_mut() {
+            let file = render
+                .get("file")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            render["url"] = json!(format!("/media/{pid}/{file}"));
+            render["download"] = json!(format!("/media/{pid}/{file}?download=1"));
+        }
+    }
+    Json(data).into_response()
+}
+
+async fn api_delete_project(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    match project::delete(&state.storage, &pid) {
+        Ok(()) => Json(json!({"ok": true})).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+// ---------------------------------------------------------------- Branding & templates
+
+async fn api_get_branding(State(state): State<AppState>) -> Json<Value> {
+    Json(config::load_branding(state.storage.config_dir()))
+}
+
+async fn api_put_branding(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let data = Value::Object(map);
+    let current = config::load_branding(state.storage.config_dir());
+    if let Err(error) = config::validate_branding(&data, Some(&current)) {
+        return error_response(error);
+    }
+    let merged = config::merge_branding(&current, &data);
+    let path = state.storage.config_dir().join("branding.json");
+    match config::write_json_atomic(&path, &merged) {
+        Ok(()) => Json(merged).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_layout_templates() -> Json<Value> {
+    let templates: Vec<Value> = config::layout_templates()
+        .iter()
+        .filter_map(|t| {
+            t["id"]
+                .as_str()
+                .and_then(|tid| config::resolve_layout_template(tid).ok())
+        })
+        .collect();
+    Json(json!({"templates": templates}))
 }
 
 async fn api_jobs() -> Json<Value> {
-    // Skeleton tidak menjalankan job; daftar kosong itu benar, bukan stub.
+    // Belum ada worker job di wave 1; daftar kosong itu benar.
     Json(json!([]))
 }
 
-// Path komponen Windows (drive/UNC) tidak dibangun di sini; fungsi ini
-// hanya penanda aturan untuk wave core: jangan prefix string ke path.
-#[allow(dead_code)]
-fn is_plain_relative(path: &Path) -> bool {
-    path.components()
-        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+// ---------------------------------------------------------------- PATCH project
+// Validasi posts/export/style diport seperlunya dari posts.py/export.py/
+// captions._style karena PATCH wave 1 menyentuhnya; modul penuh wave 2/6.
+
+fn parse_tags(value: &str) -> std::result::Result<Vec<String>, String> {
+    let mut tags: Vec<String> = Vec::new();
+    for token in value.split(|c: char| c == ',' || c.is_whitespace()) {
+        if token.is_empty() {
+            continue;
+        }
+        let tag: String = token
+            .trim_start_matches('#')
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if !tag.is_empty() && !tags.iter().any(|t| t.to_lowercase() == tag.to_lowercase()) {
+            tags.push(tag);
+        }
+    }
+    if !value.trim().is_empty() && tags.is_empty() {
+        return Err("Enter at least one hashtag.".to_string());
+    }
+    tags.truncate(5);
+    Ok(tags)
+}
+
+fn source_label(source: &str) -> std::result::Result<&'static str, String> {
+    let error = || "Source link must be an http(s) URL.".to_string();
+    if source.chars().any(|c| c.is_whitespace() || (c as u32) < 32) {
+        return Err(error());
+    }
+    let Some((scheme, rest)) = source.split_once("://") else {
+        return Err(error());
+    };
+    if scheme != "http" && scheme != "https" {
+        return Err(error());
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err(error());
+    }
+    let host = authority.split(':').next().unwrap_or("");
+    if let Some((_, port)) = authority.split_once(':') {
+        if port.parse::<u16>().is_err() {
+            return Err(error());
+        }
+    }
+    if host.is_empty() {
+        return Err(error());
+    }
+    let host = host.to_lowercase();
+    for (hosts, label) in [
+        (vec!["youtube.com", "youtu.be"], "Youtube"),
+        (vec!["tiktok.com"], "TikTok"),
+        (vec!["instagram.com"], "Instagram"),
+        (vec!["twitch.tv"], "Twitch"),
+        (vec!["x.com", "twitter.com"], "X"),
+        (vec!["kick.com"], "Kick"),
+        (vec!["facebook.com", "fb.watch"], "Facebook"),
+    ] {
+        if hosts
+            .iter()
+            .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+        {
+            return Ok(label);
+        }
+    }
+    Ok("Link")
+}
+
+fn parse_sources(value: &Value) -> std::result::Result<Vec<String>, String> {
+    let lines: Vec<String> = match value {
+        Value::String(text) => text.lines().map(str::to_string).collect(),
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut sources = Vec::new();
+    for (index, raw) in lines.iter().enumerate() {
+        let source = raw.trim();
+        if source.is_empty() {
+            continue;
+        }
+        source_label(source).map_err(|e| format!("Source line {}: {e}", index + 1))?;
+        if !sources.iter().any(|s| s == source) {
+            sources.push(source.to_string());
+        }
+    }
+    if sources.len() > 5 {
+        return Err("Source links: use at most 5 links.".to_string());
+    }
+    Ok(sources)
+}
+
+fn validate_compose(tags: &[String], sources: &[String]) -> std::result::Result<(), String> {
+    let mut parts = Vec::new();
+    if !sources.is_empty() {
+        let lines: Vec<String> = sources
+            .iter()
+            .map(|url| format!("{}: {url}", source_label(url).unwrap_or("Link")))
+            .collect();
+        parts.push(format!("Sc :\n{}", lines.join("\n")));
+    }
+    if !tags.is_empty() {
+        parts.push(
+            tags.iter()
+                .map(|tag| format!("#{tag}"))
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
+    }
+    let footer = parts.join("\n\n");
+    if footer.chars().count() > 2200 {
+        return Err("Hashtags and source link must fit within 2200 characters.".to_string());
+    }
+    Ok(())
+}
+
+fn export_settings(value: &Value) -> std::result::Result<Value, String> {
+    let defaults = json!({
+        "container": "mp4", "codec": "h264", "fps": "source", "bitrate": 8,
+        "ten_bit": false, "dest": "", "name": "", "resolution": "1080"
+    });
+    let Some(map) = value.as_object() else {
+        return Err("export needs an object".to_string());
+    };
+    let mut result = Map::new();
+    for (key, default) in defaults.as_object().unwrap() {
+        result.insert(
+            key.clone(),
+            map.get(key).cloned().unwrap_or_else(|| default.clone()),
+        );
+    }
+    let container = result["container"].as_str().unwrap_or("");
+    let codec = result["codec"].as_str().unwrap_or("");
+    let codecs: &[&str] = match container {
+        "mp4" => &["h264", "h265"],
+        "webm" => &["vp9"],
+        "mkv" => &["h264", "h265", "vp9"],
+        "mov" => &["h264", "prores4444"],
+        _ => &[],
+    };
+    if codecs.is_empty() || !codecs.contains(&codec) {
+        return Err("invalid export container/codec pair".to_string());
+    }
+    let fps = &result["fps"];
+    if fps.as_str() != Some("source")
+        && !fps.as_i64().is_some_and(|n| [24, 25, 30, 60].contains(&n))
+    {
+        return Err("export fps needs source, 24, 25, 30 or 60".to_string());
+    }
+    if !matches!(result["resolution"].as_str(), Some("1080" | "720")) {
+        return Err("export resolution needs 1080 or 720".to_string());
+    }
+    if !result["bitrate"]
+        .as_f64()
+        .is_some_and(|n| n.is_finite() && (1.0..=200.0).contains(&n))
+    {
+        return Err("export bitrate needs 1..200 Mbps".to_string());
+    }
+    let ten_bit = result["ten_bit"].as_bool();
+    if ten_bit.is_none()
+        || (ten_bit == Some(true) && !["h265", "vp9", "prores4444"].contains(&codec))
+    {
+        return Err("10-bit needs h265, vp9 or prores4444".to_string());
+    }
+    let dest = result["dest"].as_str().unwrap_or("\0");
+    if result["dest"].as_str().is_none()
+        || dest.chars().any(|c| c == '\r' || c == '\n' || c == '\0')
+        || (!dest.is_empty()
+            && (!Path::new(dest).is_absolute()
+                || !Path::new(dest).is_dir()
+                || Path::new(dest)
+                    .components()
+                    .any(|c| c == std::path::Component::ParentDir)))
+    {
+        return Err("export dest needs an existing absolute directory".to_string());
+    }
+    let name = result["name"].as_str().unwrap_or("\0");
+    if result["name"].as_str().is_none()
+        || name.chars().count() > 80
+        || name.chars().any(|c| "/\\:\0\r\n".contains(c))
+        || name.contains("..")
+    {
+        return Err("export name needs a file stem without path separators".to_string());
+    }
+    let sanitized: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == ' ' || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let sanitized = sanitized.trim_matches([' ', '.']).to_string();
+    if !name.is_empty() && sanitized.is_empty() {
+        return Err("empty sanitized export name".to_string());
+    }
+    let stem = sanitized.split('.').next().unwrap_or("").to_uppercase();
+    if ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem[3..].chars().all(|c| ('1'..='9').contains(&c)))
+    {
+        return Err("reserved export name".to_string());
+    }
+    result.insert("name".to_string(), json!(sanitized));
+    Ok(Value::Object(result))
+}
+
+fn validate_style(style: &Value) -> std::result::Result<(), String> {
+    // captions._style seperlunya untuk validasi PATCH.
+    let defaults = json!({
+        "font": "Arial Black", "size": 88, "color": "#FFFFFF",
+        "active_color": "#FFD700", "outline_color": "#101418", "outline": 7,
+        "shadow": 2, "bold": true, "case": "as", "x": 0.5, "position": 0.78,
+        "max_words": 1, "animation": "pop", "words": {},
+        "active_mode": "color", "fill": true, "shadow_blur": 0,
+        "font_fallbacks": [], "phrase_gap": 0.7
+    });
+    let mut result = defaults.as_object().unwrap().clone();
+    if let Some(map) = style.as_object() {
+        for (key, value) in map {
+            result.insert(key.clone(), value.clone());
+        }
+        result.insert(
+            "max_words".to_string(),
+            map.get("max_words").cloned().unwrap_or_else(|| json!(3)),
+        );
+        let case = map.get("case").cloned().unwrap_or_else(|| {
+            json!(if map
+                .get("uppercase")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                "upper"
+            } else {
+                "as"
+            })
+        });
+        result.insert("case".to_string(), case);
+    }
+    if !matches!(
+        result["case"].as_str(),
+        Some("as" | "lower" | "upper" | "title")
+    ) {
+        return Err("unknown caption case".to_string());
+    }
+    if result["font"]
+        .as_str()
+        .is_none_or(|font| font.chars().any(|c| ",\r\n\\{}".contains(c)))
+    {
+        return Err("invalid caption font".to_string());
+    }
+    if let Some(fallbacks) = result.get("font_fallbacks") {
+        let valid = fallbacks.as_array().is_some_and(|fonts| {
+            fonts.len() <= 8
+                && fonts.iter().all(|font| {
+                    font.as_str().is_some_and(|f| {
+                        !f.trim().is_empty()
+                            && f.chars().count() <= 80
+                            && !f.chars().any(|c| ",\r\n\\{}".contains(c))
+                    })
+                })
+        });
+        if !valid {
+            return Err("invalid caption font fallbacks".to_string());
+        }
+    }
+    if !matches!(
+        result["active_mode"].as_str(),
+        Some("none" | "color" | "box")
+    ) {
+        return Err("unknown caption active mode".to_string());
+    }
+    if !result["fill"].is_boolean() {
+        return Err("caption fill needs a boolean".to_string());
+    }
+    let number = |value: &Value, low: f64, high: f64| -> std::result::Result<f64, String> {
+        value
+            .as_f64()
+            .filter(|n| n.is_finite() && (low..=high).contains(n))
+            .ok_or_else(|| format!("caption value needs {low}..{high}"))
+    };
+    if result.contains_key("shadow_blur") {
+        number(&result["shadow_blur"], 0.0, 10.0)?;
+    }
+    for key in ["color", "active_color", "outline_color"] {
+        let valid = result[key].as_str().is_some_and(|s| {
+            s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+        });
+        if !valid {
+            return Err("caption colours need #RRGGBB".to_string());
+        }
+    }
+    for key in ["x", "position"] {
+        if !result[key].as_f64().is_some_and(|n| n.is_finite()) {
+            return Err(format!("caption {key} must be finite"));
+        }
+    }
+    for (key, low, high) in [
+        ("size", 1.0, 500.0),
+        ("outline", 0.0, 50.0),
+        ("shadow", 0.0, 50.0),
+        ("position", 0.0, 1.0),
+        ("max_words", 1.0, 6.0),
+        ("phrase_gap", 0.2, 2.0),
+    ] {
+        number(&result[key], low, high)?;
+    }
+    if !matches!(
+        result["animation"].as_str(),
+        Some(
+            "none"
+                | "pop"
+                | "fade"
+                | "rise"
+                | "zoom"
+                | "type"
+                | "typewriter"
+                | "bounce"
+                | "slam"
+                | "slide_left"
+                | "slide_right"
+                | "blur_in"
+                | "shake"
+                | "glow_pulse"
+        )
+    ) {
+        return Err("unknown caption animation".to_string());
+    }
+    let Some(words) = result["words"].as_object() else {
+        return Err("caption words overrides need a dict".to_string());
+    };
+    for override_ in words.values() {
+        let Some(map) = override_.as_object() else {
+            return Err("word override needs a dict".to_string());
+        };
+        if let Some(max_words) = map.get("max_words") {
+            number(max_words, 1.0, 6.0)?;
+        }
+        if let Some(case) = map.get("case") {
+            if !matches!(case.as_str(), Some("as" | "lower" | "upper" | "title")) {
+                return Err("unknown caption case".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn api_patch_project(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    // Validasi tipe ProjectPatch (pydantic) seperlunya.
+    if let Some(name) = map.get("name") {
+        if !name.is_null()
+            && !name
+                .as_str()
+                .is_some_and(|n| (1..=200).contains(&n.chars().count()))
+        {
+            return validation_error(
+                "name",
+                "String should have 1 to 200 characters",
+                "string_length",
+            );
+        }
+    }
+    if let Some(container) = map.get("container") {
+        if !container.is_null() && !matches!(container.as_str(), Some("mp4" | "webm" | "mov")) {
+            return validation_error(
+                "container",
+                "Input should be 'mp4', 'webm' or 'mov'",
+                "literal_error",
+            );
+        }
+    }
+    for key in ["export", "style", "options"] {
+        if let Some(value) = map.get(key) {
+            if !value.is_null() && !value.is_object() {
+                return validation_error(key, "Input should be a valid dictionary", "dict_type");
+            }
+        }
+    }
+    // _post_settings
+    let mut post = Map::new();
+    if let Some(raw) = map.get("post_tags").filter(|v| !v.is_null()) {
+        let text = match raw {
+            Value::String(text) => text.clone(),
+            Value::Array(items) => {
+                let mut parts = Vec::new();
+                for item in items {
+                    match item.as_str() {
+                        Some(part) => parts.push(part.to_string()),
+                        None => {
+                            return validation_error(
+                                "post_tags",
+                                "Input should be a valid string",
+                                "string_type",
+                            )
+                        }
+                    }
+                }
+                parts.join(" ")
+            }
+            _ => {
+                return validation_error(
+                    "post_tags",
+                    "Input should be a valid string",
+                    "string_type",
+                )
+            }
+        };
+        match parse_tags(&text) {
+            Ok(tags) => {
+                post.insert("post_tags".to_string(), json!(tags));
+            }
+            Err(message) => return bad_request(&message),
+        }
+    }
+    if let Some(raw) = map.get("post_source").filter(|v| !v.is_null()) {
+        match parse_sources(raw) {
+            Ok(sources) => {
+                post.insert("post_source".to_string(), json!(sources));
+            }
+            Err(message) => return bad_request(&message),
+        }
+    }
+    let post_tags: Vec<String> = post
+        .get("post_tags")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let post_sources: Vec<String> = post
+        .get("post_source")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Err(message) = validate_compose(&post_tags, &post_sources) {
+        return bad_request(&message);
+    }
+    // export divalidasi + dinormalisasi sebelum edit.
+    let mut export_value: Option<Value> = None;
+    if let Some(export) = map.get("export").filter(|v| !v.is_null()) {
+        match export_settings(export) {
+            Ok(normalized) => export_value = Some(normalized),
+            Err(message) => return bad_request(&message),
+        }
+    }
+    // Urutan model_dump ProjectPatch, lalu post menimpa.
+    let mut updates = Map::new();
+    for key in [
+        "post_tags",
+        "post_source",
+        "export",
+        "container",
+        "name",
+        "style",
+        "options",
+    ] {
+        if let Some(value) = map.get(key).filter(|v| !v.is_null()) {
+            updates.insert(key.to_string(), value.clone());
+        }
+    }
+    if let Some(export) = export_value {
+        updates.insert("export".to_string(), export);
+    }
+    for (key, value) in post {
+        updates.insert(key, value);
+    }
+
+    let result = project::update(&state.storage, &pid, |project_data| {
+        // compose_description dengan nilai akhir sebelum mutasi.
+        let tags: Vec<String> = updates
+            .get("post_tags")
+            .or_else(|| project_data.get("post_tags"))
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let sources_value = updates
+            .get("post_source")
+            .cloned()
+            .or_else(|| project_data.get("post_source").cloned())
+            .unwrap_or_else(|| json!([]));
+        let sources = parse_sources(&sources_value).map_err(Error::value)?;
+        validate_compose(&tags, &sources).map_err(Error::value)?;
+        if let Some(style) = updates.get("style") {
+            let mut merged = project_data
+                .get("style")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            if let (Some(merged_map), Some(style_map)) = (merged.as_object_mut(), style.as_object())
+            {
+                for (key, value) in style_map {
+                    merged_map.insert(key.clone(), value.clone());
+                }
+            }
+            validate_style(&merged).map_err(Error::value)?;
+        }
+        for (key, value) in &updates {
+            if key == "style" || key == "options" {
+                if let Some(target) = project_data
+                    .as_object_mut()
+                    .map(|map| map.entry(key.clone()).or_insert_with(|| json!({})))
+                    .and_then(Value::as_object_mut)
+                {
+                    if let Some(value_map) = value.as_object() {
+                        for (inner_key, inner_value) in value_map {
+                            target.insert(inner_key.clone(), inner_value.clone());
+                        }
+                    }
+                }
+            } else {
+                project_data[key] = value.clone();
+            }
+        }
+        Ok(())
+    });
+    match result {
+        Ok(updated) => Json(updated).into_response(),
+        Err(error) => error_response(error),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn config_shape_matches_original_keys() {
-        let cfg = config_json(Path::new("/tmp/cliepp-test-home"));
-        let keys: Vec<&str> = cfg
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        // Urutan key handler config web.py:315 (serde_json preserve_order off:
-        // bandingkan sebagai set terurut).
-        let mut expected = vec![
-            "version",
-            "provider",
-            "base_url",
-            "model",
-            "gpu",
-            "fallback_models",
-            "fallback_mode",
-            "output_dir",
-            "shortcuts",
-            "keybindings",
-            "editor",
-            "has_key",
-            "key_hint",
-            "providers",
-            "reframe",
-            "min_seconds",
-            "max_seconds",
-            "clip_count",
-            "whisper_model",
-            "whisper_dir",
-            "llm_ready",
-            "storage",
-            "fonts",
-            "formats",
-            "desktop",
-        ];
-        expected.sort_unstable();
-        let mut got = keys.clone();
-        got.sort_unstable();
-        assert_eq!(got, expected);
-        assert_eq!(cfg["version"], "0.1.9");
-        assert_eq!(cfg["formats"], json!(["9:16", "1:1", "16:9"]));
-        assert_eq!(
-            cfg["storage"]["projects_dir"],
-            "/tmp/cliepp-test-home/projects"
-        );
-    }
 
     #[test]
     fn safe_join_rejects_traversal() {
@@ -733,6 +2031,11 @@ mod tests {
         assert_eq!(run_cli(&["run".into()]), 2);
         assert_eq!(run_cli(&["run".into(), "tidak-ada-xyz.mp4".into()]), 1);
         assert_eq!(
+            run_cli(&["run".into(), "--json".into(), "tidak-ada-xyz.mp4".into()]),
+            1
+        );
+        assert_eq!(run_cli(&["doctor".into(), "--json".into()]), 0);
+        assert_eq!(
             run_cli(&[
                 "run".into(),
                 "x.mp4".into(),
@@ -751,5 +2054,73 @@ mod tests {
         );
         assert_eq!(content_type(Path::new("a.woff2")), "font/woff2");
         assert_eq!(content_type(Path::new("a.bin")), "application/octet-stream");
+    }
+
+    #[test]
+    fn config_shape_keys() {
+        let dir = config::temp_dir("config-shape");
+        let state = AppState {
+            static_dir: dir.clone(),
+            storage: Storage::at(dir),
+        };
+        let cfg = config_json(&state);
+        let keys: Vec<&str> = cfg
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                "version",
+                "provider",
+                "base_url",
+                "model",
+                "gpu",
+                "fallback_models",
+                "fallback_mode",
+                "output_dir",
+                "shortcuts",
+                "keybindings",
+                "editor",
+                "has_key",
+                "key_hint",
+                "providers",
+                "reframe",
+                "min_seconds",
+                "max_seconds",
+                "clip_count",
+                "whisper_model",
+                "whisper_dir",
+                "llm_ready",
+                "storage",
+                "fonts",
+                "formats",
+                "desktop"
+            ]
+        );
+        assert_eq!(cfg["storage"]["mode"], "isolated");
+        assert_eq!(cfg["editor"]["undo_limit"], 100);
+        assert_eq!(cfg["keybindings"], json!({}));
+    }
+
+    #[test]
+    fn patch_helpers() {
+        assert_eq!(parse_tags("#satu dua #SATU").unwrap(), vec!["satu", "dua"]);
+        assert!(parse_tags("!!!").is_err());
+        assert_eq!(
+            source_label("https://www.youtube.com/watch?v=x").unwrap(),
+            "Youtube"
+        );
+        assert!(source_label("bukan-url").is_err());
+        assert!(export_settings(&json!({"container": "webm", "codec": "h264"})).is_err());
+        assert_eq!(export_settings(&json!({})).unwrap()["container"], "mp4");
+        assert!(validate_style(&json!({"case": "bogus"})).is_err());
+        assert!(validate_style(&json!({"size": 88})).is_ok());
+        assert_eq!(
+            parse_iso_timestamp("2026-01-01T00:00:00+00:00"),
+            parse_iso_timestamp("2026-01-01")
+        );
     }
 }

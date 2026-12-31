@@ -1,0 +1,117 @@
+{
+  "name": "storage",
+  "method": "GET",
+  "path": "/api/storage",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "mode": "isolated",
+    "summary": {
+      "mode": "isolated",
+      "config_dir": "<CLIPX_HOME>",
+      "data_dir": "<CLIPX_HOME>",
+      "projects_dir": "<CLIPX_HOME>/projects",
+      "exports_dir": "",
+      "recommended_exports_dir": "<CLIPX_HOME>/exports",
+      "models_dir": "<CLIPX_HOME>/models",
+      "whisper_models_dir": "<CLIPX_HOME>/cache/hf/hub",
+      "vision_models_dir": "<CLIPX_HOME>/models/vision",
+      "cache_dir": "<CLIPX_HOME>/cache",
+      "temp_dir": "<CLIPX_HOME>/temp"
+    },
+    "config": {
+      "data_dir": "",
+      "projects_dir": "",
+      "exports_dir": "",
+      "models_dir": "",
+      "cache_dir": "",
+      "temp_dir": ""
+    },
+    "drives": [
+      {
+        "letter": "/",
+        "root": "/",
+        "is_system": true,
+        "total_bytes": "<volatile>",
+        "free_bytes": "<volatile>",
+        "recommended": false
+      }
+    ],
+    "folders": {
+      "config": {
+        "path": "<CLIPX_HOME>",
+        "persistence": "config",
+        "cleanable": true,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "Konfigurasi ringan (.env, branding, preset, updater)"
+      },
+      "projects": {
+        "path": "<CLIPX_HOME>/projects",
+        "persistence": "permanent",
+        "cleanable": false,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "Project permanen (metadata, transkrip, video sumber, hasil render)"
+      },
+      "exports": {
+        "path": "",
+        "persistence": "permanent",
+        "cleanable": false,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "Folder tujuan salinan ekspor akhir (opsional)"
+      },
+      "models_whisper": {
+        "path": "<CLIPX_HOME>/cache/hf/hub",
+        "persistence": "permanent",
+        "cleanable": false,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "Model Whisper untuk transkrip AI"
+      },
+      "models_vision": {
+        "path": "<CLIPX_HOME>/models/vision",
+        "persistence": "permanent",
+        "cleanable": false,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "Model deteksi wajah & background cutout"
+      },
+      "cache": {
+        "path": "<CLIPX_HOME>/cache",
+        "persistence": "cache",
+        "cleanable": true,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "Cache sementara yang aman dihapus (thumbnail, filmstrip, waveform, SFX cache)"
+      },
+      "temp": {
+        "path": "<CLIPX_HOME>/temp",
+        "persistence": "temp",
+        "cleanable": true,
+        "bytes": 0,
+        "file_count": 0,
+        "description": "File scratch sementara (unduhan yt-dlp, audio ekstraksi, staging update)"
+      }
+    },
+    "project_breakdown": {
+      "project_count": 0,
+      "sources_bytes": 0,
+      "renders_bytes": 0,
+      "cutouts_bytes": 0,
+      "metadata_bytes": 0,
+      "legacy_cache_bytes": 0
+    },
+    "legacy": {
+      "exists": false,
+      "path": "<CLIPX_HOME>",
+      "bytes": 0,
+      "project_count": 0,
+      "items": []
+    },
+    "total_bytes": 0,
+    "reclaimable_bytes": 0
+  }
+}

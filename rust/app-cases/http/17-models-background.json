@@ -1,0 +1,22 @@
+{
+  "name": "models-background",
+  "method": "GET",
+  "path": "/api/models",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "models": [
+      {
+        "id": "quality",
+        "installed": false,
+        "size_mb": 4.574861
+      },
+      {
+        "id": "fast",
+        "installed": false,
+        "size_mb": 0.249537
+      }
+    ]
+  }
+}

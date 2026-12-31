@@ -1,0 +1,24 @@
+{
+  "name": "error-renders-range-invalid",
+  "method": "GET",
+  "path": "/api/renders?range=ngawur",
+  "request_body": null,
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "literal_error",
+        "loc": [
+          "query",
+          "range"
+        ],
+        "msg": "Input should be 'all', 'today' or 'week'",
+        "input": "ngawur",
+        "ctx": {
+          "expected": "'all', 'today' or 'week'"
+        }
+      }
+    ]
+  }
+}

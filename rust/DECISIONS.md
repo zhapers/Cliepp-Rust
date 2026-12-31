@@ -101,3 +101,40 @@ membutuhkannya.
 Consequences: Fallback rate terukur dari inventaris route; app Rust belum
 bisa dipakai kerja nyata sampai route inti terport. Tidak ada route yang
 pura-pura jalan.
+
+## ADR-010: Rekam HTTP asli dari venv terpisah
+Status: accepted (2026-12-31, paket checkpoint wave 0)
+Context: HTTP asli belum terekam wave 0 karena fastapi tidak ada di VM;
+bentuk /api/config baru turunan handler.
+Decision: Sul izinkan pip install fastapi+uvicorn+python-multipart di
+venv terpisah (~/workspace/tools/cliepp-venv) khusus menjalankan server
+asli dengan CLIPX_HOME sementara kosong untuk rekaman kasus.
+Consequences: Venv itu alat rekam, bukan dependensi app Rust; tidak ada
+kredensial nyata dipakai, env palsu/kosong saja.
+
+## ADR-011: Scope obligations dipersempit ke clipx/
+Status: accepted (2026-12-31, paket checkpoint wave 0)
+Context: Ledger wave 0 menghitung 631 export check.py sebagai kewajiban
+padahal ADR-002 menjadikannya test, bukan unit port.
+Decision: rust/obligations-source.toml mempersempit scope ledger ke
+clipx/ saja; check.py keluar hitungan. Bukan waive/attest/bind.
+Consequences: Angka blocker turun karena scope, bukan karena kasus
+bertambah; laporkan apa adanya tiap checkpoint.
+
+## ADR-012: CLI --json aditif
+Status: accepted (2026-12-31, paket checkpoint wave 0)
+Context: Usulan CLI-DESIGN wave 0, pola GT-Review/CLI-Anything.
+Decision: --json aditif untuk command yang wired: satu objek JSON di
+stdout, mode default byte-identical asli, exit code sama, error JSON
+{"state":"error","error":"<pesan sama>"}.
+Consequences: Permukaan baru dirawat + didokumentasikan CLI-DESIGN.md;
+help teks asli tidak berubah.
+
+## ADR-013: Fallback 501 cukup, tanpa proxy Python
+Status: accepted (2026-12-31, paket checkpoint wave 0; mengunci ADR-009)
+Context: Open question proxy fallback ke server Python asli selama
+transisi.
+Decision: Tidak dibuat. Route belum terport tetap 501 JSON menyebut
+route sampai wave-nya tiba.
+Consequences: Fallback rate terukur dari ROUTES.md; app Rust belum
+pengganti penuh sampai route inti selesai.

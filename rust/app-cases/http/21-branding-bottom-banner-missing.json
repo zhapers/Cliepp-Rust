@@ -1,0 +1,11 @@
+{
+  "name": "branding-bottom-banner-missing",
+  "method": "GET",
+  "path": "/media/branding/bottom-banner",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "bottom_banner not found"
+  }
+}

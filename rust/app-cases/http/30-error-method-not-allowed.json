@@ -1,0 +1,11 @@
+{
+  "name": "error-method-not-allowed",
+  "method": "DELETE",
+  "path": "/api/config",
+  "request_body": null,
+  "status": 405,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Method Not Allowed"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "error-ai-usage-period-invalid",
+  "method": "GET",
+  "path": "/api/ai/usage?period=ngawur",
+  "request_body": null,
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "literal_error",
+        "loc": [
+          "query",
+          "period"
+        ],
+        "msg": "Input should be 'today', '7d', '30d' or 'all'",
+        "input": "ngawur",
+        "ctx": {
+          "expected": "'today', '7d', '30d' or 'all'"
+        }
+      }
+    ]
+  }
+}

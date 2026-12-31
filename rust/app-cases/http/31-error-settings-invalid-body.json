@@ -1,0 +1,46 @@
+{
+  "name": "error-settings-invalid-body",
+  "method": "POST",
+  "path": "/api/settings",
+  "request_body": {
+    "provider": 123,
+    "fallback_mode": "ngawur",
+    "fallback_models": "bukan-list"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "string_type",
+        "loc": [
+          "body",
+          "provider"
+        ],
+        "msg": "Input should be a valid string",
+        "input": 123
+      },
+      {
+        "type": "list_type",
+        "loc": [
+          "body",
+          "fallback_models"
+        ],
+        "msg": "Input should be a valid list",
+        "input": "bukan-list"
+      },
+      {
+        "type": "literal_error",
+        "loc": [
+          "body",
+          "fallback_mode"
+        ],
+        "msg": "Input should be 'manual' or 'auto'",
+        "input": "ngawur",
+        "ctx": {
+          "expected": "'manual' or 'auto'"
+        }
+      }
+    ]
+  }
+}

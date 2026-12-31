@@ -23,3 +23,10 @@ deterministik, error JSON `{"state":"error","error":"..."}`.
 Keuntungan: agent bisa mengemudikan CLI tanpa parse prosa.
 Biaya: permukaan baru yang harus dirawat + SKILL.md CLI.
 Menunggu keputusan Sul (open question 2 di MAP.md). Belum diimplementasi.
+
+## Keputusan wave 1 (ADR-012)
+Sul setujui --json aditif 2026-12-31. Bentuk: `doctor --json` satu objek
+JSON stdout (state/version/git/os/ffmpeg), `run --json` error sebagai
+{"state":"error","error":"..."} di stdout dengan stderr + exit code sama
+asli. Mode tanpa --json tidak berubah byte-nya. Command lain menyusul
+saat wired penuh (run pipeline, app shell).

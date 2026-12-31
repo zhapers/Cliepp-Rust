@@ -1,0 +1,14 @@
+{
+  "name": "ai-prefs",
+  "method": "GET",
+  "path": "/api/ai/prefs",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "auto_polish_hook": true,
+    "hook_rounds": 2,
+    "max_transcript_chars": 200000,
+    "slice_prompt_ranges": true
+  }
+}

@@ -1,0 +1,6 @@
+# Scope ledger obligations: hanya paket clipx/ (ADR-011).
+# check.py adalah test (ADR-002), bukan unit port, jadi keluar hitungan.
+# Ini mempersempit scope, bukan waive/attest/bind.
+lang = "python"
+include = ["clipx/**"]
+exclude = ["check.py"]

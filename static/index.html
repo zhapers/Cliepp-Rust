@@ -1,0 +1,1456 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Cliepp</title>
+<link rel="icon" href="/static/cliepp.ico">
+<link rel="stylesheet" href="/static/app.css?v=30">
+</head>
+<body>
+<!-- Icons: Bootstrap Icons (MIT), https://icons.getbootstrap.com/ - only the ones used, vendored for offline use. -->
+<svg class="sr" aria-hidden="true" focusable="false">
+  <symbol id="bi-diamond" viewBox="0 0 16 16"><path d="M6.95.435c.58-.58 1.52-.58 2.1 0l6.515 6.516c.58.58.58 1.519 0 2.098L9.05 15.565c-.58.58-1.519.58-2.098 0L.435 9.05a1.48 1.48 0 0 1 0-2.098zm1.4.7a.495.495 0 0 0-.7 0L1.134 7.65a.495.495 0 0 0 0 .7l6.516 6.516a.495.495 0 0 0 .7 0l6.516-6.516a.495.495 0 0 0 0-.7L8.35 1.134z"/></symbol>
+  <symbol id="bi-download" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/></symbol>
+  <symbol id="bi-chevron-left" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"/></symbol>
+  <symbol id="bi-chevron-right" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708"/></symbol>
+  <symbol id="bi-copy" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/></symbol>
+  <symbol id="bi-chat-left-text" viewBox="0 0 16 16"><path d="M14 1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4.414A2 2 0 0 0 3 11.586l-2 2V2a1 1 0 0 1 1-1zM2 0a2 2 0 0 0-2 2v12.793a.5.5 0 0 0 .854.353l2.853-2.853A1 1 0 0 1 4.414 12H14a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2z"/><path d="M3 3.5a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5M3 6a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9A.5.5 0 0 1 3 6m0 2.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5"/></symbol>
+  <symbol id="bi-type" viewBox="0 0 16 16"><path d="m2.244 13.081.943-2.803H6.66l.944 2.803H8.86L5.54 3.75H4.322L1 13.081zm2.7-7.923L6.34 9.314H3.51l1.4-4.156zm9.146 7.027h.035v.896h1.128V8.125c0-1.51-1.114-2.345-2.646-2.345-1.736 0-2.59.916-2.666 2.174h1.108c.068-.718.595-1.19 1.517-1.19.971 0 1.518.52 1.518 1.464v.731H12.19c-1.647.007-2.522.8-2.522 2.058 0 1.319.957 2.18 2.345 2.18 1.06 0 1.716-.43 2.078-1.011zm-1.763.035c-.752 0-1.456-.397-1.456-1.244 0-.65.424-1.115 1.408-1.115h1.805v.834c0 .896-.752 1.525-1.757 1.525"/></symbol>
+  <symbol id="bi-clock" viewBox="0 0 16 16"><path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/></symbol>
+  <symbol id="bi-tiktok" viewBox="0 0 16 16"><path d="M9 0h1.98c.144.715.54 1.617 1.235 2.512C12.895 3.389 13.797 4 15 4v2c-1.753 0-3.07-.814-4-1.829V11a5 5 0 1 1-5-5v2a3 3 0 1 0 3 3z"/></symbol>
+  <symbol id="bi-youtube" viewBox="0 0 16 16"><path d="M8.051 1.999h.089c.822.003 4.987.033 6.11.335a2.01 2.01 0 0 1 1.415 1.42c.101.38.172.883.22 1.402l.01.104.022.26.008.104c.065.914.073 1.77.074 1.957v.075c-.001.194-.01 1.108-.082 2.06l-.008.105-.009.104c-.05.572-.124 1.14-.235 1.558a2.01 2.01 0 0 1-1.415 1.42c-1.16.312-5.569.334-6.18.335h-.142c-.309 0-1.587-.006-2.927-.052l-.17-.006-.087-.004-.171-.007-.171-.007c-1.11-.049-2.167-.128-2.654-.26a2.01 2.01 0 0 1-1.415-1.419c-.111-.417-.185-.986-.235-1.558L.09 9.82l-.008-.104A31 31 0 0 1 0 7.68v-.123c.002-.215.01-.958.064-1.778l.007-.103.003-.052.008-.104.022-.26.01-.104c.048-.519.119-1.023.22-1.402a2.01 2.01 0 0 1 1.415-1.42c.487-.13 1.544-.21 2.654-.26l.17-.007.172-.006.086-.003.171-.007A100 100 0 0 1 7.858 2zM6.4 5.209v4.818l4.157-2.408z"/></symbol>
+  <symbol id="bi-instagram" viewBox="0 0 16 16"><path d="M8 0C5.829 0 5.556.01 4.703.048 3.85.088 3.269.222 2.76.42a3.9 3.9 0 0 0-1.417.923A3.9 3.9 0 0 0 .42 2.76C.222 3.268.087 3.85.048 4.7.01 5.555 0 5.827 0 8.001c0 2.172.01 2.444.048 3.297.04.852.174 1.433.372 1.942.205.526.478.972.923 1.417.444.445.89.719 1.416.923.51.198 1.09.333 1.942.372C5.555 15.99 5.827 16 8 16s2.444-.01 3.298-.048c.851-.04 1.434-.174 1.943-.372a3.9 3.9 0 0 0 1.416-.923c.445-.445.718-.891.923-1.417.197-.509.332-1.09.372-1.942C15.99 10.445 16 10.173 16 8s-.01-2.445-.048-3.299c-.04-.851-.175-1.433-.372-1.941a3.9 3.9 0 0 0-.923-1.417A3.9 3.9 0 0 0 13.24.42c-.51-.198-1.092-.333-1.943-.372C10.443.01 10.172 0 7.998 0zm-.717 1.442h.718c2.136 0 2.389.007 3.232.046.78.035 1.204.166 1.486.275.373.145.64.319.92.599s.453.546.598.92c.11.281.24.705.275 1.485.039.843.047 1.096.047 3.231s-.008 2.389-.047 3.232c-.035.78-.166 1.203-.275 1.485a2.5 2.5 0 0 1-.599.919c-.28.28-.546.453-.92.598-.28.11-.704.24-1.485.276-.843.038-1.096.047-3.232.047s-2.39-.009-3.233-.047c-.78-.036-1.203-.166-1.485-.276a2.5 2.5 0 0 1-.92-.598 2.5 2.5 0 0 1-.6-.92c-.109-.281-.24-.705-.275-1.485-.038-.843-.046-1.096-.046-3.233s.008-2.388.046-3.231c.036-.78.166-1.204.276-1.486.145-.373.319-.64.599-.92s.546-.453.92-.598c.282-.11.705-.24 1.485-.276.738-.034 1.024-.044 2.515-.045zm4.988 1.328a.96.96 0 1 0 0 1.92.96.96 0 0 0 0-1.92m-4.27 1.122a4.109 4.109 0 1 0 0 8.217 4.109 4.109 0 0 0 0-8.217m0 1.441a2.667 2.667 0 1 1 0 5.334 2.667 2.667 0 0 1 0-5.334"/></symbol>
+  <symbol id="bi-slash-circle" viewBox="0 0 16 16"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="M11.354 4.646a.5.5 0 0 0-.708 0l-6 6a.5.5 0 0 0 .708.708l6-6a.5.5 0 0 0 0-.708"/></symbol>
+  <symbol id="bi-skip-start-fill" viewBox="0 0 16 16"><path d="M4 4a.5.5 0 0 1 1 0v3.248l6.267-3.636c.54-.313 1.232.066 1.232.696v7.384c0 .63-.692 1.01-1.232.697L5 8.753V12a.5.5 0 0 1-1 0z"/></symbol>
+  <symbol id="bi-skip-end-fill" viewBox="0 0 16 16"><path d="M12.5 4a.5.5 0 0 0-1 0v3.248L5.233 3.612C4.693 3.3 4 3.678 4 4.308v7.384c0 .63.692 1.01 1.233.697L11.5 8.753V12a.5.5 0 0 0 1 0z"/></symbol>
+  <symbol id="bi-magnet" viewBox="0 0 16 16"><path d="M8 1a7 7 0 0 0-7 7v3h4V8a3 3 0 0 1 6 0v3h4V8a7 7 0 0 0-7-7m7 11h-4v3h4zM5 12H1v3h4zM0 8a8 8 0 1 1 16 0v8h-6V8a2 2 0 1 0-4 0v8H0z"/></symbol>
+  <symbol id="bi-scissors" viewBox="0 0 16 16"><path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0m7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0"/></symbol>
+  <symbol id="bi-zoom-in" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M6.5 12a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11M13 6.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0"/><path d="M10.344 11.742q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1 6.5 6.5 0 0 1-1.398 1.4z"/><path fill-rule="evenodd" d="M6.5 3a.5.5 0 0 1 .5.5V6h2.5a.5.5 0 0 1 0 1H7v2.5a.5.5 0 0 1-1 0V7H3.5a.5.5 0 0 1 0-1H6V3.5a.5.5 0 0 1 .5-.5"/></symbol>
+  <symbol id="bi-zoom-out" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M6.5 12a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11M13 6.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0"/><path d="M10.344 11.742q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1 6.5 6.5 0 0 1-1.398 1.4z"/><path fill-rule="evenodd" d="M3 6.5a.5.5 0 0 1 .5-.5h6a.5.5 0 0 1 0 1h-6a.5.5 0 0 1-.5-.5"/></symbol>
+  <symbol id="bi-arrows-angle-expand" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M5.828 10.172a.5.5 0 0 0-.707 0l-4.096 4.096V11.5a.5.5 0 0 0-1 0v3.975a.5.5 0 0 0 .5.5H4.5a.5.5 0 0 0 0-1H1.732l4.096-4.096a.5.5 0 0 0 0-.707m4.344-4.344a.5.5 0 0 0 .707 0l4.096-4.096V4.5a.5.5 0 1 0 1 0V.525a.5.5 0 0 0-.5-.5H11.5a.5.5 0 0 0 0 1h2.768l-4.096 4.096a.5.5 0 0 0 0 .707"/></symbol>
+  <symbol id="bi-arrow-clockwise" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/></symbol>
+  <symbol id="bi-hourglass-split" viewBox="0 0 16 16"><path d="M2.5 15a.5.5 0 1 1 0-1h1v-1a4.5 4.5 0 0 1 2.557-4.06c.29-.139.443-.377.443-.59v-.7c0-.213-.154-.451-.443-.59A4.5 4.5 0 0 1 3.5 3V2h-1a.5.5 0 0 1 0-1h11a.5.5 0 0 1 0 1h-1v1a4.5 4.5 0 0 1-2.557 4.06c-.29.139-.443.377-.443.59v.7c0 .213.154.451.443.59A4.5 4.5 0 0 1 12.5 13v1h1a.5.5 0 0 1 0 1zm2-13v1c0 .537.12 1.045.337 1.5h6.326c.216-.455.337-.963.337-1.5V2zm3 6.35c0 .701-.478 1.236-1.011 1.492A3.5 3.5 0 0 0 4.5 13s.866-1.299 3-1.48zm1 0v3.17c2.134.181 3 1.48 3 1.48a3.5 3.5 0 0 0-1.989-3.158C8.978 9.586 8.5 9.052 8.5 8.351z"/></symbol>
+  <symbol id="bi-box-arrow-up" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M3.5 6a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-8a.5.5 0 0 0-.5-.5h-2a.5.5 0 0 1 0-1h2A1.5 1.5 0 0 1 14 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 14.5v-8A1.5 1.5 0 0 1 3.5 5h2a.5.5 0 0 1 0 1z"/><path fill-rule="evenodd" d="M7.646.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 1.707V10.5a.5.5 0 0 1-1 0V1.707L5.354 3.854a.5.5 0 1 1-.708-.708z"/></symbol>
+  <symbol id="bi-volume-up-fill" viewBox="0 0 16 16"><path d="M11.536 14.01A8.47 8.47 0 0 0 14.026 8a8.47 8.47 0 0 0-2.49-6.01l-.708.707A7.48 7.48 0 0 1 13.025 8c0 2.071-.84 3.946-2.197 5.303z"/><path d="M10.121 12.596A6.48 6.48 0 0 0 12.025 8a6.48 6.48 0 0 0-1.904-4.596l-.707.707A5.48 5.48 0 0 1 11.025 8a5.48 5.48 0 0 1-1.61 3.89z"/><path d="M8.707 11.182A4.5 4.5 0 0 0 10.025 8a4.5 4.5 0 0 0-1.318-3.182L8 5.525A3.5 3.5 0 0 1 9.025 8 3.5 3.5 0 0 1 8 10.475zM6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06"/></symbol>
+  <symbol id="bi-volume-mute-fill" viewBox="0 0 16 16"><path d="M6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06m7.137 2.096a.5.5 0 0 1 0 .708L12.207 8l1.647 1.646a.5.5 0 0 1-.708.708L11.5 8.707l-1.646 1.647a.5.5 0 0 1-.708-.708L10.793 8 9.146 6.354a.5.5 0 1 1 .708-.708L11.5 7.293l1.646-1.647a.5.5 0 0 1 .708 0"/></symbol>
+  <symbol id="bi-play-fill" viewBox="0 0 16 16"><path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393"/></symbol>
+  <symbol id="bi-person-bounding-box" viewBox="0 0 16 16"><path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 1-1 0v-3A1.5 1.5 0 0 1 1.5 0h3a.5.5 0 0 1 0 1zM11 .5a.5.5 0 0 1 .5-.5h3A1.5 1.5 0 0 1 16 1.5v3a.5.5 0 0 1-1 0v-3a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 1-.5-.5M.5 11a.5.5 0 0 1 .5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 1 0 1h-3A1.5 1.5 0 0 1 0 14.5v-3a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a.5.5 0 0 1 0-1h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 1 .5-.5"/><path d="M3 14s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1zm8-9a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></symbol>
+  <symbol id="bi-bookmark-plus" viewBox="0 0 16 16"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1z"/><path d="M8 4a.5.5 0 0 1 .5.5V6H10a.5.5 0 0 1 0 1H8.5v1.5a.5.5 0 0 1-1 0V7H6a.5.5 0 0 1 0-1h1.5V4.5A.5.5 0 0 1 8 4"/></symbol>
+  <symbol id="bi-trash" viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/></symbol>
+  <symbol id="bi-fullscreen" viewBox="0 0 16 16"><path d="M1.5 1a.5.5 0 0 0-.5.5v4a.5.5 0 0 1-1 0v-4A1.5 1.5 0 0 1 1.5 0h4a.5.5 0 0 1 0 1zM10 .5a.5.5 0 0 1 .5-.5h4A1.5 1.5 0 0 1 16 1.5v4a.5.5 0 0 1-1 0v-4a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 1-.5-.5M.5 10a.5.5 0 0 1 .5.5v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 0 14.5v-4a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a.5.5 0 0 1 0-1h4a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 .5-.5"/></symbol>
+  <symbol id="bi-fullscreen-exit" viewBox="0 0 16 16"><path d="M5.5 0a.5.5 0 0 1 .5.5v4A1.5 1.5 0 0 1 4.5 6h-4a.5.5 0 0 1 0-1h4a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 .5-.5m5 0a.5.5 0 0 1 .5.5v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 10 4.5v-4a.5.5 0 0 1 .5-.5M0 10.5a.5.5 0 0 1 .5-.5h4A1.5 1.5 0 0 1 6 11.5v4a.5.5 0 0 1-1 0v-4a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 1-.5-.5m10 1a1.5 1.5 0 0 1 1.5-1.5h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 0-.5.5v4a.5.5 0 0 1-1 0z"/></symbol>
+  <symbol id="bi-eyedropper" viewBox="0 0 16 16"><path d="M13.354.646a1.207 1.207 0 0 0-1.708 0L8.5 3.793l-.646-.647a.5.5 0 1 0-.708.708L8.293 5l-7.147 7.146A.5.5 0 0 0 1 12.5v1.793l-.854.853a.5.5 0 1 0 .708.707L1.707 15H3.5a.5.5 0 0 0 .354-.146L11 7.707l1.146 1.147a.5.5 0 0 0 .708-.708l-.647-.646 3.147-3.146a1.207 1.207 0 0 0 0-1.708zM2 12.707l7-7L10.293 7l-7 7H2z"/></symbol>
+  <symbol id="bi-brush" viewBox="0 0 16 16"><path d="M15.825.12a.5.5 0 0 1 .132.584c-1.53 3.43-4.743 8.170-7.095 10.640a6.1 6.1 0 0 1-2.373 1.534c-.018.227-.06.538-.16.868-.201.659-.667 1.479-1.708 1.74a8.1 8.1 0 0 1-3.078.132 4 4 0 0 1-.562-.135 1.4 1.4 0 0 1-.466-.247.7.7 0 0 1-.204-.288.62.62 0 0 1 .004-.443c.095-.245.316-.38.461-.452.394-.197.625-.453.867-.826.095-.144.184-.297.287-.472l.117-.198c.151-.255.326-.54.546-.848.528-.739 1.201-.925 1.746-.896q.19.012.348.048c.062-.172.142-.38.238-.608.261-.619.658-1.419 1.187-2.069 2.176-2.67 6.18-6.206 9.117-8.104a.5.5 0 0 1 .596.04M4.705 11.912a1.2 1.2 0 0 0-.419-.1c-.246-.013-.573.05-.879.479-.197.275-.355.532-.5.777l-.105.177c-.106.181-.213.362-.32.528a3.4 3.4 0 0 1-.76.861c.69.112 1.736.111 2.657-.12.559-.139.843-.569.993-1.060a3 3 0 0 0 .126-.75zm1.44.026c.12-.04.277-.1.458-.183a5.1 5.1 0 0 0 1.535-1.1c1.9-1.996 4.412-5.570 6.052-8.631-2.590 1.927-5.566 4.660-7.302 6.792-.442.543-.795 1.243-1.042 1.826-.121.288-.214.54-.275.72v.001l.575.575z"/></symbol>
+  <symbol id="bi-eraser" viewBox="0 0 16 16"><path d="M8.086 2.207a2 2 0 0 1 2.828 0l3.879 3.879a2 2 0 0 1 0 2.828l-5.5 5.5A2 2 0 0 1 7.879 15H5.12a2 2 0 0 1-1.414-.586l-2.5-2.5a2 2 0 0 1 0-2.828zm2.121.707a1 1 0 0 0-1.414 0L4.16 7.547l5.293 5.293 4.633-4.633a1 1 0 0 0 0-1.414zM8.746 13.547 3.453 8.254 1.914 9.793a1 1 0 0 0 0 1.414l2.5 2.5a1 1 0 0 0 .707.293H7.880a1 1 0 0 0 .707-.293z"/></symbol>
+  <symbol id="bi-arrow-counterclockwise" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466"/></symbol>
+  <symbol id="bi-x-lg" viewBox="0 0 16 16"><path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/></symbol>
+  <symbol id="bi-folder2-open" viewBox="0 0 16 16"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h2.764c.958 0 1.76.56 2.311 1.184C7.985 3.648 8.48 4 9 4h4.5A1.5 1.5 0 0 1 15 5.5v.64c.57.265.94.876.856 1.546l-.64 5.124A2.5 2.5 0 0 1 12.733 15H3.266a2.5 2.5 0 0 1-2.481-2.19l-.64-5.124A1.5 1.5 0 0 1 1 6.140zM2 6h12v-.5a.5.5 0 0 0-.5-.5H9c-.964 0-1.710-.629-2.174-1.154C6.374 3.334 5.820 3 5.264 3H2.5a.5.5 0 0 0-.5.5zm-.367 1a.5.5 0 0 0-.496.562l.64 5.124A1.5 1.5 0 0 0 3.266 14h9.468a1.5 1.5 0 0 0 1.489-1.314l.64-5.124A.5.5 0 0 0 14.367 7z"/></symbol>
+  <symbol id="bi-lightning-charge-fill" viewBox="0 0 16 16"><path d="M11.251.068a.5.5 0 0 1 .227.58L9.677 6.5H13a.5.5 0 0 1 .364.843l-8 8.5a.5.5 0 0 1-.842-.49L6.323 9.5H3a.5.5 0 0 1-.364-.843l8-8.5a.5.5 0 0 1 .615-.09z"/></symbol>
+  <symbol id="bi-chevron-down" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"/></symbol>
+  <symbol id="bi-grid-3x3-gap" viewBox="0 0 16 16"><path d="M4 2v2H2V2zm1 12v-2a1 1 0 0 0-1-1H2a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1m0-5V7a1 1 0 0 0-1-1H2a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1m0-5V2a1 1 0 0 0-1-1H2a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1m5 10v-2a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1m0-5V7a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1m0-5V2a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1M9 2v2H7V2zm5 0v2h-2V2zM4 7v2H2V7zm5 0v2H7V7zm5 0h-2v2h2zM4 12v2H2v-2zm5 0v2H7v-2zm5 0v2h-2v-2zM12 1a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zm-1 6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zm1 4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1z"/></symbol>
+  <symbol id="bi-plus-lg" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2"/></symbol>
+  <symbol id="bi-image" viewBox="0 0 16 16"><path d="M6.002 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0"/><path d="M2.002 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm12 1a1 1 0 0 1 1 1v6.5l-3.777-1.947a.5.5 0 0 0-.577.093l-3.71 3.71-2.66-1.772a.5.5 0 0 0-.63.062L1.002 12V3a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="bi-film" viewBox="0 0 16 16"><path d="M0 1a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm4 0v6h8V1zm8 8H4v6h8zM1 1v2h2V1zm2 3H1v2h2zM1 7v2h2V7zm2 3H1v2h2zm-2 3v2h2v-2zM15 1h-2v2h2zm-2 3v2h2V4zm2 3h-2v2h2zm-2 3v2h2v-2zm2 3h-2v2h2z"/></symbol>
+  <symbol id="bi-chevron-up" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M7.646 4.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1-.708.708L8 5.707l-5.646 5.647a.5.5 0 0 1-.708-.708z"/></symbol>
+  <symbol id="bi-pause-fill" viewBox="0 0 16 16"><path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"/></symbol>
+  <symbol id="bi-link-45deg" viewBox="0 0 16 16"><path d="M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1 1 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4 4 0 0 1-.128-1.287z"/><path d="M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243z"/></symbol>
+  <symbol id="bi-three-dots" viewBox="0 0 16 16"><path d="M3 9.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3"/></symbol>
+  <symbol id="bi-layout-split" viewBox="0 0 16 16"><path d="M0 3a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm8.5-1v12H14a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1zm-1 0H2a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h5.5z"/></symbol>
+  <symbol id="bi-lock-fill" viewBox="0 0 16 16"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2m3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2"/></symbol>
+  <symbol id="bi-unlock" viewBox="0 0 16 16"><path d="M11 1a2 2 0 0 0-2 2v4a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5V3a3 3 0 0 1 6 0v4a.5.5 0 0 1-1 0V3a2 2 0 0 0-2-2M3 8a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1z"/></symbol>
+  <symbol id="bi-music-note-beamed" viewBox="0 0 16 16"><path d="M6 13c0 1.105-1.12 2-2.5 2S1 14.105 1 13s1.12-2 2.5-2 2.5.896 2.5 2m9-2c0 1.105-1.12 2-2.5 2s-2.5-.895-2.5-2 1.12-2 2.5-2 2.5.895 2.5 2"/><path fill-rule="evenodd" d="M14 11V2h1v9zM6 3v10H5V3z"/><path d="M5 2.905a1 1 0 0 1 .9-.995l8-.8a1 1 0 0 1 1.1.995V3L5 4z"/></symbol>
+  <symbol id="bi-soundwave" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8.5 2a.5.5 0 0 1 .5.5v11a.5.5 0 0 1-1 0v-11a.5.5 0 0 1 .5-.5m-2 2a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5m4 0a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-1 0v-7a.5.5 0 0 1 .5-.5m-6 1.5A.5.5 0 0 1 5 6v4a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m8 0a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m-10 1A.5.5 0 0 1 3 7v2a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5m12 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0V7a.5.5 0 0 1 .5-.5"/></symbol>
+</svg>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="#/new" aria-label="Cliepp, Beranda"><img class="mark" src="/static/cliepp.png" alt="" aria-hidden="true">Cliepp</a>
+    <div class="menu studio-nav-menu" id="studio-nav-menu">
+      <button class="studio-menu-btn" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="Menu navigasi" title="Menu halaman">
+        <img class="mark" src="/static/cliepp.png" alt="" aria-hidden="true">
+        <span>Menu</span>
+        <svg class="bi" aria-hidden="true"><use href="#bi-chevron-down"/></svg>
+      </button>
+      <div class="menu-pop" role="menu" aria-label="Menu navigasi" hidden>
+        <button type="button" role="menuitem" data-href="#/new">Beranda</button>
+        <button type="button" role="menuitem" data-href="#/gallery">Hasil Export</button>
+        <button type="button" role="menuitem" data-href="#/brand">Brand Kit</button>
+        <hr>
+        <button type="button" role="menuitem" data-href="#/models">Pengaturan</button>
+      </div>
+    </div>
+    <nav class="tb-links" aria-label="Halaman">
+      <a href="#/new" data-nav="new">Beranda</a>
+      <a href="#/gallery" data-nav="gallery">Hasil Export</a>
+      <a href="#/brand" data-nav="brand">Brand Kit</a>
+      <a href="#/models" data-nav="models">Pengaturan</a>
+    </nav>
+    <div class="tb-mid" id="tb-mid"><span class="tb-page" id="tb-page"></span></div>
+    <div class="tb-right" id="tb-right">
+      <div class="menu jobs-wrap" id="jobs-title" hidden>
+        <button class="btn ghost small" type="button" data-menu aria-haspopup="dialog" aria-expanded="false"><svg class="bi" aria-hidden="true"><use href="#bi-hourglass-split"/></svg>Proses <b class="badge" id="jobs-n">0</b></button>
+        <div class="menu-pop jobs-pop" role="dialog" aria-label="Jobs" hidden><div class="jobs" id="jobs"></div></div>
+      </div>
+      <span class="sr" id="jobs-live" role="status" aria-live="polite"></span>
+      <button class="chip-update" id="update-chip" type="button" hidden></button>
+      <a class="chip-model" id="model-chip" href="#/models">loading</a>
+      <div class="tb-acts" id="tb-acts"></div>
+    </div>
+    <div class="winctl" id="winctl" hidden>
+      <button type="button" data-win="min" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10"/></svg></button>
+      <button type="button" data-win="max" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><path class="w-max" d="M.5 .5h9v9h-9z"/><path class="w-rest" d="M.5 2.5h7v7h-7zM2.5 2.5V.5h7v7h-2"/></svg></button>
+      <button type="button" data-win="close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+    </div>
+  </header>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<div class="toast" id="toast" role="alert"></div>
+
+<template id="t-new">
+  <div class="view">
+    <header class="head"><h1>Beranda</h1><span class="sub">Ubah video panjang jadi klip vertikal siap tayang.</span></header>
+    <div class="scroll">
+      <div class="home-shell">
+        <section class="setup-bar" data-el="welcome" hidden>
+          <div class="setup-txt"><b>AI belum terhubung</b><p>Masukkan API Key AI agar analisis momen berjalan otomatis. Video asli tetap di komputer Anda.</p></div>
+          <button class="btn primary small" type="button" data-el="openkey">Masukkan API Key AI</button>
+        </section>
+        <section class="home-studio" aria-labelledby="src-title">
+          <div class="home-source">
+            <h2 class="sr" id="src-title">Pilih sumber video</h2>
+            <div class="drop" data-el="drop">
+              <span class="drop-ico" aria-hidden="true"><svg class="bi"><use href="#bi-film"/></svg></span>
+              <strong>Tarik video ke sini</strong>
+              <span class="hint">MP4, MOV, MKV, WEBM</span>
+              <button class="btn" type="button" data-el="choose">Pilih file</button>
+              <input type="file" accept="video/*" data-el="file" hidden aria-label="Video file">
+            </div>
+            <div class="picked" data-el="picked" hidden>
+              <img alt="" data-el="pthumb">
+              <div><b data-el="pname"></b><span class="hint" data-el="pmeta"></span></div>
+              <button class="btn ghost small" type="button" data-el="pclear">Ganti video</button>
+            </div>
+            <div class="or">atau tempel tautan YouTube</div>
+            <form class="home-url" data-el="urlform">
+              <div class="url-row">
+                <input class="input" id="url" type="url" required placeholder="https://www.youtube.com/watch?v=..." spellcheck="false" aria-label="Tautan video">
+                <button class="btn ghost" type="submit" data-el="fetch" title="Unduh video lebih dulu sebelum analisis">Unduh dulu</button>
+              </div>
+              <span class="hint">Klik Cari Momen langsung untuk unduh &amp; analisis otomatis, atau unduh dulu jika perlu pratinjau.</span>
+            </form>
+            <p class="msg" data-el="srcmsg" aria-live="polite"></p>
+          </div>
+          <form class="home-opts" data-el="opts" aria-labelledby="opt-title">
+            <span class="sr" id="opt-title">Pengaturan analisis klip</span>
+            <div class="home-bar">
+              <label class="home-pill" for="count"><span>Klip</span><input class="input home-num" id="count" type="number" min="1" max="30" value="5"></label>
+              <button class="btn home-toggle" type="button" data-el="layoutToggle" aria-expanded="false" aria-controls="home-layout-drawer"><span class="home-lay-mini" data-el="layoutMini" aria-hidden="true"></span><span>Layout: <b data-el="layoutName">Otomatis</b></span><svg class="bi" aria-hidden="true"><use href="#bi-chevron-down"/></svg></button>
+              <button class="btn ghost home-toggle" type="button" data-el="advToggle" aria-expanded="false" aria-controls="home-adv-drawer"><span>Opsi lanjutan</span><svg class="bi" aria-hidden="true"><use href="#bi-chevron-down"/></svg></button>
+              <button class="btn primary home-go" type="submit" data-el="analyze" disabled>Cari Momen</button>
+            </div>
+            <div class="home-drawer" id="home-layout-drawer" data-el="layoutDrawer" hidden>
+              <div class="home-drawer-head"><span>Layout awal 9:16</span><span class="hint">Bisa diubah per klip di Studio</span></div>
+              <div class="layout-tiles home-ltiles" data-el="homeTemplates" aria-label="Layout awal"></div>
+            </div>
+            <div class="home-drawer home-adv" id="home-adv-drawer" data-el="advDrawer" hidden>
+              <div class="field"><label for="direction">Momen yang dicari <span class="opt">(boleh kosong)</span></label><textarea class="input" id="direction" maxlength="12000" placeholder="Contoh: cerita paling lucu atau tips yang bisa langsung dicoba"></textarea></div>
+              <div class="row"><div class="field"><label for="minsec">Min detik</label><input class="input" id="minsec" type="number" min="1" max="600" value="30"></div><div class="field"><label for="maxsec">Max detik</label><input class="input" id="maxsec" type="number" min="1" max="600" value="90"></div></div>
+              <div class="field"><label for="titlelang">Bahasa judul <span class="opt">(kosong = mengikuti video)</span></label><input class="input" id="titlelang" type="text" maxlength="40" placeholder="e.g. English, Indonesian"></div>
+              <div class="field"><label for="cookies">Cookies.txt <span class="opt">(opsional, untuk video terbatas)</span></label><div class="url-row"><input class="input mono" id="cookies" type="text" placeholder="Lokasi cookies.txt" spellcheck="false"><button class="btn" type="button" data-el="pickcookies">Pilih file</button></div></div>
+              <div class="field"><label for="srtpath">Transkrip (.srt) <span class="opt">(opsional, pakai teks yang sudah ada)</span></label><div class="url-row"><input class="input mono" id="srtpath" data-el="srtpath" type="text" placeholder="path to subtitles.srt" spellcheck="false"><button class="btn" type="button" data-el="picksrt">Pilih file</button></div></div>
+            </div>
+            <div class="warn" data-el="keywarn" hidden>AI belum siap. Gunakan tombol Masukkan API Key AI di atas.</div>
+            <p class="msg" data-el="optmsg" aria-live="polite"></p>
+          </form>
+        </section>
+      </div>
+      <section class="home-history" data-el="history"><div class="section-t"><h2>Project Saya</h2><span class="hint" data-el="count"></span></div><p class="msg" data-el="historymsg" aria-live="polite"></p><div class="pgrid" data-el="grid"></div></section>
+    </div>
+  </div>
+</template>
+
+<template id="t-studio">
+  <div class="view studio">
+    <div class="studio-body">
+      <aside class="studio-library" aria-label="Klip dan aset">
+        <div class="studio-rail" role="tablist" aria-label="Klip dan aset" aria-orientation="vertical">
+          <button type="button" role="tab" id="studio-clips-tab" aria-controls="studio-clips" aria-selected="true" data-library="clips" title="Daftar klip"><svg class="bi" aria-hidden="true"><use href="#bi-film"/></svg><span>Klip</span></button>
+          <button type="button" role="tab" id="studio-transcript-tab" aria-controls="studio-transcript" aria-selected="false" tabindex="-1" data-library="transcript" title="Transkrip dan typo AI"><svg class="bi" aria-hidden="true"><use href="#bi-chat-left-text"/></svg><span>Transkrip</span></button>
+          <button type="button" role="tab" id="studio-assets-tab" aria-controls="studio-assets" aria-selected="false" tabindex="-1" data-library="assets" title="Brand dan stiker"><svg class="bi" aria-hidden="true"><use href="#bi-brush"/></svg><span>Aset</span></button>
+          <button type="button" role="tab" id="studio-sfx-tab" aria-controls="studio-sfx" aria-selected="false" tabindex="-1" data-library="sfx" title="Efek suara (SFX)"><svg class="bi" aria-hidden="true"><use href="#bi-soundwave"/></svg><span>SFX</span></button>
+        </div>
+        <div class="studio-collection" id="studio-clips" role="tabpanel" aria-labelledby="studio-clips-tab" data-el="collection"></div>
+        <div class="studio-transcript" id="studio-transcript" role="tabpanel" aria-labelledby="studio-transcript-tab" data-el="transcript" hidden></div>
+        <div class="studio-assets" id="studio-assets" role="tabpanel" aria-labelledby="studio-assets-tab" data-el="assets" hidden></div>
+        <div class="studio-sfx" id="studio-sfx" role="tabpanel" aria-labelledby="studio-sfx-tab" data-el="sfx" hidden></div>
+      </aside>
+      <div class="studio-editor" data-el="workspace"><div class="empty"><b>Pilih klip untuk mulai</b>Daftar klip dan proses pencarian ada di kiri.</div></div>
+    </div>
+    <footer class="studio-status"><span data-el="summary" role="status" aria-live="polite">Memuat project...</span><span class="grow"></span><button class="btn ghost small" type="button" data-el="outputFolder">Buka Folder Hasil</button></footer>
+  </div>
+</template>
+
+<template id="t-project">
+  <div class="view">
+    <header class="head">
+      <h1 data-el="name">Project</h1>
+      <span class="badge" data-el="status"></span>
+      <span class="sub" data-el="sub"></span>
+      <span class="grow"></span>
+      <button class="btn" type="button" data-el="reanalyze">Cari ulang</button>
+      <details class="advanced project-options"><summary>Opsi Tambahan</summary><button class="btn" type="button" data-el="srt" title="Ganti transkrip dengan file .srt">Impor .srt</button></details>
+      <button class="btn ghost" type="button" data-el="reveal">Buka folder</button>
+    </header>
+    <div class="toolbar">
+      <div class="field"><span class="label" id="fmt-l">Bentuk video</span><div class="chips" data-el="formats" role="group" aria-labelledby="fmt-l"></div></div>
+      <div class="field"><label for="lang">Bahasa caption</label><select class="input" id="lang" data-el="lang"></select></div>
+      <div class="field"><label for="tlang">Terjemahkan ke</label>
+        <div class="bar"><input class="input" id="tlang" data-el="tlang" style="width:90px" placeholder="id, es" maxlength="12" spellcheck="false" aria-label="Kode bahasa tujuan"><button class="btn" type="button" data-el="translate">Terjemahkan</button></div>
+      </div>
+      <span class="grow" style="flex:1"></span>
+      <button class="autosave-hint" type="button" data-el="autosaveHint"></button>
+      <button class="btn" type="button" data-el="batchTemplate">Terapkan template ke semua</button>
+      <div class="bar">
+        <button class="btn ghost small" type="button" data-el="selall">Pilih semua</button>
+        <button class="btn primary" type="button" data-el="render">Export Semua Terpilih</button>
+      </div>
+    </div>
+    <div class="scroll">
+      <p class="msg" data-el="msg" aria-live="polite"></p>
+      <div class="bar" style="margin-bottom:12px">
+        <div class="seg" data-el="filter" role="group" aria-label="Filter klip">
+          <button type="button" data-f="all" aria-pressed="true">Semua</button>
+          <button type="button" data-f="keep" aria-pressed="false">Dipilih</button>
+          <button type="button" data-f="off" aria-pressed="false">Dilewati</button>
+        </div>
+        <span class="grow" style="flex:1"></span>
+        <span class="hint" data-el="gcount"></span>
+      </div>
+      <div class="player" data-el="cplayer" hidden>
+        <video data-el="cvideo" controls playsinline preload="metadata" aria-label="Pratinjau klip"></video>
+        <div class="bar" style="margin-top:8px"><span class="hint" data-el="cplabel"></span><span class="grow" style="flex:1"></span><button class="btn ghost small" type="button" data-el="cclose">Tutup pratinjau</button></div>
+      </div>
+      <div class="cards" data-el="cards"></div>
+      <details class="panel pad" style="margin-top:16px">
+        <summary class="sum-t">Tambah klip sendiri</summary>
+        <form class="addclip" data-el="addform" novalidate>
+          <div class="field"><label for="ac-title">Judul</label><input class="input" id="ac-title" maxlength="200" placeholder="Tanpa judul" aria-label="Judul klip"></div>
+          <div class="field"><label for="ac-start">Mulai</label><input class="input mono" id="ac-start" required placeholder="1:05" aria-label="Waktu mulai klip" aria-describedby="ac-start-error"><p class="field-error" id="ac-start-error" aria-live="polite" hidden></p></div>
+          <div class="field"><label for="ac-end">Selesai</label><input class="input mono" id="ac-end" required placeholder="1:45" aria-label="Waktu akhir klip" aria-describedby="ac-end-error"><p class="field-error" id="ac-end-error" aria-live="polite" hidden></p></div>
+          <button class="btn" type="submit">Tambah</button>
+          <p class="msg" id="ac-message" aria-live="polite"></p>
+        </form>
+      </details>
+      <div class="section-t"><h2>Hasil Export</h2><span class="hint" data-el="rcount"></span></div>
+      <div class="renders" data-el="renders"></div>
+      <div class="player" data-el="player" hidden></div>
+      <div class="section-t"><h2>Brand Kit</h2><span class="hint">Logo, pembuka, dan penutup untuk project ini.</span></div>
+      <div class="panel pad stack brand-panel">
+        <div class="field"><label for="b-scope">Pakai pengaturan</label>
+          <select class="input" id="b-scope" data-el="bscope" style="max-width:320px">
+            <option value="global">Brand Kit utama</option>
+            <option value="custom">Khusus project ini</option>
+          </select>
+        </div>
+        <div data-el="branding"></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-preset-picker">
+  <div class="preset-picker" role="group"><div class="preset-tiles" data-el="tiles"></div></div>
+</template>
+
+<template id="t-editor">
+  <div class="view">
+    <!-- moved into the top bar on mount -->
+    <div class="tb-title" data-el="hmid">
+      <b data-el="title">Klip</b>
+      <div class="clip-nav" role="group" aria-label="Navigasi klip">
+        <button class="clip-nav-btn" type="button" data-el="clipPrev" aria-label="Klip sebelumnya" title="Klip sebelumnya"><svg class="bi" aria-hidden="true"><use href="#bi-chevron-left"/></svg></button>
+        <button class="clip-nav-pos" type="button" data-el="clipPos" title="Lihat daftar klip">Klip 1/1</button>
+        <button class="clip-nav-btn" type="button" data-el="clipNext" aria-label="Klip berikutnya" title="Klip berikutnya"><svg class="bi" aria-hidden="true"><use href="#bi-chevron-right"/></svg></button>
+      </div>
+      <select class="input clip-switch" data-el="clipSwitch" aria-label="Pindah klip"></select>
+      <span class="sub" data-el="sub"></span>
+      <button class="autosave-hint" type="button" data-el="autosaveHint"></button>
+      <a class="hint" data-el="brandnote" hidden></a>
+      <p class="msg" data-el="msg" aria-live="polite"></p>
+    </div>
+    <div class="tb-acts" data-el="hacts">
+      <div class="menu studio-more-menu">
+        <button class="ibtn studio-more-btn" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="Aksi klip lainnya" title="Aksi klip lainnya"><svg class="bi" aria-hidden="true"><use href="#bi-three-dots"/></svg></button>
+        <div class="menu-pop menu-pop-right" role="menu" aria-label="Aksi klip" hidden>
+          <button type="button" role="menuitem" data-el="saveNow" data-cmd="save"><svg class="bi" aria-hidden="true"><use href="#bi-bookmark-plus"/></svg><span>Simpan sekarang</span><kbd class="menu-kbd">Ctrl+S</kbd></button>
+          <button type="button" role="menuitem" data-el="dup" data-cmd="dup"><svg class="bi" aria-hidden="true"><use href="#bi-copy"/></svg><span>Gandakan klip</span></button>
+          <hr>
+          <button type="button" role="menuitem" data-el="resetPanes" data-cmd="panes"><svg class="bi" aria-hidden="true"><use href="#bi-arrows-angle-expand"/></svg><span>Atur ulang ukuran panel</span></button>
+        </div>
+      </div>
+      <button class="btn primary small tb-render" type="button" data-el="render"><svg class="bi" aria-hidden="true"><use href="#bi-box-arrow-up"/></svg>Ekspor</button>
+    </div>
+    <div class="ed" data-el="ed">
+      <aside class="ed-pane ed-left" data-el="pleft" aria-label="Konten">
+        <div class="inspector-dock" data-el="dock" role="tablist" aria-label="Alat editor"></div>
+        <div class="tabs icon-tabs" role="tablist" data-el="ltabs" aria-label="Konten">
+          <button role="tab" aria-selected="true" data-tab="words" id="tb-words" aria-controls="tp-words" title="Transkrip"><span>Transkrip</span></button>
+          <button role="tab" aria-selected="false" data-tab="text" id="tb-text" aria-controls="tp-text" tabindex="-1" title="Pembuka dan deskripsi"><span>Teks</span></button>
+          <button role="tab" aria-selected="false" data-tab="timing" id="tb-timing" aria-controls="tp-timing" tabindex="-1" title="Durasi"><span>Durasi</span></button>
+        </div>
+        <div class="tab" role="tabpanel" id="tp-words" aria-labelledby="tb-words" data-panel="words">
+          <div class="bar">
+            <span class="badge" data-el="wsource"></span>
+            <span class="grow" style="flex:1"></span>
+            <button class="btn ghost small" type="button" data-el="wreset" hidden>Kembali ke transkrip</button>
+          </div>
+          <div class="bar">
+            <button class="btn small" type="button" data-el="wadd">Tambah kata</button>
+            <button class="btn small" type="button" data-el="wfill">Lengkapi caption</button>
+          </div>
+          <p class="hint">Klik kata untuk mengedit teks, waktu, atau gaya. Lengkapi caption tidak menimpa editmu.</p>
+          <div class="stack wordpop" data-el="wedit" hidden>
+            <div class="bar wordpop-head"><b data-el="wtitle">Kata</b><button class="ibtn" type="button" data-el="wclose" aria-label="Tutup"><svg class="bi" aria-hidden="true"><use href="#bi-x-lg"/></svg></button></div>
+            <div class="stack wordpop-body">
+              <div class="field"><label for="w-text">Teks</label><input class="input" id="w-text" data-el="wtext" maxlength="80" spellcheck="false"><span class="hint">Spasi memisah &amp; membuat kata baru di posisi berikutnya.</span></div>
+              <div class="row">
+                <div class="field"><label for="w-start">Mulai (detik)</label><input class="input mono" id="w-start" type="number" step="any" min="0" data-el="wstart"></div>
+                <div class="field"><label for="w-end">Selesai (detik)</label><input class="input mono" id="w-end" type="number" step="any" min="0" data-el="wend"></div>
+              </div>
+              <div class="bar">
+                <button class="btn small" type="button" data-el="wsetstart">Mulai di posisi ini</button>
+                <button class="btn small" type="button" data-el="wsetend">Selesai di posisi ini</button>
+                <button class="btn small" type="button" data-el="wplay">Putar kata</button>
+              </div>
+              <div class="row">
+                <div class="field"><label for="w-color">Warna</label><input class="input" id="w-color" type="color" data-el="wcolor"></div>
+                <div class="field"><label for="w-size">Ukuran <span class="opt" data-el="wsizev"></span></label><input class="input" id="w-size" type="range" min="0.5" max="2" step="0.05" data-el="wsize"></div>
+              </div>
+              <div class="bar">
+                <label class="check"><input type="checkbox" data-el="wbold"> Tebal</label>
+                <span class="grow" style="flex:1"></span>
+                <button class="btn ghost small" type="button" data-el="wclear">Hapus gaya</button>
+                <button class="btn ghost small danger" type="button" data-el="wdel">Hapus kata</button>
+              </div>
+            </div>
+            <div class="wordpop-resize" data-el="wresize" aria-hidden="true"></div>
+          </div>
+          <div class="words" data-el="words"></div>
+        </div>
+
+        <div class="tab" role="tabpanel" id="tp-text" aria-labelledby="tb-text" data-panel="text" hidden>
+          <div class="field"><label for="h-text">Kalimat pembuka <span class="opt" data-el="hcount"></span></label>
+            <input class="input" id="h-text" data-el="htext" maxlength="120" placeholder="Kalimat pembuka singkat">
+          </div>
+          <div class="bar"><button class="btn small" type="button" data-el="hgen">Tulis ulang</button></div>
+          <p class="hint">Atur posisi, ukuran, warna, dan durasi pembuka di tab Hook.</p>
+          <div class="field"><label for="h-desc">Deskripsi unggahan <span class="opt" data-el="dcount"></span></label>
+            <textarea class="input" id="h-desc" data-el="desc" maxlength="2200" rows="5" placeholder="Deskripsi dan tagar untuk unggahan"></textarea>
+          </div>
+          <div class="bar">
+            <button class="btn small" type="button" data-el="dcopy">Salin</button>
+            <button class="btn small" type="button" data-el="dgen">Tulis ulang</button>
+          </div>
+        </div>
+
+        <div class="tab" role="tabpanel" id="tp-timing" aria-labelledby="tb-timing" data-panel="timing" hidden>
+          <div class="field"><label for="t-start">Mulai</label>
+            <div class="bar"><button class="btn small" type="button" data-nudge="start:-1">-1s</button><button class="btn small" type="button" data-nudge="start:-0.1">-0.1</button>
+              <input class="input mono" id="t-start" data-el="tstart" style="width:96px"><button class="btn small" type="button" data-nudge="start:0.1">+0.1</button><button class="btn small" type="button" data-nudge="start:1">+1s</button></div>
+          </div>
+          <div class="field"><label for="t-end">Selesai</label>
+            <div class="bar"><button class="btn small" type="button" data-nudge="end:-1">-1s</button><button class="btn small" type="button" data-nudge="end:-0.1">-0.1</button>
+              <input class="input mono" id="t-end" data-el="tend" style="width:96px"><button class="btn small" type="button" data-nudge="end:0.1">+0.1</button><button class="btn small" type="button" data-nudge="end:1">+1s</button></div>
+          </div>
+          <span class="hint" data-el="tlen"></span>
+          <div class="field"><label for="t-title">Judul</label><input class="input" id="t-title" data-el="ttitle" maxlength="200"></div>
+        </div>
+      </aside>
+      <div class="split split-v" data-split="l" role="separator" aria-orientation="vertical" aria-label="Ubah ukuran panel konten" tabindex="0"></div>
+      <section class="ed-pane stage" aria-label="Pratinjau">
+        <div class="pv-head">
+          <span class="pane-t">Pratinjau</span>
+          <label class="safe-control">Area aman <select class="input" data-el="safeZone"><option value="off">Nonaktif</option><option value="tiktok">TikTok</option><option value="reels">Reels</option><option value="shorts">Shorts</option></select></label>
+          <span class="hint mono" data-el="pvinfo"></span>
+          <span class="grow"></span>
+          <div class="seg" data-el="fmt" role="group" aria-label="Format pratinjau"></div>
+          <label class="sr" for="ed-lang">Bahasa takarir</label>
+          <select class="input pv-lang" id="ed-lang" data-el="lang"></select>
+          <span class="pv-tools">
+            <button class="ibtn" type="button" data-el="pvdual" aria-pressed="true" aria-label="Pratinjau ganda Edit dan Output" data-tip="Tampilan ganda (Edit &amp; Output)"><svg class="bi" aria-hidden="true"><use href="#bi-layout-split"/></svg></button>
+            <button class="ibtn" type="button" data-el="tsnap" aria-pressed="true" aria-label="Lekatkan ke kisi" title="Lekatkan ke kisi saat menyeret (tahan Alt untuk melewati)"><svg class="bi" aria-hidden="true"><use href="#bi-magnet"/></svg></button>
+            <span class="isel" title="Kisi panduan di pratinjau">
+              <label class="sr" for="t-grid">Kisi</label>
+              <select id="t-grid" data-el="tgrid"><option value="off">Tanpa kisi</option><option value="thirds">Sepertiga</option><option value="center">Tengah</option><option value="fine">Rapat</option></select></span>
+          </span>
+          <div class="guides" data-el="gwrap">
+            <button class="btn small" type="button" data-el="gbtn" aria-haspopup="true" aria-expanded="false" aria-controls="g-pop">Panduan</button>
+            <div class="pop" id="g-pop" data-el="gpop" role="dialog" aria-label="Pratinjau media sosial" hidden>
+              <b>Pratinjau video untuk media sosial</b>
+              <span class="hint">Tampilan dapat berbeda sesuai perangkat.</span>
+              <div class="pop-list" data-el="glist">
+                <button type="button" data-g="tiktok" aria-pressed="false"><svg class="bi" aria-hidden="true"><use href="#bi-tiktok"/></svg>TikTok<i class="tick"></i></button>
+                <button type="button" data-g="shorts" aria-pressed="false"><svg class="bi" aria-hidden="true"><use href="#bi-youtube"/></svg>YouTube Shorts<i class="tick"></i></button>
+                <button type="button" data-g="reels" aria-pressed="false"><svg class="bi" aria-hidden="true"><use href="#bi-instagram"/></svg>Instagram Reels<i class="tick"></i></button>
+                <hr>
+                <button type="button" data-g="none" aria-pressed="false">Tidak ada<i class="tick"></i></button>
+              </div>
+              <label class="check"><input type="checkbox" data-el="gzones"> Tampilkan area tertutup</label>
+            </div>
+          </div>
+        </div>
+        <div class="screen" data-el="screen">
+          <div class="pv-stage" data-el="pvstage">
+            <div class="pv-slot" data-el="editpane">
+              <span class="pv-badge" data-el="editbadge">Edit</span>
+              <div class="frame" data-el="frame">
+                <img data-el="bg" class="bg" alt="" decoding="async" aria-hidden="true" hidden>
+                <video data-el="video" playsinline preload="auto"></video>
+                <canvas class="sp-pane" data-el="spa" aria-hidden="true" hidden></canvas>
+                <canvas class="sp-pane" data-el="spb" aria-hidden="true" hidden></canvas>
+                <canvas class="sp-pane lay" data-el="lcv" aria-hidden="true" hidden></canvas>
+                <canvas class="tr-cv" data-el="trcv" aria-hidden="true" hidden></canvas>
+                <div class="ov-layer" data-el="ovl"><div class="tf-box ov-box" data-el="ovbox" hidden aria-hidden="true"><i class="fh" data-fh="nw"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="sw"></i></div></div>
+                <div class="cap" data-el="cap" aria-hidden="true"></div>
+                <div class="hook" data-el="hook" aria-hidden="true" hidden></div>
+                <img data-el="wm" class="wm" alt="" draggable="false" aria-hidden="true" hidden>
+                <div class="lay-dst" data-el="ldst" hidden></div>
+                <div class="split-dst" data-el="spdst" hidden></div>
+                <div class="free-dst" data-el="frdst" hidden></div>
+                <svg class="guide" data-el="guides" viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
+                <div class="safe-overlay" data-el="safeOverlay" aria-hidden="true"></div>
+              </div>
+            </div>
+            <div class="canvas-bar" data-el="canvasBar" hidden></div>
+            <div class="pv-slot" data-el="outpane">
+              <span class="pv-badge out" data-el="outbadge">Output</span>
+              <div class="frame frame-out" data-el="outframe" aria-label="Pratinjau hasil ekspor">
+                <img data-el="outbg" class="bg" alt="" decoding="async" aria-hidden="true" hidden>
+                <canvas class="out-cv" data-el="outcv" aria-hidden="true"></canvas>
+                <canvas class="tr-cv" data-el="outtrcv" aria-hidden="true" hidden></canvas>
+                <div class="ov-layer out-ovl" data-el="outovl" aria-hidden="true"></div>
+                <div class="cap" data-el="outcap" aria-hidden="true"></div>
+                <div class="hook" data-el="outhook" aria-hidden="true" hidden></div>
+                <img data-el="outwm" class="wm" alt="" draggable="false" aria-hidden="true" hidden>
+                <div class="tl-flash" data-el="outflash" hidden aria-hidden="true"></div>
+                <div class="tl-black" data-el="outblack" hidden aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+          <div class="fs-bar" data-el="fsbar">
+            <button class="ibtn" type="button" data-el="fsplay" aria-label="Putar" title="Putar (Spasi)"><svg class="bi" aria-hidden="true"><use href="#bi-play-fill"/></svg></button>
+            <button class="ibtn" type="button" data-el="fsback" aria-label="Mundur 5 detik" title="Mundur 5 detik"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-counterclockwise"/></svg></button>
+            <button class="ibtn" type="button" data-el="fsfwd" aria-label="Maju 5 detik" title="Maju 5 detik"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-clockwise"/></svg></button>
+            <span class="time" data-el="fstime">0:00 / 0:00</span>
+            <span class="rng"><input class="fs-seek" type="range" min="0" max="1" step="0.01" value="0" data-el="fsseek" aria-label="Posisi dalam klip"></span>
+            <div class="seg fs-mode" data-el="fsmode" role="group" aria-label="Mode layar penuh">
+              <button type="button" data-fsv="edit" aria-pressed="true">Edit</button>
+              <button type="button" data-fsv="output" aria-pressed="false">Output</button>
+            </div>
+            <button class="ibtn" type="button" data-el="fsexit" aria-label="Keluar layar penuh" title="Keluar layar penuh (F atau Esc)"><svg class="bi" aria-hidden="true"><use href="#bi-fullscreen-exit"/></svg></button>
+          </div>
+        </div>
+        <div class="transport">
+          <span class="time" data-el="time">0:00 / 0:00</span>
+          <div class="tp-mid">
+            <button class="ibtn" type="button" data-el="tpstart" aria-label="Ke awal" title="Ke awal (Home)"><svg class="bi" aria-hidden="true"><use href="#bi-skip-start-fill"/></svg></button>
+            <button class="ibtn" type="button" data-el="tpprev" aria-label="Frame sebelumnya" title="Frame sebelumnya (,)"><svg class="bi" aria-hidden="true"><use href="#bi-chevron-left"/></svg></button>
+            <button class="btn primary tp-play" type="button" data-el="play" aria-label="Putar"><svg class="bi" aria-hidden="true"><use href="#bi-play-fill"/></svg>Putar</button>
+            <button class="ibtn" type="button" data-el="tpnext" aria-label="Frame berikutnya" title="Frame berikutnya (.)"><svg class="bi" aria-hidden="true"><use href="#bi-chevron-right"/></svg></button>
+            <button class="ibtn" type="button" data-el="tpend" aria-label="Ke akhir" title="Ke akhir (End)"><svg class="bi" aria-hidden="true"><use href="#bi-skip-end-fill"/></svg></button>
+          </div>
+          <span class="tp-end">
+            <button class="btn ghost small tp-mute" type="button" data-el="mute" aria-pressed="false">Bisukan</button>
+            <div class="fs-wrap" data-el="fswrap">
+              <button class="ibtn" type="button" data-el="fs" aria-label="Layar penuh" aria-haspopup="true" aria-expanded="false" title="Layar penuh (F)"><svg class="bi" aria-hidden="true"><use href="#bi-fullscreen"/></svg></button>
+              <div class="pop fs-pop" data-el="fspop" role="menu" aria-label="Pilih layar penuh" hidden>
+                <button type="button" role="menuitem" data-fs-pick="edit" aria-pressed="true">Layar penuh Edit</button>
+                <button type="button" role="menuitem" data-fs-pick="output" aria-pressed="false">Layar penuh Output</button>
+              </div>
+            </div>
+          </span>
+        </div>
+      </section>
+      <div class="split split-v" data-split="r" role="separator" aria-orientation="vertical" aria-label="Ubah ukuran pengaturan" tabindex="0"></div>
+      <aside class="ed-pane ed-right" aria-label="Pengaturan klip">
+        <div class="inspector-tabs">
+        <button class="ibtn tab-arrow tab-back" type="button" data-el="rtabback" aria-label="Geser tab ke kiri" hidden><svg class="bi" aria-hidden="true"><use href="#bi-chevron-left"/></svg></button>
+        <div class="tabs" role="tablist" data-el="rtabs" aria-label="Pengaturan klip">
+          <button role="tab" aria-selected="false" data-tab="layout" id="tb-layout" aria-controls="tp-layout" tabindex="-1">Tata letak</button>
+          <button role="tab" aria-selected="true" data-tab="style" id="tb-style" aria-controls="tp-style">Takarir</button>
+          <button role="tab" aria-selected="false" data-tab="crop" id="tb-crop" aria-controls="tp-crop" tabindex="-1">Gambar</button>
+          <button role="tab" aria-selected="false" data-tab="hook" id="tb-hook" aria-controls="tp-hook" tabindex="-1">Hook</button>
+          <button role="tab" aria-selected="false" data-tab="brand" id="tb-brand" aria-controls="tp-brand" tabindex="-1">Brand</button>
+          <button role="tab" aria-selected="false" data-tab="ov" id="tb-ov" aria-controls="tp-ov" tabindex="-1">Lapisan</button>
+          <button role="tab" aria-selected="false" data-tab="seg" id="tb-seg" aria-controls="tp-seg" tabindex="-1">Segmen</button>
+        </div>
+        <button class="ibtn tab-arrow tab-next" type="button" data-el="rtabnext" aria-label="Geser tab ke kanan" hidden><svg class="bi" aria-hidden="true"><use href="#bi-chevron-right"/></svg></button>
+        </div>
+        <h2 class="inspector-title" data-el="inspectorTitle">Takarir</h2>
+        <div class="tab" role="tabpanel" id="tp-layout" aria-labelledby="tb-layout" data-panel="layout" hidden>
+          <h3>Tata letak siap pakai</h3><p class="hint">Pilih susunan gambar untuk klip ini. Semua layout bisa langsung diedit di pratinjau Edit.</p>
+          <div class="layout-tiles" data-el="layoutTemplates"></div>
+          <label class="check"><input type="checkbox" data-el="detectFaces"> Deteksi &amp; lacak wajah otomatis</label>
+          <p class="hint">Mengunci wajah tiap panel dan mengikutinya frame demi frame.</p>
+          <div class="field" data-el="ltrackQuickWrap" hidden>
+            <span class="label">Pelacakan wajah per panel</span>
+            <div class="ltrack" data-el="ltrackQuick"></div>
+            <span class="hint">Arahkan kotak panel ke wajah target pada frame saat ini, lalu klik Kunci &amp; lacak.</span>
+          </div>
+          <button class="btn small" type="button" data-el="layoutCustomize">Atur detail panel &amp; gerakan</button>
+          <p class="hint" data-el="captionAnchor"></p><p class="msg" data-el="layoutmsg" aria-live="polite"></p>
+        </div>
+        <div class="tab" role="tabpanel" id="tp-style" aria-labelledby="tb-style" data-panel="style">
+          <div class="field"><label for="s-scope">Terapkan ke</label>
+            <select class="input" id="s-scope" data-el="scope"><option value="project">Semua klip dalam project</option><option value="clip">Klip ini saja</option></select>
+          </div>
+          <div data-el="captionpresets"></div>
+          <div class="row">
+            <div class="field"><label for="s-font">Font</label><select class="input" id="s-font" data-s="font"></select></div>
+            <div class="field"><label for="s-anim">Animasi</label>
+              <select class="input" id="s-anim" data-s="animation">
+                <option value="none">Tidak ada</option><option value="pop">Muncul</option><option value="bounce">Pantul</option><option value="slam">Hentak</option>
+                <option value="zoom">Perbesar</option><option value="fade">Pudar</option><option value="rise">Naik</option><option value="slide_left">Geser Kiri</option>
+                <option value="slide_right">Geser Kanan</option><option value="blur_in">Fokus Blur</option><option value="shake">Guncang</option><option value="glow_pulse">Pijar Denyut</option>
+                <option value="type">Per kata</option><option value="typewriter">Mesin tik</option>
+              </select>
+            </div>
+          </div>
+          <div class="colors">
+            <div class="field"><label for="s-color">Teks</label><input class="input" id="s-color" type="color" data-s="color"></div>
+            <div class="field"><label for="s-active">Aktif</label><input class="input" id="s-active" type="color" data-s="active_color"></div>
+            <div class="field"><label for="s-oc">Garis tepi</label><input class="input" id="s-oc" type="color" data-s="outline_color"></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="s-active-mode">Kata aktif</label><select class="input" id="s-active-mode" data-s="active_mode"><option value="none">Tidak ada</option><option value="color">Warna</option><option value="box">Kotak sorot</option></select></div>
+            <label class="check"><input type="checkbox" data-s="fill"> Isi teks</label>
+          </div>
+          <div class="field"><label for="s-size">Ukuran <span class="opt" data-v="size"></span></label><input class="input" id="s-size" type="range" min="30" max="200" data-s="size"></div>
+          <div class="row">
+            <div class="field"><label for="s-outline">Garis tepi <span class="opt" data-v="outline"></span></label><input class="input" id="s-outline" type="range" min="0" max="20" data-s="outline"></div>
+            <div class="field"><label for="s-shadow">Bayangan <span class="opt" data-v="shadow"></span></label><input class="input" id="s-shadow" type="range" min="0" max="12" data-s="shadow"></div>
+          </div>
+          <div class="field"><label for="s-shadow-blur">Kehalusan bayangan <span class="opt" data-v="shadow_blur"></span></label><input class="input" id="s-shadow-blur" type="range" min="0" max="10" step="0.5" data-s="shadow_blur"></div>
+          <div class="row">
+            <div class="field"><label for="s-x">Horizontal <span class="opt" data-v="x"></span></label><input class="input" id="s-x" type="range" min="0.05" max="0.95" step="0.01" data-s="x"></div>
+            <div class="field"><label for="s-pos">Vertikal <span class="opt" data-v="position"></span></label><input class="input" id="s-pos" type="range" min="0.05" max="0.95" step="0.01" data-s="position"></div>
+          </div>
+          <p class="hint">Geser caption di pratinjau untuk memindahkan. Tarik sudutnya untuk mengubah ukuran.</p>
+          <div class="bar"><span class="hint" data-el="stylescope" aria-live="polite"></span><button class="btn ghost small" type="button" data-el="stylesclear" hidden title="Hapus gaya jumlah kata, kapital, dan tebal">Hapus gaya</button><button class="btn ghost small" type="button" data-el="stylesdeselect" hidden>Batal pilih</button></div>
+          <div class="field"><label for="s-max">Kata per baris <span class="opt" data-v="max_words"></span></label><input class="input" id="s-max" type="range" min="1" max="6" data-s="max_words"></div>
+          <div class="field"><label for="s-gap">Jeda antar frasa (detik) <span class="opt" data-v="phrase_gap"></span></label><input class="input" id="s-gap" type="range" min="0.2" max="2" step="0.05" data-s="phrase_gap"></div>
+          <div class="bar">
+            <label class="check"><input type="checkbox" data-s="bold"> Tebal</label>
+          </div>
+          <div class="field"><span class="label" id="case-label">Kapitalisasi</span><div class="seg" data-el="stylecase" role="group" aria-labelledby="case-label"><button type="button" data-case="as" aria-pressed="true">Sesuai ucapan</button><button type="button" data-case="lower" aria-pressed="false" aria-label="Huruf kecil">aa</button><button type="button" data-case="upper" aria-pressed="false" aria-label="Huruf besar">AA</button><button type="button" data-case="title" aria-pressed="false" aria-label="Kapital tiap kata">Aa</button></div></div>
+          <button class="btn ghost small" type="button" data-el="resetclip" hidden>Pakai gaya project</button>
+        </div>
+
+        <div class="tab" role="tabpanel" id="tp-crop" aria-labelledby="tb-crop" data-panel="crop" hidden>
+          <div class="field"><span class="label" id="crop-l">Mode</span>
+            <div class="seg seg-grid" data-el="mode" role="group" aria-labelledby="crop-l">
+              <button type="button" data-mode="blur">Buram</button><button type="button" data-mode="center">Tengah</button>
+              <button type="button" data-mode="face">Wajah</button><button type="button" data-mode="manual">Manual</button>
+              <button type="button" data-mode="split">Terbagi</button>
+              <button type="button" data-mode="free">Bebas</button>
+              <button type="button" data-mode="layout">Tata letak</button>
+              <button type="button" data-mode="transform">Transformasi</button>
+            </div>
+          </div>
+          <p class="hint" data-el="crophint"></p>
+          <div class="stack" data-el="clayout" hidden>
+            <div class="ltpl" data-el="ltpl" role="group" aria-label="Template bingkai"></div>
+            <div class="kvs">
+              <div class="kv"><span id="l-mo">Gerakan</span>
+                <span class="kv-val"><span class="seg" data-el="lmo" role="group" aria-labelledby="l-mo"><button type="button" data-v="none">Tidak ada</button><button type="button" data-v="zoom_in">Perbesar</button><button type="button" data-v="zoom_out">Perkecil</button><button type="button" data-v="pan_left">Geser kiri</button><button type="button" data-v="pan_right">Geser kanan</button><button type="button" data-v="pulse">Denyut</button></span></span></div>
+            </div>
+            <div class="field"><span class="label">Preset saya</span>
+              <div class="lpresets" data-el="lpresets"><span class="hint">Memuat</span></div>
+              <button class="btn" type="button" data-el="lsave">Simpan preset</button>
+            </div>
+            <p class="hint" data-el="lfmt" hidden>Panel mengikuti format pratinjau. Format ekspor lain memakai penempatan masing-masing.</p>
+            <div class="sp-pick" data-el="lpick">
+              <canvas data-el="lcan" aria-hidden="true"></canvas>
+              <div class="sp-rect" data-l="0" tabindex="0" aria-label="Area sumber A. Panah memindah, Shift dan panah mengubah ukuran."><span>A</span><i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i></div>
+              <div class="sp-rect" data-l="1" tabindex="0" aria-label="Area sumber B. Panah memindah, Shift dan panah mengubah ukuran."><span>B</span><i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i></div>
+              <div class="sp-rect" data-l="2" tabindex="0" aria-label="Area sumber C. Panah memindah, Shift dan panah mengubah ukuran."><span>C</span><i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i></div>
+              <div class="sp-rect" data-l="3" tabindex="0" aria-label="Area sumber D. Panah memindah, Shift dan panah mengubah ukuran."><span>D</span><i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i></div>
+            </div>
+            <button class="btn" type="button" data-el="lfaces" hidden>Atur wajah otomatis</button>
+            <div class="bar" data-el="lpaneActs"><button class="btn small" type="button" data-el="laddpane">+ Tambah panel</button><button class="btn small" type="button" data-el="lpanedown" title="Pindah panel aktif ke belakang panel lain">Ke belakang</button><button class="btn small" type="button" data-el="lpaneup" title="Pindah panel aktif ke depan panel lain">Ke depan</button></div>
+            <div class="field"><span class="label">Pelacakan wajah</span>
+              <div class="ltrack" data-el="ltrack"></div>
+              <span class="hint">Kunci wajah/karakter pada kotak sumber di frame saat ini agar panel terus mengikuti target tanpa berpindah.</span>
+            </div>
+            <div class="kvs">
+              <div class="kv"><span id="l-bg">Latar</span>
+                <span class="kv-val"><span class="seg" data-el="lbg" role="group" aria-labelledby="l-bg"><button type="button" data-v="blur">Buram</button><button type="button" data-v="blur_dark">Buram gelap</button><button type="button" data-v="black">Hitam</button><button type="button" data-v="color">Warna</button></span><input class="input" type="color" data-el="lcolor" aria-label="Warna latar"></span></div>
+              <label class="kv" data-el="lratiowrap" hidden><span>Rasio atas / bawah</span><input class="input" type="range" min="0.2" max="0.8" step="0.01" data-el="lratio"><b data-el="lratiov"></b></label>
+              <label class="kv"><span>Jarak</span><input class="input" type="range" min="0" max="80" step="1" data-el="lgap"><b data-el="lgapv"></b></label>
+              <label class="kv"><span>Sudut</span><input class="input" type="range" min="0" max="120" step="1" data-el="lrad"><b data-el="lradv"></b></label>
+              <label class="kv"><span>Garis tepi</span><input class="input" type="range" min="0" max="20" step="1" data-el="lbor"><b data-el="lborv"></b></label>
+              <label class="kv"><span>Warna tepi</span><span class="kv-val"><input class="input" type="color" data-el="lbc"></span></label>
+            </div>
+          </div>
+          <div class="stack" data-el="cfree" hidden>
+            <div class="sp-pick free" data-el="fpick">
+              <canvas data-el="fcan" aria-hidden="true"></canvas>
+              <div class="sp-rect" data-r="free" tabindex="0" aria-label="Area gambar. Panah memindah, Shift dan panah mengubah ukuran."><span>Gambar</span>
+                <i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i>
+                <i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i>
+              </div>
+            </div>
+            <div class="row">
+              <div class="field"><label for="f-preset">Rasio</label>
+                <select class="input" id="f-preset" data-el="fpreset">
+                  <option value="">Bebas</option><option value="9:16">9:16</option><option value="1:1">1:1</option>
+                  <option value="4:5">4:5</option><option value="16:9">16:9</option>
+                </select>
+              </div>
+              <label class="check"><input type="checkbox" data-el="flock"> Kunci rasio</label>
+            </div>
+            <div class="row">
+              <div class="field"><label for="f-w">Lebar %</label><input class="input mono" id="f-w" data-el="fw" type="number" min="5" max="100" step="any"></div>
+              <div class="field"><label for="f-h">Tinggi %</label><input class="input mono" id="f-h" data-el="fh" type="number" min="5" max="100" step="any"></div>
+            </div>
+            <div class="row">
+              <div class="field"><label for="f-x">X %</label><input class="input mono" id="f-x" data-el="fx" type="number" min="0" max="95" step="any"></div>
+              <div class="field"><label for="f-y">Y %</label><input class="input mono" id="f-y" data-el="fy" type="number" min="0" max="95" step="any"></div>
+            </div>
+            <button class="btn" type="button" data-el="freset">Atur ulang</button>
+          </div>
+          <div class="stack" data-el="csplit" hidden>
+            <div class="sp-pick" data-el="spick">
+              <canvas data-el="spcan" aria-hidden="true"></canvas>
+              <div class="sp-rect" data-r="a" tabindex="0" aria-label="Area sumber A. Panah memindah, Shift dan panah mengubah ukuran."><span>A Kamera</span><i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i></div>
+              <div class="sp-rect" data-r="b" tabindex="0" aria-label="Area sumber B. Panah memindah, Shift dan panah mengubah ukuran."><span>B Gim</span><i class="fh" data-fh="nw"></i><i class="fh" data-fh="n"></i><i class="fh" data-fh="ne"></i><i class="fh" data-fh="e"></i><i class="fh" data-fh="se"></i><i class="fh" data-fh="s"></i><i class="fh" data-fh="sw"></i><i class="fh" data-fh="w"></i></div>
+            </div>
+            <label class="check"><input type="checkbox" data-el="splock" checked> Samakan bentuk area dengan panel</label>
+            <p class="hint" data-el="spfmt" hidden>Area mengikuti format saat ini; format lain mungkin memotong kamera.</p>
+            <div class="field"><label for="sp-ratio">Rasio panel (Atas / Bawah) <span class="opt" data-el="spratiov"></span></label><input class="input" id="sp-ratio" type="range" min="0.2" max="0.8" step="0.01" data-el="spratio"></div>
+            <div class="bar">
+              <button class="btn" type="button" data-el="spswap" aria-pressed="false">Tukar panel</button>
+              <button class="btn" type="button" data-el="spreset">Atur ulang</button>
+            </div>
+            <div class="field"><span class="label">Preset saya</span>
+              <div class="lpresets" data-el="sppresets"><span class="hint">Memuat</span></div>
+              <button class="btn" type="button" data-el="spsave">Simpan preset</button>
+            </div>
+          </div>
+          <div class="stack" data-el="cstd">
+          <button class="btn" type="button" data-el="track">Lacak wajah otomatis</button>
+          <div class="field"><label for="c-x">Posisi gambar saat ini <span class="opt" data-el="cxv"></span></label><input class="input" id="c-x" type="range" min="0" max="1" step="0.005" data-el="cx"></div>
+          <div class="row">
+            <div class="field"><label for="c-zoom">Zoom <span class="opt" data-el="czoomv"></span></label><input class="input" id="c-zoom" type="range" min="1" max="4" step="0.05" data-el="czoom"></div>
+            <div class="field"><label for="c-y">Vertikal <span class="opt" data-el="cyv"></span></label><input class="input" id="c-y" type="range" min="0" max="1" step="0.01" data-el="cy"></div>
+          </div>
+          <div class="bar">
+            <button class="btn" type="button" data-el="kfadd">Tambah titik gerak</button>
+            <button class="btn danger" type="button" data-el="kfdel" disabled>Hapus titik gerak</button>
+          </div>
+          <p class="hint">Seret area gambar atau pratinjau. Posisi dan zoom mengikuti titik gerak. Seret diamond di timeline untuk mengubah waktunya.</p>
+          <span class="hint" data-el="kfcount"></span>
+          </div>
+        </div>
+
+        <div class="tab" role="tabpanel" id="tp-hook" aria-labelledby="tb-hook" data-panel="hook" hidden>
+          <label class="brand-head"><input type="checkbox" class="sw" data-el="hon"><span><b>Tampilkan teks pembuka</b><span class="hint">Tampil pada detik awal. Berlaku untuk project ini.</span></span></label>
+          <div data-el="hookpresets"></div>
+          <div class="colors">
+            <div class="field"><label for="h-font">Font</label><select class="input" id="h-font" data-h="font"></select></div>
+            <div class="field"><label for="h-color">Teks</label><input class="input" id="h-color" type="color" data-h="color"></div>
+            <div class="field"><label for="h-box">Kotak</label><input class="input" id="h-box" type="color" data-h="box"></div>
+          </div>
+          <div class="field"><span class="label" id="h-shape-l">Bentuk</span>
+            <div class="seg" data-el="hshape" role="group" aria-labelledby="h-shape-l">
+              <button type="button" data-shape="box">Kotak</button><button type="button" data-shape="outline">Garis tepi</button><button type="button" data-shape="none">Polos</button>
+              <button type="button" data-shape="sticker">Stiker</button><button type="button" data-shape="banner">Banner</button><button type="button" data-shape="bubble">Balon</button><button type="button" data-shape="marker">Penanda</button><button type="button" data-shape="pill">Pil</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="h-size">Ukuran <span class="opt" data-hv="size"></span></label><input class="input" id="h-size" type="range" min="20" max="200" step="1" data-h="size"></div>
+            <div class="field"><label for="h-op">Opasitas kotak <span class="opt" data-hv="box_opacity"></span></label><input class="input" id="h-op" type="range" min="0" max="1" step="0.01" data-h="box_opacity"></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="h-y">Vertikal <span class="opt" data-hv="y"></span></label><input class="input" id="h-y" type="range" min="0" max="1" step="0.01" data-h="y"></div>
+            <div class="field"><label for="h-dur">Detik <span class="opt" data-hv="duration"></span></label><input class="input" id="h-dur" type="range" min="0.5" max="10" step="0.1" data-h="duration"></div>
+          </div>
+          <p class="hint">Geser teks pembuka di pratinjau. Gaya dipakai semua klip dalam project ini.</p>
+          <div class="field"><label for="h-tilt">Kemiringan <span class="opt" data-hv="tilt"></span></label><input class="input" id="h-tilt" type="range" min="-15" max="15" step="0.5" data-h="tilt"></div>
+        </div>
+
+        <div class="tab" role="tabpanel" id="tp-brand" aria-labelledby="tb-brand" data-panel="brand" hidden>
+          <div data-el="brandbox"></div>
+        </div>
+
+        <div class="tab" role="tabpanel" id="tp-ov" aria-labelledby="tb-ov" data-panel="ov" hidden>
+          <p class="hint" data-el="ovnone">Pilih Tambah di timeline untuk memasukkan teks, gambar, atau video. Klik lapisan untuk mengubahnya.</p>
+          <div class="stack" data-el="ovform" hidden>
+            <b class="ov-name" data-el="ovname"></b>
+            <div class="bar" data-el="ovstale" hidden><span class="badge run">Perlu diperbarui</span><button class="btn small" type="button" data-el="ovrebuild">Buat ulang</button><span class="hint">Batas atau potongan klip berubah.</span></div>
+            <div class="stack" data-el="ovtextg">
+              <div class="field"><label for="ov-text">Teks</label><input class="input" id="ov-text" data-el="ovtxt" maxlength="200"></div>
+              <div class="field"><label for="ov-color">Warna</label><input class="input" id="ov-color" type="color" data-el="ovcolor"></div>
+              <div class="field"><label for="ov-size">Ukuran</label><input class="input" id="ov-size" type="range" min="8" max="500" step="1" data-el="ovsize"></div>
+            </div>
+            <div class="field" data-el="ovwg"><label for="ov-w">Lebar</label><input class="input" id="ov-w" type="range" min="0.02" max="1" step="0.01" data-el="ovw"></div>
+            <div class="row">
+              <div class="field"><label for="ov-start">Mulai</label><input class="input mono" id="ov-start" data-el="ovstart"></div>
+              <div class="field"><label for="ov-end">Selesai</label><input class="input mono" id="ov-end" data-el="ovend"></div>
+            </div>
+            <div class="field"><label for="ov-op">Opasitas</label><input class="input" id="ov-op" type="range" min="0" max="1" step="0.01" data-el="ovop"></div>
+            <div class="stack" data-el="ovvidg">
+              <div class="field"><label for="ov-in">Putar dari (detik dalam file)</label><input class="input mono" id="ov-in" type="number" min="0" max="86400" step="any" data-el="ovsrcin"></div>
+              <div class="field"><label for="ov-vol">Volume</label><input class="input" id="ov-vol" type="range" min="0" max="2" step="0.05" data-el="ovvol"></div>
+              <label class="check"><input type="checkbox" data-el="ovmute"> Bisukan</label>
+            </div>
+            <div class="bar">
+              <button class="btn small" type="button" data-el="ovup">Ke depan</button>
+              <button class="btn small" type="button" data-el="ovdown">Ke belakang</button>
+              <button class="btn small danger" type="button" data-el="ovdel">Hapus</button>
+            </div>
+            <p class="hint">Seret lapisan di pratinjau untuk memindah, atau sudutnya untuk mengubah ukuran. Urutan lapisan mengikuti timeline.</p>
+          </div>
+        </div>
+        <div class="tab" role="tabpanel" id="tp-seg" aria-labelledby="tb-seg" data-panel="seg" hidden>
+          <p class="hint" data-el="segnone">Klik potongan video atau audio di timeline bawah untuk mengatur kecepatan, efek, volume, atau transisi.</p>
+          <div class="stack" data-el="segform" hidden>
+            <b class="ov-name" data-el="segname"></b>
+            <div class="field"><label for="seg-speed">Kecepatan <output data-el="segspeedv"></output></label><input class="input" id="seg-speed" type="range" min="0.5" max="2" step="0.05" data-el="segspeed"></div>
+            <div class="seg-presets" data-el="segpresets" role="group" aria-label="Pilihan kecepatan"></div>
+            <div class="field"><span class="label">Efek</span><div class="seg-fx" data-el="segfx" role="group" aria-label="Efek"></div></div>
+            <div class="field"><label for="seg-vol">Volume <output data-el="segvolv"></output></label><input class="input" id="seg-vol" type="range" min="0" max="2" step="0.05" data-el="segvol"></div>
+            <label class="check"><input type="checkbox" data-el="segmute"> Bisukan suara segmen</label>
+            <div class="bar">
+              <button class="btn small" type="button" data-el="segdetach"><svg class="bi" aria-hidden="true"><use href="#bi-music-note-beamed"/></svg>Pisah Audio</button>
+              <button class="btn small danger" type="button" data-el="segdel"><svg class="bi" aria-hidden="true"><use href="#bi-trash"/></svg>Hapus segmen</button>
+            </div>
+            <div class="stack" data-el="segtrg" hidden>
+              <span class="label">Transisi ke segmen berikutnya</span>
+              <div class="seg-fx" data-el="segtr" role="group" aria-label="Transisi"></div>
+              <div class="field"><label for="seg-trd">Durasi <output data-el="segtrdv"></output></label><input class="input" id="seg-trd" type="range" min="0.1" max="2" step="0.05" data-el="segtrd"></div>
+            </div>
+          </div>
+          <div class="stack" data-el="audform" hidden>
+            <b class="ov-name" data-el="audname">Klip audio</b>
+            <div class="field"><label for="aud-vol">Volume <output data-el="audvolv"></output></label><input class="input" id="aud-vol" type="range" min="0" max="2" step="0.05" data-el="audvol"></div>
+            <div class="field"><label for="aud-speed">Kecepatan <output data-el="audspeedv"></output></label><input class="input" id="aud-speed" type="range" min="0.5" max="2" step="0.05" data-el="audspeed"></div>
+            <div class="seg-presets" data-el="audpresets" role="group" aria-label="Pilihan kecepatan audio"></div>
+            <div class="row">
+              <div class="field"><label for="aud-start">Mulai di timeline <span class="opt">(dtk)</span></label><input class="input mono" id="aud-start" type="number" min="0" step="0.05" data-el="audstart"></div>
+              <div class="field"><span class="label">Durasi</span><span class="hint mono" data-el="auddur"></span></div>
+            </div>
+            <div class="bar">
+              <button class="btn small" type="button" data-el="audsplit"><svg class="bi" aria-hidden="true"><use href="#bi-scissors"/></svg>Belah</button>
+              <button class="btn small" type="button" data-el="auddup"><svg class="bi" aria-hidden="true"><use href="#bi-copy"/></svg>Gandakan</button>
+              <button class="btn small danger" type="button" data-el="auddel"><svg class="bi" aria-hidden="true"><use href="#bi-trash"/></svg>Hapus</button>
+            </div>
+            <p class="hint">Seret klip di track Audio untuk memindah bebas, tarik tepi untuk memotong, atau seret ke bawah untuk track audio baru.</p>
+          </div>
+          <div class="stack aud-main-tools" data-el="audmain">
+            <span class="label">Audio &amp; SFX cepat</span>
+            <div class="bar">
+              <button class="btn small" type="button" data-el="audfadein">Fade In 0.5 dtk</button>
+              <button class="btn small" type="button" data-el="audfadeout">Fade Out 0.5 dtk</button>
+              <button class="btn small" type="button" data-el="audenvreset">Atur ulang volume</button>
+            </div>
+            <div class="bar">
+              <button class="btn small" type="button" data-el="audaddtrack"><svg class="bi" aria-hidden="true"><use href="#bi-plus-lg"/></svg>Track Audio Baru</button>
+              <button class="btn small" type="button" data-el="audopensfx"><svg class="bi" aria-hidden="true"><use href="#bi-volume-up-fill"/></svg>Efek Suara (SFX)</button>
+            </div>
+            <p class="hint">Klik ganda pada gelombang audio di timeline untuk menambah atau mengedit titik volume.</p>
+          </div>
+        </div>
+      </aside>
+      <div class="split split-h" data-split="t" role="separator" aria-orientation="horizontal" aria-label="Ubah tinggi timeline" tabindex="0"></div>
+      <section class="ed-pane ed-tl" aria-label="Timeline">
+        <div class="tl-bar">
+          <div class="tl-tools" data-tools="edit" role="group" aria-label="Edit">
+            <button class="ibtn" type="button" data-el="tsplit" aria-label="Belah di posisi putar (S)" data-tip="Belah (S)"><svg class="bi" aria-hidden="true"><use href="#bi-scissors"/></svg></button>
+            <button class="ibtn" type="button" data-el="tcut" aria-label="Hapus bagian terpilih (Delete)" data-tip="Hapus (Delete)" disabled><svg class="bi" aria-hidden="true"><use href="#bi-trash"/></svg></button>
+            <button class="btn small" type="button" data-el="trestore" title="Pulihkan bagian terhapus" disabled>Pulihkan</button>
+          </div>
+          <div class="tl-tools" data-tools="arrange" role="group" aria-label="Susun"></div>
+          <div class="tl-tools" data-tools="tracks" role="group" aria-label="Track">
+          <span class="ov-add" data-el="ovwrap">
+            <button class="ibtn" type="button" data-el="ovadd" aria-haspopup="true" aria-expanded="false" aria-controls="ov-pop" aria-label="Tambah lapisan" data-tip="Tambah lapisan"><svg class="bi" aria-hidden="true"><use href="#bi-plus-lg"/></svg></button>
+            <div class="pop ov-pop" id="ov-pop" data-el="ovpop" hidden>
+              <div class="pop-list" data-el="ovlist">
+                <button type="button" data-add="text">Teks</button>
+                <button type="button" data-add="image">Gambar</button>
+                <button type="button" data-add="video"><svg class="bi" aria-hidden="true"><use href="#bi-film"/></svg>Video (PiP)</button>
+                <button type="button" data-add="cutout"><svg class="bi" aria-hidden="true"><use href="#bi-person-bounding-box"/></svg>Hapus latar (area terpilih)</button>
+                <hr>
+                <button type="button" data-add="detach-audio"><svg class="bi" aria-hidden="true"><use href="#bi-music-note-beamed"/></svg>Pisah Audio ke Track</button>
+                <button type="button" data-add="audio-track"><svg class="bi" aria-hidden="true"><use href="#bi-soundwave"/></svg>Track Audio Baru</button>
+                <button type="button" data-add="sfx-panel"><svg class="bi" aria-hidden="true"><use href="#bi-volume-up-fill"/></svg>Efek Suara (SFX)</button>
+              </div>
+              <span class="hint" data-el="ovlim" hidden></span>
+            </div>
+          </span>
+          <button class="ibtn" id="tl-more-button" type="button" aria-expanded="false" aria-controls="tl-more" aria-label="Alat timeline lainnya" data-tip="Alat lainnya"><svg class="bi" aria-hidden="true"><use href="#bi-three-dots"/></svg></button>
+          </div>
+          <div class="tl-tools tl-zoom" data-tools="zoom" role="group" aria-label="Zoom timeline">
+            <button class="ibtn" type="button" data-el="tzout" aria-label="Perkecil timeline" data-tip="Perkecil timeline"><svg class="bi" aria-hidden="true"><use href="#bi-zoom-out"/></svg></button>
+            <input class="input tl-zoomr" type="range" min="1" max="24" step="0.1" value="1" data-el="tzoom" aria-label="Zoom timeline (Ctrl + roda mouse)">
+            <button class="ibtn" type="button" data-el="tzin" aria-label="Perbesar timeline" data-tip="Perbesar timeline"><svg class="bi" aria-hidden="true"><use href="#bi-zoom-in"/></svg></button>
+            <button class="ibtn" type="button" data-el="tfit" aria-label="Tampilkan seluruh klip" data-tip="Pas ke layar"><svg class="bi" aria-hidden="true"><use href="#bi-arrows-angle-expand"/></svg></button>
+          </div>
+        </div>
+        <div class="pop tl-more" id="tl-more" role="group" aria-label="Alat timeline lainnya" hidden></div>
+        <div class="tl">
+          <div class="tl-heads" data-el="tlheads"><div class="tl-head-inner" data-el="tlheadinner"><span class="tl-rh" aria-hidden="true"></span><div class="tl-head"><i class="tl-grip" aria-hidden="true"></i><span class="tl-tname">Teks</span><span class="tl-hbtns"></span></div><div class="tl-head"><i class="tl-grip" aria-hidden="true"></i><span class="tl-tname">Hook</span><span class="tl-hbtns"></span></div><div class="tl-head"><i class="tl-grip" aria-hidden="true"></i><span class="tl-tname">Logo</span><span class="tl-hbtns"></span></div><div class="tl-ovh" data-el="tovh" role="list" aria-label="Lapisan, paling atas dahulu"></div><div class="tl-head tl-vh"><i class="tl-grip" aria-hidden="true"></i><span class="tl-tname">Video</span><span class="tl-hbtns"></span></div><div class="tl-head tl-ah"><i class="tl-grip" aria-hidden="true"></i><span class="tl-tname">Audio</span><span class="tl-hbtns"></span></div></div>
+          </div>
+          <div class="tl-scroll" data-el="tlscroll">
+            <div class="tl-inner" data-el="tlinner">
+              <div class="tl-ruler" data-el="timeline" role="slider" tabindex="0" aria-label="Posisi dalam klip" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></div>
+              <div class="tl-track" data-el="ttext"></div>
+              <div class="tl-track" data-el="thook"></div>
+              <div class="tl-track" data-el="twm"></div>
+              <div class="tl-ovs" data-el="tov"></div>
+              <div class="tl-track tl-video" data-el="tvideo">
+                <div class="tl-strip" data-el="tstrip"></div>
+                <div class="tl-dim" data-el="tdiml"></div><div class="tl-dim" data-el="tdimr"></div>
+                <div class="tl-clip" data-el="tclip"><i class="tl-trim" data-edge="l" title="Seret untuk memotong awal"></i><i class="tl-trim" data-edge="r" title="Seret untuk memotong akhir"></i></div>
+              </div>
+              <div class="tl-track tl-audio" data-el="taudio"><canvas class="tl-wave" data-el="twave" aria-label="Gelombang audio sumber"></canvas></div>
+              <div class="tl-ph" data-el="tlph"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template id="t-export">
+  <dialog class="xd" aria-labelledby="xd-t">
+    <form method="dialog" class="xd-in" data-el="form">
+      <header class="xd-head"><h2 id="xd-t">Ekspor</h2>
+        <div class="seg" data-el="mode" role="group" aria-label="Jenis ekspor"><button type="button" data-v="video" aria-pressed="true">Video</button><button type="button" data-v="plain" aria-pressed="false">Video polos</button><button type="button" data-v="subs" aria-pressed="false">Takarir saja</button></div>
+        <span class="hint" data-el="sub" hidden></span><span class="grow" style="flex:1"></span>
+        <button class="ibtn" type="button" data-el="close" aria-label="Tutup"><svg class="bi" aria-hidden="true"><use href="#bi-x-lg"/></svg></button></header>
+      <div class="xd-body">
+        <section class="xd-col" aria-label="Pengaturan">
+          <div class="kv" data-el="fmtrow"><span id="xd-fmt-l">Format</span><span class="kv-val"><span class="seg" data-el="fmts" role="group" aria-labelledby="xd-fmt-l"></span><span class="mono" data-el="res"></span></span></div>
+          <div class="stack" data-el="subf" hidden>
+            <div class="kv"><span id="xd-sf-l">Jenis file</span><span class="kv-val"><span class="seg" data-el="subfmt" role="group" aria-labelledby="xd-sf-l"><button type="button" data-v="srt" aria-pressed="true">SRT</button><button type="button" data-v="ass" aria-pressed="false">ASS</button></span></span></div>
+            <p class="hint" data-el="subhint"></p>
+          </div>
+          <div class="stack" data-el="vopts">
+          <details class="advanced"><summary>Pengaturan Video Lanjutan</summary><div class="stack">
+          <div class="field"><label for="xd-resolution">Resolusi</label><select class="input" id="xd-resolution" data-el="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></div>
+          <div class="row">
+            <div class="field"><label for="xd-cont">Wadah</label>
+              <select class="input" id="xd-cont" data-el="container"><option value="mp4">MP4</option><option value="webm">WebM</option><option value="mkv">MKV</option><option value="mov">MOV</option></select></div>
+            <div class="field"><label for="xd-codec">Codec</label><select class="input" id="xd-codec" data-el="codec"></select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="xd-fps">Laju frame</label>
+              <select class="input" id="xd-fps" data-el="fps"><option value="source">Sumber</option><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></div>
+            <div class="field" data-el="ratef"><label for="xd-rate">Bitrate</label><input class="input" id="xd-rate" type="range" min="1" max="200" step="0.5" data-el="bitrate"></div>
+          </div>
+          <label class="brand-head"><input type="checkbox" class="sw" data-el="ten"><span><b>10-bit</b><span class="hint" data-el="tenhint"></span></span></label>
+          </div></details>
+           <div class="field"><label for="xd-name">Nama file</label>
+            <input class="input" id="xd-name" data-el="name" maxlength="80" spellcheck="false" placeholder="Judul klip"></div>
+           <div class="field"><span class="label">Folder tujuan</span>
+             <div class="bar"><button class="btn small" type="button" data-el="browse"><svg class="bi" aria-hidden="true"><use href="#bi-folder2-open"/></svg>Pilih folder</button><button class="btn ghost small" type="button" data-el="reset" hidden>Bawaan</button></div>
+            <span class="hint mono xd-path" data-el="path"></span></div>
+          </div>
+        </section>
+        <section class="xd-col xd-sum" aria-label="Ringkasan">
+          <h3 class="panel-t">Ringkasan</h3>
+          <div class="kvs">
+            <div class="kv"><span>Format</span><span class="kv-val" data-el="sfmt"></span></div>
+            <div class="kv"><span>Durasi</span><span class="kv-val mono" data-el="sdur"></span></div>
+            <div class="kv"><span>Isi</span><span class="kv-val" data-el="scont"></span></div>
+            <div class="kv" data-el="ksize"><span>Perkiraan ukuran</span><span class="kv-val mono" data-el="ssize"></span></div>
+            <div class="kv" data-el="kenc"><span>Encoder</span><span class="kv-val mono" data-el="senc"></span></div>
+          </div>
+          <span class="grow" style="flex:1"></span>
+          <label class="check" data-el="defrow"><input type="checkbox" data-el="def"> Simpan sebagai pilihan project</label>
+          <p class="msg" data-el="msg" aria-live="polite"></p>
+        </section>
+      </div>
+      <footer class="xd-foot">
+        <button class="btn ghost" type="button" data-el="cancel">Batal</button>
+        <button class="btn primary" type="submit" data-el="go">Ekspor</button>
+      </footer>
+    </form>
+  </dialog>
+</template>
+<template id="t-gallery">
+  <div class="view gallery">
+    <header class="head"><h1>Hasil Export</h1><span class="sub" data-el="count" aria-live="polite"></span></header>
+    <div class="gallery-tools">
+      <input class="input" type="search" maxlength="500" data-el="search" placeholder="Cari klip atau project" aria-label="Cari klip atau project">
+      <div class="seg" data-el="range" role="group" aria-label="Tanggal export">
+        <button type="button" data-range="all" aria-pressed="true">Semua</button>
+        <button type="button" data-range="today" aria-pressed="false">Hari ini</button>
+        <button type="button" data-range="week" aria-pressed="false">Minggu ini</button>
+      </div>
+      <label class="gallery-sort">Urutkan <select class="input" data-el="sort"><option value="newest">Terbaru</option><option value="score">Skor viral</option><option value="duration">Durasi</option></select></label>
+    </div>
+    <div class="scroll" data-el="scroll">
+      <p class="hint gallery-note">Semua klip hasil export yang tersimpan di komputer. Putar ulang, edit kembali, atau unduh tanpa analisis ulang.</p>
+      <p class="msg" data-el="msg" aria-live="polite"></p>
+      <div class="gallery-grid" data-el="grid" role="list" aria-label="Klip hasil export" aria-busy="true"></div>
+      <div class="gallery-more"><button class="btn" type="button" data-el="more" hidden>Muat lagi</button></div>
+    </div>
+  </div>
+</template>
+
+<template id="t-models">
+  <dialog class="settings-modal" aria-labelledby="settings-title">
+  <div class="settings-content">
+    <header class="head"><h1 id="settings-title">Pengaturan</h1><span class="sub" data-el="now"></span><span class="grow"></span><button class="ibtn" type="button" data-el="settingsClose" aria-label="Tutup pengaturan"><svg class="bi" aria-hidden="true"><use href="#bi-x-lg"/></svg></button></header>
+    <div class="settings-body">
+    <nav class="settings-nav" aria-label="Kategori pengaturan" data-el="settingsNav">
+      <button type="button" aria-current="page" data-settings="ai">AI / API Key</button>
+      <button type="button" data-settings="ai_usage">Penggunaan AI</button>
+      <button type="button" data-settings="ai_skills">Skill AI</button>
+      <button type="button" data-settings="transcript">Transkrip</button>
+      <button type="button" data-settings="caption">Klip & Caption</button>
+      <button type="button" data-settings="render">Render</button>
+      <button type="button" data-settings="storage">Penyimpanan</button>
+      <button type="button" data-settings="display">Tampilan & Shortcut</button>
+      <button type="button" data-settings="update">Pembaruan</button>
+    </nav>
+    <div class="scroll settings-scroll">
+      <div class="set-grid">
+      <form class="stack models" data-el="form" data-settings-panel="ai" autocomplete="off">
+        <h2 class="panel-t">Pilih layanan AI</h2>
+        <div class="provider-cards" role="group" aria-label="Layanan AI" data-el="providerCards">
+          <button type="button" class="provider-card" data-provider="gemini" aria-pressed="false"><b>Google Gemini</b><span class="badge">Free tier · model tertentu</span><span class="hint">Analisis video dengan konteks panjang.</span></button>
+          <button type="button" class="provider-card" data-provider="groq" aria-pressed="false"><b>Groq</b><span class="badge">Free tier · kuota terbatas</span><span class="hint">Respons cepat untuk memilih momen.</span></button>
+          <button type="button" class="provider-card" data-provider="openrouter" aria-pressed="false"><b>OpenRouter</b><span class="badge">Kuota mengikuti model</span><span class="hint">Pilih model dari beberapa penyedia.</span></button>
+          <button type="button" class="provider-card" data-provider="custom" aria-pressed="false"><b>Custom / Lokal</b><span class="badge">Lokal · tanpa kuota layanan</span><span class="hint">Endpoint kompatibel OpenAI milikmu.</span></button>
+        </div>
+        <p class="hint">Batas gratis dapat berubah. Lihat kuota dan biaya di akun layanan sebelum digunakan.</p>
+        <div class="row">
+          <div class="field"><label for="provider">Layanan AI</label>
+            <select class="input" id="provider" data-el="provider">
+              <option value="openai">OpenAI</option><option value="anthropic">Claude (Anthropic)</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="custom">Khusus / lokal</option>
+            </select>
+          </div>
+          <div class="field"><label for="llmmodel">Model</label>
+            <div class="keyrow">
+              <input class="input" id="llmmodel" data-el="model" list="llmmodels" spellcheck="false" placeholder="Ketik atau pilih dari daftar">
+              <button class="btn" type="button" data-el="fetch">Muat model</button>
+            </div>
+            <datalist id="llmmodels" data-el="models"></datalist>
+          </div>
+        </div>
+        <div class="field"><label for="apikey">API key</label>
+          <div class="keyrow">
+             <input class="input" id="apikey" data-el="key" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel API Key" aria-describedby="keyhint">
+             <button class="btn" type="button" data-el="toggle" aria-pressed="false" aria-controls="apikey">Tampilkan</button>
+          </div>
+           <span class="hint" id="keyhint">Disimpan lokal dalam .env. Kosongkan untuk tetap memakai kunci tersimpan.</span>
+        </div>
+        <div class="bar">
+          <button class="btn" type="button" data-el="test">Tes Koneksi</button>
+          <button class="btn primary" type="submit" data-el="save">Simpan</button>
+        </div>
+        <p class="msg" data-el="msg" role="status" aria-live="polite"></p>
+        <details class="advanced"><summary>Opsi Tambahan & Model Cadangan</summary><div class="stack">
+          <div class="field" data-el="basefield"><label for="baseurl">Base URL</label><input class="input" id="baseurl" data-el="base" spellcheck="false" placeholder="https://.../v1"></div>
+          <div class="field"><span class="label" id="fb-l">Model cadangan <span class="opt">(layanan & kunci sama, dicoba berurutan)</span></span>
+            <div class="fb-list" data-el="fblist" role="list" aria-labelledby="fb-l"></div>
+            <div class="keyrow">
+              <input class="input" data-el="fbnew" list="llmmodels" spellcheck="false" placeholder="Tambah ID model cadangan" aria-label="Model cadangan yang ingin ditambah">
+              <button class="btn" type="button" data-el="fbadd">Tambah</button>
+            </div>
+          </div>
+          <div class="field"><span class="label" id="fbm-l">Saat model gagal</span>
+            <div class="seg" data-el="fbmode" role="group" aria-labelledby="fbm-l">
+              <button type="button" data-mode="manual">Manual</button><button type="button" data-mode="auto">Otomatis</button>
+            </div>
+            <span class="hint" data-el="fbhint"></span>
+          </div>
+        </div></details>
+      </form>
+      <section class="stack models" data-settings-panel="ai_usage" hidden>
+        <div class="stack models st-block">
+          <div class="gpu-row wh-head">
+            <div class="gpu-txt">
+              <h2 class="panel-t">Pemakaian Token AI</h2>
+              <span class="hint">Pantau total token input, cache, output, dan estimasi biaya dari setiap panggilan LLM.</span>
+            </div>
+            <div class="st-head-actions">
+              <div class="seg" data-el="aiPeriod" role="group" aria-label="Rentang waktu pemakaian AI">
+                <button type="button" data-period="today" aria-pressed="false">Hari ini</button>
+                <button type="button" data-period="7d" aria-pressed="false">7 hari</button>
+                <button type="button" data-period="30d" aria-pressed="false">30 hari</button>
+                <button type="button" data-period="all" aria-pressed="true">Semua</button>
+              </div>
+              <button class="btn small" type="button" data-el="aiRefresh"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-clockwise"/></svg>Muat ulang</button>
+              <button class="btn ghost small danger" type="button" data-el="aiReset">Reset</button>
+            </div>
+          </div>
+          <div class="ai-kpis">
+            <div class="ai-kpi"><span class="ai-kpi-l">TOTAL REQUESTS</span><b class="ai-kpi-v" data-el="aiTotReq">0</b></div>
+            <div class="ai-kpi"><span class="ai-kpi-l">TOTAL INPUT TOKENS</span><b class="ai-kpi-v in" data-el="aiTotIn">0</b></div>
+            <div class="ai-kpi"><span class="ai-kpi-l">CACHED TOKENS</span><b class="ai-kpi-v ca" data-el="aiTotCa">0</b></div>
+            <div class="ai-kpi"><span class="ai-kpi-l">OUTPUT TOKENS</span><b class="ai-kpi-v out" data-el="aiTotOut">0</b></div>
+            <div class="ai-kpi"><span class="ai-kpi-l">EST. COST</span><b class="ai-kpi-v cost" data-el="aiTotIdr">Rp0</b><span class="ai-kpi-sub" data-el="aiTotUsd">≈ 0.00 USD</span></div>
+          </div>
+          <div class="stack" style="gap:8px">
+            <div class="gpu-row"><h3 class="panel-t" style="font-size:14px">Usage by model</h3><span class="hint" data-el="aiEstNote"></span></div>
+            <div class="ai-table-wrap">
+              <table class="ai-table">
+                <thead><tr><th>Model</th><th>Requests</th><th>Input</th><th>Cached</th><th>Output</th><th>Total</th><th>Est. Cost</th></tr></thead>
+                <tbody data-el="aiModelBody"></tbody>
+              </table>
+            </div>
+            <div class="ai-feats" data-el="aiFeatStrip"></div>
+          </div>
+        </div>
+        <hr class="st-divider">
+        <div class="stack models st-block">
+          <div>
+            <h2 class="panel-t">Kontrol Hemat Token AI</h2>
+            <span class="hint">Atur batas konteks transkrip dan putaran optimasi AI saat menganalisis video.</span>
+          </div>
+          <label class="gpu-row" for="ai-opt-polish">
+            <span class="gpu-txt"><span class="gpu-val">Auto-polish hook saat Analyze</span><span class="hint">Tulis ulang hook yang dinilai lemah secara otomatis setelah analisis klip selesai.</span></span>
+            <input class="sw" type="checkbox" id="ai-opt-polish" data-el="aiOptPolish">
+          </label>
+          <label class="gpu-row" for="ai-opt-slice">
+            <span class="gpu-txt"><span class="gpu-val">Potong transkrip sesuai rentang prompt</span><span class="hint">Jika prompt menyebut rentang waktu, hanya kirim segmen terkait ke AI agar hemat token input.</span></span>
+            <input class="sw" type="checkbox" id="ai-opt-slice" data-el="aiOptSlice">
+          </label>
+          <div class="row">
+            <div class="field">
+              <span class="label" id="ai-rounds-l">Putaran optimasi hook</span>
+              <div class="seg" data-el="aiHookRounds" role="group" aria-labelledby="ai-rounds-l">
+                <button type="button" data-rounds="1" aria-pressed="false">1 putaran (Hemat)</button>
+                <button type="button" data-rounds="2" aria-pressed="true">2 putaran (Maksimal)</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="ai-max-chars">Batas karakter transkrip</label>
+              <select class="input" id="ai-max-chars" data-el="aiMaxChars">
+                <option value="50000">50.000 karakter (~12k token)</option>
+                <option value="100000">100.000 karakter (~25k token)</option>
+                <option value="200000">200.000 karakter (Default ~50k token)</option>
+                <option value="300000">300.000 karakter (~75k token)</option>
+                <option value="400000">400.000 karakter (~100k token)</option>
+              </select>
+            </div>
+          </div>
+          <div class="bar"><button class="btn primary" type="button" data-el="aiPrefsSave">Simpan Pengaturan Token</button></div>
+          <p class="msg" data-el="aiPrefsMsg" role="status" aria-live="polite"></p>
+        </div>
+        <hr class="st-divider">
+        <details class="advanced">
+          <summary>Tarif Model &amp; Kurs USD ke IDR</summary>
+          <div class="stack" style="margin-top:10px">
+            <div class="row">
+              <div class="field"><label for="ai-rate-idr">Kurs 1 USD (IDR)</label><input class="input mono" id="ai-rate-idr" type="number" min="1" step="50" data-el="aiRateIdr"></div>
+              <div class="field" style="align-self:end"><button class="btn" type="button" data-el="aiRateSave">Simpan Kurs</button></div>
+            </div>
+            <div class="row">
+              <div class="field"><label for="ai-pr-model">ID Model kustom</label><input class="input mono" id="ai-pr-model" data-el="aiPrModel" spellcheck="false" placeholder="Contoh: unl/deepseek-v4.1-flash"></div>
+              <div class="field"><label for="ai-pr-in">Input ($/1M tok)</label><input class="input mono" id="ai-pr-in" type="number" min="0" step="0.001" data-el="aiPrIn" placeholder="0.15"></div>
+            </div>
+            <div class="row">
+              <div class="field"><label for="ai-pr-ca">Cached ($/1M tok)</label><input class="input mono" id="ai-pr-ca" type="number" min="0" step="0.001" data-el="aiPrCa" placeholder="0.04"></div>
+              <div class="field"><label for="ai-pr-out">Output ($/1M tok)</label><input class="input mono" id="ai-pr-out" type="number" min="0" step="0.001" data-el="aiPrOut" placeholder="0.60"></div>
+            </div>
+            <div class="bar"><button class="btn small primary" type="button" data-el="aiPrSave">Simpan Tarif Model</button></div>
+            <p class="msg" data-el="aiRateMsg" role="status" aria-live="polite"></p>
+          </div>
+        </details>
+      </section>
+      <section class="stack models" data-settings-panel="ai_skills" hidden>
+        <div class="stack models st-block">
+          <div class="gpu-row wh-head">
+            <div class="gpu-txt">
+              <h2 class="panel-t">Skill AI (Opsional)</h2>
+              <span class="hint">Tambahkan instruksi gaya editing, aturan hook, atau preferensi bahasa tanpa batas jumlah. Aktif langsung di setiap proses AI terkait.</span>
+            </div>
+            <div class="st-head-actions">
+              <span class="badge wh-now" data-el="skBadge">0 aktif / 0 skill</span>
+              <button class="btn small" type="button" data-el="skImportBtn">Impor .md/.txt</button>
+              <button class="btn small primary" type="button" data-el="skNewBtn">+ Tambah Skill</button>
+              <input type="file" accept=".md,.txt,text/plain,text/markdown" data-el="skFileInput" hidden>
+            </div>
+          </div>
+          <div class="sk-form stack" data-el="skForm" hidden>
+            <div class="row">
+              <div class="field"><label for="sk-name">Nama skill</label><input class="input" id="sk-name" data-el="skName" placeholder="Contoh: Hook Gen-Z Santai"></div>
+              <div class="field">
+                <span class="label">Berlaku di fitur AI</span>
+                <div class="sk-scopes" data-el="skScopes" role="group" aria-label="Cakupan skill AI">
+                  <button type="button" class="chip" data-scope="all" aria-pressed="true">Semua AI</button>
+                  <button type="button" class="chip" data-scope="analyze" aria-pressed="false">Analyze</button>
+                  <button type="button" class="chip" data-scope="hook" aria-pressed="false">Hook</button>
+                  <button type="button" class="chip" data-scope="translate" aria-pressed="false">Terjemahan</button>
+                  <button type="button" class="chip" data-scope="typos" aria-pressed="false">Typo</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="sk-content">Instruksi AI</label>
+              <textarea class="input" id="sk-content" rows="5" data-el="skContent" placeholder="Tulis aturan atau persona AI yang ingin diterapkan..."></textarea>
+            </div>
+            <div class="bar">
+              <button class="btn ghost" type="button" data-el="skCancel">Batal</button>
+              <button class="btn primary" type="button" data-el="skSave">Simpan Skill</button>
+            </div>
+          </div>
+          <p class="msg" data-el="skMsg" role="status" aria-live="polite"></p>
+          <div class="sk-list" data-el="skList"></div>
+        </div>
+      </section>
+      <div class="stack models" data-settings-panel="render" hidden>
+      <section class="panel pad stack models" aria-labelledby="out-t">
+        <div><h2 class="panel-t" id="out-t">Folder hasil</h2><span class="hint">Lokasi salinan hasil Export. Logo dan penutup diatur lewat Brand Kit.</span></div>
+        <div class="field"><label for="outdir">Folder tujuan <span class="opt">(kosong = hanya folder hasil project)</span></label>
+          <div class="out-row">
+            <input class="input mono" id="outdir" data-el="outdir" spellcheck="false" placeholder="e.g. D:\Videos\Shorts">
+            <button class="btn" type="button" data-el="outbrowse">Pilih folder</button>
+            <button class="btn ghost" type="button" data-el="outclear">Kosongkan</button>
+            <button class="btn primary" type="button" data-el="outsave">Simpan</button>
+          </div>
+          <p class="msg" data-el="outmsg" role="status" aria-live="polite"></p>
+        </div>
+        <div data-el="branding"></div>
+      </section>
+      <section class="panel pad stack models" aria-labelledby="gpu-t">
+        <div><h2 class="panel-t" id="gpu-t">Percepat dengan GPU</h2><span class="hint">Gunakan GPU yang mendukung encoding video. Kecepatan bergantung perangkat dan jenis video.</span></div>
+        <div class="gpu-row">
+          <div class="gpu-txt"><span class="label">GPU terdeteksi</span><span class="gpu-val" data-el="gpuname">Memeriksa...</span></div>
+          <button class="btn small" type="button" data-el="gpudetect"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-clockwise"/></svg>Periksa</button>
+        </div>
+        <label class="gpu-row" for="gpuon">
+          <span class="gpu-txt"><span class="gpu-val">Aktifkan percepatan GPU</span><span class="hint" data-el="gpusub"></span></span>
+          <input class="sw" type="checkbox" id="gpuon" data-el="gpuon" disabled>
+        </label>
+        <div class="gpu-row">
+          <span class="label">Encoder aktif</span>
+          <span class="gpu-enc" data-el="gpuenc"><svg class="bi" aria-hidden="true"><use href="#bi-lightning-charge-fill"/></svg><span data-el="gpuencname">libx264</span></span>
+        </div>
+        <p class="msg" data-el="gpumsg" role="status" aria-live="polite"></p>
+      </section>
+      </div>
+      <section class="stack models" data-settings-panel="transcript" hidden>
+        <div class="panel pad stack models">
+          <div class="gpu-row wh-head">
+            <div class="gpu-txt"><h2 class="panel-t">Model Transkrip (Whisper)</h2><span class="hint">Pilih tingkat kualitas model transkripsi multibahasa atau muat repo CTranslate2 kustom dari HuggingFace.</span></div>
+            <span class="badge wh-now" data-el="whNow">Aktif: Low Quality</span>
+          </div>
+          <div class="field">
+            <label for="whdir">Folder simpan model <span class="opt">(kosong = folder cache bawaan)</span></label>
+            <div class="out-row">
+              <input class="input mono" id="whdir" data-el="whDir" spellcheck="false" placeholder="Contoh: D:\AI-Models\Whisper">
+              <button class="btn" type="button" data-el="whDirBrowse">Pilih folder</button>
+              <button class="btn ghost" type="button" data-el="whDirClear">Default</button>
+              <button class="btn primary" type="button" data-el="whDirSave">Simpan</button>
+            </div>
+            <span class="hint mono wh-eff" data-el="whDirEff"></span>
+            <p class="msg" data-el="whDirMsg" role="status" aria-live="polite"></p>
+          </div>
+          <div class="provider-cards" role="group" aria-label="Kualitas model Whisper" data-el="whCards">
+            <button type="button" class="provider-card" data-whisper-tier="low" aria-pressed="false">
+              <div class="wh-card-top"><b>Low Quality</b><span class="badge" data-wh-badge="low">~486 MB</span></div>
+              <span class="mono wh-repo">Systran/faster-whisper-small</span>
+              <span class="hint">Paling ringan &amp; cepat untuk spesifikasi standar (multibahasa).</span>
+            </button>
+            <button type="button" class="provider-card" data-whisper-tier="medium" aria-pressed="false">
+              <div class="wh-card-top"><b>Medium Quality</b><span class="badge" data-wh-badge="medium">~818 MB</span></div>
+              <span class="mono wh-repo">Zoont/faster-whisper-large-v3-turbo-int8-ct2</span>
+              <span class="hint">Turbo INT8 multibahasa terbaru: cepat, hemat RAM, dan akurat untuk ID/EN.</span>
+            </button>
+            <button type="button" class="provider-card" data-whisper-tier="best" aria-pressed="false">
+              <div class="wh-card-top"><b>Best Quality</b><span class="badge" data-wh-badge="best">~1.62 GB</span></div>
+              <span class="mono wh-repo">deepdml/faster-whisper-large-v3-turbo-ct2</span>
+              <span class="hint">Akurasi maksimal multibahasa (konversi CTranslate2 openai/whisper-large-v3-turbo).</span>
+            </button>
+            <button type="button" class="provider-card" data-whisper-tier="custom" aria-pressed="false">
+              <div class="wh-card-top"><b>Custom HuggingFace</b><span class="badge" data-wh-badge="custom">Kustom</span></div>
+              <span class="mono wh-repo">URL / owner/repo</span>
+              <span class="hint">Masukkan link HuggingFace langsung untuk mengunduh model CTranslate2 pilihanmu.</span>
+            </button>
+          </div>
+          <div class="stack" data-el="whCustomBox" hidden>
+            <div class="field">
+              <label for="wh-custom-url">Link atau Repo ID HuggingFace</label>
+              <div class="keyrow">
+                <input class="input mono" id="wh-custom-url" data-el="whCustomInput" spellcheck="false" placeholder="https://huggingface.co/owner/repo atau owner/repo">
+                <button class="btn" type="button" data-el="whInspect">Periksa</button>
+              </div>
+              <span class="hint">Harus memakai format CTranslate2 (<code>model.bin</code>) untuk faster-whisper.</span>
+            </div>
+            <div class="panel pad stack" data-el="whInspectBox" hidden>
+              <div class="gpu-row">
+                <div class="gpu-txt"><b class="mono" data-el="whInspectRepo"></b><span class="hint" data-el="whInspectMeta"></span></div>
+                <span class="badge" data-el="whInspectBadge"></span>
+              </div>
+              <p class="msg" data-el="whInspectMsg" role="status" aria-live="polite"></p>
+              <div class="bar" data-el="whSuggestWrap" hidden>
+                <button class="btn small" type="button" data-el="whSuggestBtn">Pakai versi CTranslate2</button>
+              </div>
+            </div>
+          </div>
+          <div class="bar">
+            <button class="btn primary" type="button" data-el="whActivate" hidden>Aktifkan Model</button>
+            <button class="btn primary" type="button" data-el="whDownload">Unduh &amp; Aktifkan</button>
+            <button class="btn ghost danger" type="button" data-el="whDelete" hidden>Hapus Cache</button>
+          </div>
+          <p class="msg" data-el="whMsg" role="status" aria-live="polite"></p>
+        </div>
+        <div class="stack">
+          <p class="hint">Impor .srt lewat Opsi Tambahan di Beranda atau Alat project di studio. Panel Transkrip menyediakan edit kata, Lengkapi caption, dan perbaikan typo AI tanpa mengubah waktunya.</p>
+          <p class="hint">Bahasa transkrip dan terjemahan dipilih per project. Model yang diaktifkan otomatis digunakan pada analisis video atau transkripsi ulang berikutnya.</p>
+        </div>
+      </section>
+      <section class="stack models" data-settings-panel="storage" hidden>
+        <div class="st-legacy" data-el="stLegacyBanner" hidden>
+          <div class="stack" style="gap:4px">
+            <b>Data lama masih tersimpan di AppData</b>
+            <span class="hint mono" data-el="stLegacyPath"></span>
+            <span class="hint" data-el="stLegacyMeta"></span>
+            <p class="msg" data-el="stMigrateMsg" role="status" aria-live="polite"></p>
+          </div>
+          <button class="btn primary" type="button" data-el="stMigrateBtn">Pindahkan ke Data Utama</button>
+        </div>
+        <div class="stack models st-block">
+          <div class="gpu-row wh-head">
+            <div class="gpu-txt">
+              <h2 class="panel-t">Penyimpanan Data</h2>
+              <span class="hint">Simpan video sumber, project, model AI, cache, dan temp di drive pilihanmu agar tidak memenuhi sistem (C:).</span>
+            </div>
+            <div class="st-head-actions">
+              <span class="badge wh-now" data-el="stModeBadge">Memuat...</span>
+              <button class="btn small" type="button" data-el="stRefresh"><svg class="bi" aria-hidden="true"><use href="#bi-arrow-clockwise"/></svg>Muat ulang</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Pilih drive cepat</span>
+            <div class="st-drives" data-el="stDrives" role="group" aria-label="Pilih drive"></div>
+          </div>
+          <div class="field">
+            <label for="st-datadir">Folder utama workspace <span class="opt">(kosong = otomatis ke drive non-sistem / mode portable)</span></label>
+            <div class="out-row">
+              <input class="input mono" id="st-datadir" data-el="stDataDir" spellcheck="false" placeholder="Contoh: D:\ClieppData">
+              <button class="btn" type="button" data-el="stDataBrowse">Pilih folder</button>
+              <button class="btn ghost" type="button" data-el="stDataReset">Otomatis</button>
+              <button class="btn primary" type="button" data-el="stDataSave">Simpan</button>
+            </div>
+          </div>
+          <details class="advanced">
+            <summary>Kustomisasi Per Folder (Lanjutan)</summary>
+            <div class="stack" style="margin-top:10px">
+              <div class="field">
+                <label for="st-projdir">Folder project permanen</label>
+                <div class="out-row">
+                  <input class="input mono" id="st-projdir" data-el="stProjectsDir" spellcheck="false" placeholder="Ikuti folder utama\projects">
+                  <button class="btn" type="button" data-el="stProjectsBrowse">Pilih folder</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="st-expdir">Folder salinan Export</label>
+                <div class="out-row">
+                  <input class="input mono" id="st-expdir" data-el="stExportsDir" spellcheck="false" placeholder="Kosong = hanya folder renders tiap project">
+                  <button class="btn" type="button" data-el="stExportsBrowse">Pilih folder</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="st-moddir">Folder model AI (Whisper &amp; Cutout)</label>
+                <div class="out-row">
+                  <input class="input mono" id="st-moddir" data-el="stModelsDir" spellcheck="false" placeholder="Ikuti folder utama\models">
+                  <button class="btn" type="button" data-el="stModelsBrowse">Pilih folder</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="st-cachedir">Folder cache sementara (thumbnail, filmstrip, waveform)</label>
+                <div class="out-row">
+                  <input class="input mono" id="st-cachedir" data-el="stCacheDir" spellcheck="false" placeholder="Ikuti folder utama\cache">
+                  <button class="btn" type="button" data-el="stCacheBrowse">Pilih folder</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="st-tempdir">Folder scratch sementara (download, ASR, update)</label>
+                <div class="out-row">
+                  <input class="input mono" id="st-tempdir" data-el="stTempDir" spellcheck="false" placeholder="Ikuti folder utama\temp">
+                  <button class="btn" type="button" data-el="stTempBrowse">Pilih folder</button>
+                </div>
+              </div>
+              <div class="bar">
+                <button class="btn ghost" type="button" data-el="stAdvReset">Ikuti Folder Utama</button>
+                <button class="btn primary" type="button" data-el="stAdvSave">Simpan Semua Folder</button>
+              </div>
+            </div>
+          </details>
+          <p class="msg" data-el="stMsg" role="status" aria-live="polite"></p>
+        </div>
+        <hr class="st-divider">
+        <div class="stack models st-block">
+          <div class="gpu-row wh-head">
+            <div class="gpu-txt">
+              <h2 class="panel-t">Peta Folder &amp; Penggunaan Disk</h2>
+              <span class="hint" data-el="stProjBreak">Memeriksa pemakaian penyimpanan...</span>
+            </div>
+            <div class="st-head-actions">
+              <span class="badge" data-el="stTotalBadge">-</span>
+              <span class="badge ok" data-el="stReclaimBadge" hidden>-</span>
+            </div>
+          </div>
+          <div class="st-rows" data-el="stFolderList"></div>
+        </div>
+        <hr class="st-divider">
+        <div class="stack models st-block">
+          <div>
+            <h2 class="panel-t">Bersihkan File Sisa &amp; Cache</h2>
+            <span class="hint">Menghapus file sementara dan aset cache yang bisa dibuat ulang tanpa menyentuh video sumber maupun render aktif.</span>
+          </div>
+          <div class="st-targets" data-el="stTargets">
+            <label class="st-target"><input type="checkbox" value="temp" checked><span class="stack" style="gap:2px"><b>File scratch temp</b><span class="hint">Sisa import, WAV ASR, file .part/.tmp</span></span></label>
+            <label class="st-target"><input type="checkbox" value="cache" checked><span class="stack" style="gap:2px"><b>Cache pratinjau &amp; SFX</b><span class="hint">Thumbnail, strip timeline, waveform, outro cache</span></span></label>
+            <label class="st-target"><input type="checkbox" value="orphan_cutouts" checked><span class="stack" style="gap:2px"><b>Cutout tak terpakai</b><span class="hint">File cutout lama yang sudah dihapus dari klip</span></span></label>
+            <label class="st-target"><input type="checkbox" value="orphan_renders" checked><span class="stack" style="gap:2px"><b>Render yatim</b><span class="hint">Sisa file render tanpa catatan di project</span></span></label>
+            <label class="st-target"><input type="checkbox" value="updates"><span class="stack" style="gap:2px"><b>Unduhan pembaruan</b><span class="hint">Arsip &amp; folder staging updater</span></span></label>
+            <label class="st-target" data-el="stLegacyCleanWrap" hidden><input type="checkbox" value="legacy_cache"><span class="stack" style="gap:2px"><b>Cache lama AppData</b><span class="hint">Sisa import/SFX di folder C:</span></span></label>
+          </div>
+          <div class="bar">
+            <button class="btn primary" type="button" data-el="stCleanBtn">Bersihkan Sekarang</button>
+          </div>
+          <p class="msg" data-el="stCleanMsg" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <section class="stack models" data-settings-panel="caption" hidden><h2 class="panel-t">Klip & Caption</h2><p class="hint">Jumlah dan durasi klip ditentukan di Beranda. Layout, caption, dan hook tersedia di inspector studio; cakupan gaya tetap bisa dipilih untuk klip atau seluruh project.</p><a class="btn" href="#/brand">Buka Brand Kit utama</a></section>
+      <section class="stack models keyboard" aria-labelledby="keyboard-t" data-keyboard data-settings-panel="display" hidden>
+        <div class="field" style="max-width:240px"><label for="ui-lang">Bahasa aplikasi</label><select class="input" id="ui-lang" data-el="uilang"><option value="en">English</option><option value="id">Indonesia</option></select></div>
+        <div class="panel pad stack models">
+          <h2 class="panel-t">Penyimpanan Otomatis &amp; Riwayat Undo</h2>
+          <label class="gpu-row" for="as-enabled">
+            <span class="gpu-txt"><span class="gpu-val">Auto-save otomatis</span><span class="hint">Simpan perubahan judul, hook, deskripsi, takarir, timeline, dan layout secara otomatis. Jika dimatikan, gunakan tombol Simpan atau Ctrl+S.</span></span>
+            <input class="sw" type="checkbox" id="as-enabled" data-el="asEnabled">
+          </label>
+          <div class="row" data-el="asOptions">
+            <div class="field">
+              <label for="as-mode">Pemicu Auto-save</label>
+              <select class="input" id="as-mode" data-el="asMode">
+                <option value="changes">Setiap berapa kali perubahan</option>
+                <option value="interval">Setiap berapa menit sekali</option>
+              </select>
+            </div>
+            <div class="field" data-el="asChangesWrap">
+              <label for="as-changes">Simpan tiap (perubahan)</label>
+              <input class="input" id="as-changes" type="number" min="1" max="100" step="1" data-el="asChanges">
+            </div>
+            <div class="field" data-el="asMinutesWrap" hidden>
+              <label for="as-minutes">Simpan tiap (menit)</label>
+              <input class="input" id="as-minutes" type="number" min="1" max="60" step="1" data-el="asMinutes">
+            </div>
+          </div>
+          <div class="row">
+            <div class="field" style="max-width:240px">
+              <label for="undo-limit">Batas langkah Undo / Redo (10 - 2000)</label>
+              <input class="input" id="undo-limit" type="number" min="10" max="2000" step="1" data-el="undoLimit">
+            </div>
+            <div class="field" style="align-self:end">
+              <div class="bar">
+                <button class="btn" type="button" data-el="edSave">Simpan pengaturan editor</button>
+                <button class="btn ghost" type="button" data-el="edReset">Reset bawaan</button>
+              </div>
+            </div>
+          </div>
+          <details class="advanced">
+            <summary>Cakupan Undo / Redo di Studio</summary>
+            <div class="stack" style="margin-top:8px">
+              <p class="hint"><strong>Termasuk dalam Undo / Redo:</strong> potongan &amp; pemisahan timeline, kecepatan, transisi, klip audio, keyframe volume, crop/zoom/layout/template, edit kata &amp; perbaikan typo takarir, gaya takarir (proyek atau klip), judul, hook, deskripsi, overlay teks/gambar/video, dan Brand Kit khusus proyek.</p>
+              <p class="hint"><strong>Tidak dapat di-Undo (aksi server/global):</strong> Cari ulang AI, impor .srt, reset takarir penuh, terjemahan AI, hapus atau duplikat klip, pelacakan wajah berjalan, dan hasil ekspor video.</p>
+            </div>
+          </details>
+          <p class="msg" data-el="edMsg" role="status" aria-live="polite"></p>
+        </div>
+        <div class="keyboard-head"><h2 class="panel-t" id="keyboard-t">Pintasan keyboard</h2><button class="btn ghost small" type="button" data-el="keyreset">Atur ulang semua</button></div>
+        <p class="hint" id="keyboard-help">Pilih pintasan lalu tekan kombinasi tombol. Esc membatalkan. Perubahan tersimpan otomatis. Pintasan Simpan tetap bekerja saat mengetik; pintasan lain bekerja di luar kolom teks.</p>
+        <div class="keyboard-list" data-el="keylist" aria-describedby="keyboard-help"></div>
+        <p class="msg" data-el="keymsg" role="status" aria-live="polite"></p>
+      </section>
+      <section class="stack models" data-settings-panel="update" hidden>
+        <div class="panel pad stack models">
+          <div class="gpu-row">
+            <div class="gpu-txt"><h2 class="panel-t">Pembaruan Aplikasi</h2><span class="hint" data-el="updCur">Memuat versi...</span></div>
+            <span class="badge" data-el="updBadge">v0.1.0</span>
+          </div>
+          <p class="msg" data-el="updStatus" role="status" aria-live="polite"></p>
+          <div class="upd-notes" data-el="updNotes" hidden></div>
+          <div class="bar">
+            <button class="btn" type="button" data-el="updCheck">Periksa pembaruan</button>
+            <button class="btn primary" type="button" data-el="updInstall" hidden>Unduh &amp; Pasang</button>
+            <button class="btn primary" type="button" data-el="updApply" hidden>Restart Aplikasi</button>
+          </div>
+          <label class="gpu-row" for="upd-auto">
+            <span class="gpu-txt"><span class="gpu-val">Auto-update otomatis</span><span class="hint">Otomatis unduh rilis terbaru saat notifikasi pembaruan ditemukan.</span></span>
+            <input class="sw" type="checkbox" id="upd-auto" data-el="updAuto">
+          </label>
+          <label class="gpu-row" for="upd-startup">
+            <span class="gpu-txt"><span class="gpu-val">Cek pembaruan saat aplikasi dibuka</span><span class="hint">Periksa rilis terbaru di GitHub secara otomatis saat memulai aplikasi.</span></span>
+            <input class="sw" type="checkbox" id="upd-startup" data-el="updStartup">
+          </label>
+          <details class="advanced"><summary>Sumber GitHub &amp; Token (Opsional)</summary><div class="stack">
+            <div class="field"><label for="upd-repo">Repositori GitHub</label><input class="input mono" id="upd-repo" data-el="updRepo" spellcheck="false" placeholder="zhapers/Cliepp"></div>
+            <div class="field"><label for="upd-token">GitHub Token <span class="opt">(opsional untuk repo private)</span></label><input class="input mono" id="upd-token" data-el="updToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_... / github_pat_..."></div>
+            <div class="bar"><button class="btn small primary" type="button" data-el="updSave">Simpan sumber</button></div>
+          </div></details>
+        </div>
+      </section>
+      </div>
+    </div>
+    </div>
+  </div>
+  </dialog>
+</template>
+
+<template id="t-updater">
+  <dialog class="xd upd-dlg" aria-labelledby="upd-dlg-title">
+    <div class="xd-in">
+      <header class="xd-head">
+        <h2 id="upd-dlg-title" data-el="title">Pembaruan Tersedia</h2>
+        <span class="badge wh-now" data-el="verBadge">v0.1.2</span>
+        <span class="grow"></span>
+        <button class="ibtn" type="button" data-el="close" aria-label="Tutup"><svg class="bi" aria-hidden="true"><use href="#bi-x-lg"/></svg></button>
+      </header>
+      <div class="scroll upd-dlg-body stack">
+        <div class="upd-meta">
+          <span data-el="verLine">Memuat detail pembaruan...</span>
+          <span class="badge" data-el="sizeBadge" hidden></span>
+        </div>
+        <div class="upd-notes" data-el="notes" hidden></div>
+        <div class="stack upd-prog-wrap" data-el="progWrap" hidden>
+          <div class="upd-prog-top"><span data-el="progText">Mengunduh...</span><span class="mono" data-el="progPct">0%</span></div>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-el="progBar"><i></i></div>
+        </div>
+        <p class="msg" data-el="msg" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="xd-foot">
+        <button class="btn ghost" type="button" data-el="later">Nanti</button>
+        <button class="btn primary" type="button" data-el="action">Unduh Pembaruan</button>
+      </footer>
+    </div>
+  </dialog>
+</template>
+
+<template id="t-brand">
+  <div class="view"><header class="head"><h1>Brand Kit</h1><span class="sub">Logo, pembuka, dan penutup untuk semua klip. Project bisa memakai pengaturan sendiri.</span></header><div class="scroll"><div class="brand-kit" data-el="branding"></div><p class="msg" data-el="msg" aria-live="polite"></p></div></div>
+</template>
+
+<script src="/static/i18n-en.js?v=30"></script>
+<script src="/static/i18n.js?v=30"></script>
+<script src="/static/smooth-scroll.js?v=30"></script>
+<script src="/static/core.js?v=30"></script>
+<script src="/static/views.js?v=30"></script>
+<script src="/static/timeline.js?v=30"></script>
+<script src="/static/editor.js?v=30"></script>
+<script src="/static/app.js?v=30"></script>
+</body>
+</html>

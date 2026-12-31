@@ -1,0 +1,14 @@
+{
+  "name": "renders-empty",
+  "method": "GET",
+  "path": "/api/renders",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": [],
+    "total": 0,
+    "offset": 0,
+    "limit": 48
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "error-static-missing",
+  "method": "GET",
+  "path": "/static/tidak-ada.js",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Not Found"
+  }
+}

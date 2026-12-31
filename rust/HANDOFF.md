@@ -1,46 +1,45 @@
-# Handoff wave 0 -> wave 1 (2026-12-31)
+# Handoff wave 1 -> wave 2 (2026-12-31)
 
-Baca dulu: `MAP.md`, lalu `DECISIONS.md`, `ROUTES.md`, riset yang relevan.
-Skill sesi berikutnya: rust-anything (whole-app), ponytail, caveman,
-rust-app-development, portable-desktop-app-releases, cli-anything bila CLI
-disentuh. Taste/Impeccable tidak, UI utuh (ADR-001).
+Baca dulu: MAP.md, DECISIONS.md (ADR-001..013), ROUTES.md, riset relevan.
+Skill: rust-anything whole-app, ponytail, caveman, rust-app-development,
+portable-desktop-app-releases, cli-anything. Taste/Impeccable tidak.
 
 ## Posisi
-- Wave 0 selesai di checkpoint. Belum commit/push/GitHub call apa pun.
-- Repo tujuan publish setelah checkpoint:
-  https://github.com/zhapers/Cliepp-Rust — dibuat Sul 2026-12-31, kosong
-  branch main, PUBLIC keputusan final Sul (menggantikan private Q7).
-- Front door `rust/app` build Linux: cargo test 4/4, clippy -D warnings
-  bersih, fmt bersih. Windows belum terverifikasi sama sekali.
-- Route nyata: `/`, `/static/*`, `/api/config`, projects/renders/jobs
-  kosong-state. 4/96 route handler; fallback 92/96 = 95,8% (501 jujur).
-- CLI replay vs asli 10/10 persis. Rekaman 12 kasus di `app-cases/cli/`.
-- Obligations: 1.237 blocker lift, 1.231 tanpa kasus, 0 waived/attested/
-  bound. Jangan waive/attest/bind tanpa Sul.
-- Riset 4 file di `research/`: whisper-rs, ort-face-segmenter,
-  axum-tauri-shell, font-and-bundling. Rekomendasi kunci: whisper-rs
-  0.16 + GGML quantized + DTW; ort 2.0.0-rc.15 link statis + YuNet
-  2026may + u2netp quality / PP-HumanSeg fast; Tauri window External localhost + shim
-  pywebview initialization_script, JS nol ubah; fontdb+ttf-parser dengan
-  enumerasi registry custom; BtbN gpl-shared pin + yt-dlp.exe pin,
-  lisensi GPL wajib masuk zip (gap build sekarang).
+- Wave 1 checkpoint. Belum commit/push oleh koordinator; parent publish
+  sesudah secret scan (hasil wave 1: 0 temuan).
+- Repo publik https://github.com/zhapers/Cliepp-Rust, wave 0 terpush
+  7d04d30. Working copy ~/workspace/projects/Cliepp-Rust.
+- Rust 6.856 baris: config 2.278, storage 1.432, project 729,
+  media 291, main 2.126. Dep tetap axum/tokio/serde_json, baru 0.
+- Route 20/96 ter-wire, fallback 76/96 = 79,2% (501 route dikenal,
+  404 route ngawur, 405 bentuk FastAPI).
+- cargo test 25/25, clippy -D warnings bersih, fmt bersih. Linux saja;
+  kode Windows (FFI drives, font registry) belum terkompilasi target
+  Windows, belum tes PC Sul.
+- Rekaman HTTP asli 33 kasus app-cases/http/ (fastapi 0.170.8 venv
+  ~/workspace/tools/cliepp-venv, CLIPX_HOME kosong). Replay: 14/33
+  persis, 3 asli-500-Linux vs Rust-200, 14 belum terport, 2 body 422
+  aproksimasi.
+- Obligations 1.169 blocker / 1.163 tanpa kasus, scope clipx/ saja
+  (obligations-source.toml di rust/ ini + salinan di repo asli rust/).
+  Kasus HTTP belum terhitung tool; satukan lokasi kasus bila Sul setuju.
+- static/ teks 11 file hash sama asli. Binary belum masuk repo:
+  fonts/*.woff2 (8), cliepp.png, cliepp.ico. Rencana GT-Review: simpan
+  .b64 teks, decode saat packaging/CI; atau Sul upload binary via web.
+  Sampai itu, font UI + logo/favicon 404 dari static repo sendiri
+  (fallback dev clipx/static menutupinya di VM).
 
-## Terblokir / gap jujur
-- HTTP asli tidak terekam: fastapi tidak ada di VM, pip install butuh izin
-  Sul. Bentuk /api/config dari handler + default modul, bukan rekaman.
-- `/api/config` fonts kosong, keybindings/editor default, storage layout
-  isolated saja. Itu wave 1.
-- doctor/run/app stub jujur. `--segment` isi belum divalidasi.
-- Static serving tanpa Range (media route belum terport; tower-http fs
-  direncanakan riset shell untuk wave render).
-- Proxy fallback ke Python asli tidak dibuat (ADR-009, open question).
+## Gap jujur
+- Fonts Windows registry HKLM/HKCU belum dibaca (scan folder saja).
+- Guard job aktif 409 storage/migrate belum terpicu (jobs wave 7).
+- Renders range cutoff UTC; 422 pydantic aproksimasi; error JSON korup
+  teks serde. .env root dev Python tidak dibaca. desktop:false.
+- config/fonts/gpu bentuk sukses Windows belum terekam (asli crash
+  Linux winreg/creationflags); Rust menjawab 200/501 apa adanya.
 
-## Wave 1 berikutnya (core)
-config+media, storage+project (dua pasang sirkular, satu potong),
-route settings/storage/projects dasar, fonts Windows (fontdb +
-enumerasi registry custom, nama ASS legacy ID 1), baca .env + prefs
-tersimpan, layout storage penuh (portable/standar/migrasi).
-Kasus check.py terkait (storage architecture, editor prefs, project API)
-jadi test Rust. Rekam HTTP asli dulu bila Sul izinkan pip install di venv
-terpisah, atau turunkan kasus dari handler + check.py.
-Checkpoint lagi ke Sul sesudah wave 1; jangan lompat wave.
+## Wave 2 berikutnya (teks)
+hook, posts, sfx, ai_meta, captions, timeline, speakers + route-nya
+(ai usage/prefs/skills, sfx library, layout/split presets bila reframe
+parsial cukup, words). captions->vfx->reframe sirkular: ambil bagian
+captions yang tidak butuh vfx dulu, catat sisanya. Rekam route wave 2
+dari venv yang sama (numpy untuk sfx butuh izin Sul). Checkpoint lagi.

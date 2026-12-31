@@ -1,0 +1,80 @@
+{
+  "name": "whisper-models",
+  "method": "GET",
+  "path": "/api/whisper/models",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "current": "small",
+    "active_tier": "low",
+    "cache_dir": "",
+    "effective_cache_dir": "<CLIPX_HOME>/cache/hf/hub",
+    "custom_source": "",
+    "custom_info": {
+      "installed": false,
+      "path": "",
+      "disk_mb": 0.0
+    },
+    "presets": [
+      {
+        "id": "low",
+        "title": "Low Quality",
+        "subtitle": "Multibahasa Ringan · small",
+        "model": "small",
+        "repo_id": "Systran/faster-whisper-small",
+        "url": "https://huggingface.co/Systran/faster-whisper-small",
+        "size_mb": 486,
+        "last_modified": "2023-11-23",
+        "multilingual": true,
+        "description": "Cepat & hemat RAM untuk spesifikasi standar (default saat ini).",
+        "installed": false,
+        "path": "",
+        "disk_mb": 0.0,
+        "active": true
+      },
+      {
+        "id": "medium",
+        "title": "Medium Quality",
+        "subtitle": "Multibahasa Terbaru · Turbo INT8",
+        "model": "Zoont/faster-whisper-large-v3-turbo-int8-ct2",
+        "repo_id": "Zoont/faster-whisper-large-v3-turbo-int8-ct2",
+        "url": "https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2",
+        "size_mb": 818,
+        "last_modified": "2025-01-31",
+        "multilingual": true,
+        "description": "Arsitektur large-v3-turbo INT8: 2x lebih ringan dari versi penuh, akurat untuk ID & multibahasa.",
+        "installed": false,
+        "path": "",
+        "disk_mb": 0.0,
+        "active": false
+      },
+      {
+        "id": "best",
+        "title": "Best Quality",
+        "subtitle": "Multibahasa Maksimal · Large-v3 Turbo",
+        "model": "deepdml/faster-whisper-large-v3-turbo-ct2",
+        "repo_id": "deepdml/faster-whisper-large-v3-turbo-ct2",
+        "url": "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2",
+        "size_mb": 1622,
+        "last_modified": "2026-02-22",
+        "multilingual": true,
+        "description": "Konversi CTranslate2 terbaru (Feb 2026) dari openai/whisper-large-v3-turbo dengan akurasi maksimal.",
+        "installed": false,
+        "path": "",
+        "disk_mb": 0.0,
+        "active": false
+      }
+    ],
+    "pytorch_aliases": {
+      "openai/whisper-large-v3-turbo": "deepdml/faster-whisper-large-v3-turbo-ct2",
+      "openai/whisper-large-v3": "Systran/faster-whisper-large-v3",
+      "openai/whisper-large-v2": "Systran/faster-whisper-large-v2",
+      "openai/whisper-medium": "Systran/faster-whisper-medium",
+      "openai/whisper-small": "Systran/faster-whisper-small",
+      "openai/whisper-base": "Systran/faster-whisper-base",
+      "openai/whisper-tiny": "Systran/faster-whisper-tiny",
+      "distil-whisper/distil-large-v3.5": "distil-whisper/distil-large-v3.5-ct2"
+    }
+  }
+}

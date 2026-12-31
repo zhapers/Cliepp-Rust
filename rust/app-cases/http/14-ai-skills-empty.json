@@ -1,0 +1,11 @@
+{
+  "name": "ai-skills-empty",
+  "method": "GET",
+  "path": "/api/ai/skills",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "items": []
+  }
+}

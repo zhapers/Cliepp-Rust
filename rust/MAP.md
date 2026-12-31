@@ -23,6 +23,10 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-007 portable Windows, Actions, repo Sul buat
 - ADR-008 error+path, label versi/hash
 - ADR-009 fallback 501 jujur
+- ADR-010 rekam HTTP venv terpisah
+- ADR-011 obligations scope clipx/
+- ADR-012 CLI --json aditif
+- ADR-013 501 cukup tanpa proxy
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -34,8 +38,8 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | Wave | Modul Python (baris) | Modul Rust | State |
 |---|---|---|---|
 | 0 | front door + CLI parse | `rust/app` (main.rs) | done 2026-12-31 |
-| 1 core | config 580 + media 133 (sirkular), storage 837 + project 352 (sirkular) | config, media, storage, project | open |
-| 1 core | route settings/storage/projects baca-tulis dasar, fonts | web.rs sebagian | open |
+| 1 core | config 580 + media 133 (sirkular), storage 837 + project 352 (sirkular) | config, media, storage, project | done 2026-12-31 |
+| 1 core | route settings/storage/projects baca-tulis dasar, fonts | main.rs handler | done 2026-12-31, 20/96 route |
 | 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers | open |
 | 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | open |
 | 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004) | open |
@@ -63,14 +67,25 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   (export 631 termasuk check.py, route 96, error-path 448, env 37,
   flag 16, command 3), 0 waived/attested/bound.
 
+## Cakupan wave 1 (terukur 2026-12-31)
+- Route ter-wire 20/96 (+static mount), fallback 76/96 = 79,2% 501.
+- Rekaman HTTP asli 33 kasus (venv fastapi 0.170.8, CLIPX_HOME kosong)
+  di app-cases/http/. Replay lawan Rust: 14/33 cocok persis (termasuk
+  sha256 index dan storage modulo byte drive volatile); 3 kasus asli
+  500 di Linux (config/fonts winreg) vs Rust 200; 14 kasus route belum
+  terport 501; 2 kasus body 422 pydantic aproksimasi.
+- cargo test 25/25, clippy -D warnings bersih, fmt bersih. Dep baru 0.
+- Obligations scope clipx/ (ADR-011): 1.169 blocker, 1.163 tanpa kasus
+  (export 583, error-path 431, route 96, env 34, flag 16, command 3),
+  0 waived/attested/bound. Kasus HTTP di Cliepp-Rust belum terhitung
+  tool (tool membaca app-cases di repo asli).
+- static/ teks tervendor 11 file hash sama; binary woff2/png/ico belum
+  (rencana .b64, lihat HANDOFF).
+
 ## Open questions (keputusan Sul, bukan sepihak)
-1. Scope obligations ledger: check.py export (631) dihitung kewajiban
-   padahal ADR-002 menjadikannya test. Persempit scope ledger ke clipx/
-   saja, atau biarkan angkanya apa adanya?
-2. CLI `--json` aditif ala GT-Review (CLI-Anything) untuk doctor/run:
-   tambah, atau CLI persis asli saja? Lihat `CLI-DESIGN.md`.
-3. Proxy fallback ke server Python asli selama transisi: perlu, atau 501
-   jujur (ADR-009) cukup sampai route inti terport?
+1. SELESAI ADR-011: scope obligations clipx/ saja.
+2. SELESAI ADR-012: CLI --json aditif ya.
+3. SELESAI ADR-013: 501 cukup, tanpa proxy Python.
 4. Model wajah ONNX konkret + segmenter: rekomendasi riset
    `research/ort-face-segmenter.md`, perlu persetujuan sebelum wave 5.
 5. Preset whisper GGML persisnya (quantized mana untuk large-v3-turbo):

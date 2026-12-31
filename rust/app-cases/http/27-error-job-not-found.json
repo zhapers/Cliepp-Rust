@@ -1,0 +1,11 @@
+{
+  "name": "error-job-not-found",
+  "method": "GET",
+  "path": "/api/jobs/abcdef",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "job not found"
+  }
+}

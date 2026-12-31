@@ -2,9 +2,9 @@
 name = "cliepp"
 version = "0.1.9"
 edition = "2021"
-description = "Cliepp Rust front door (wave 0 skeleton): axum server lokal + CLI, frontend lama utuh"
+description = "Cliepp Rust wave 1 core: axum server lokal + CLI, frontend lama utuh"
 
-# Dep wave 0, seperlunya saja (ponytail):
+# Dep seperlunya saja (ponytail); wave 1 tidak menambah dep:
 # axum = HTTP server pengganti FastAPI/uvicorn (ADR-001)
 # tokio = runtime async axum
 # serde_json = bentuk JSON API sama seperti asli

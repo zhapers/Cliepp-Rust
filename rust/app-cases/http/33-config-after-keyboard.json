@@ -1,0 +1,9 @@
+{
+  "name": "config-after-keyboard",
+  "method": "GET",
+  "path": "/api/config",
+  "request_body": null,
+  "status": 500,
+  "content_type": "text/plain; charset=utf-8",
+  "body": "Internal Server Error"
+}

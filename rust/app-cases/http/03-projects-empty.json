@@ -1,0 +1,9 @@
+{
+  "name": "projects-empty",
+  "method": "GET",
+  "path": "/api/projects",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": []
+}
