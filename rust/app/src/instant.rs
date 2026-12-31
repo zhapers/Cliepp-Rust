@@ -1040,7 +1040,7 @@ impl InstantManager {
         let thread_id_slot = lock(&self.inner).hotkey_thread_id.clone();
         std::thread::spawn(move || unsafe {
             thread_id_slot.store(GetCurrentThreadId(), Ordering::SeqCst);
-            let mut modifiers = HOT_KEY_MODIFIERS(0);
+            let mut modifiers: HOT_KEY_MODIFIERS = 0;
             if hotkey.ctrl {
                 modifiers |= MOD_CONTROL;
             }

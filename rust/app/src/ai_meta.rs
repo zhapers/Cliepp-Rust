@@ -514,6 +514,7 @@ fn local_offset_secs(ts: i64) -> i64 {
     {
         #[repr(C)]
         #[derive(Clone, Copy, Default)]
+        #[allow(dead_code)]
         struct SystemTime {
             year: u16,
             month: u16,

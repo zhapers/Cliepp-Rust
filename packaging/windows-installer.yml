@@ -72,6 +72,7 @@ jobs:
           robocopy static Cliepp/static /E /XF *.b64
           if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
           Copy-Item README.md Cliepp/README.md
+          New-Item -ItemType Directory -Force Cliepp/licenses | Out-Null
           Copy-Item packaging/THIRD-PARTY.md Cliepp/licenses/THIRD-PARTY.md
           Copy-Item packaging/release-notes-draft.md Cliepp/RELEASE-NOTES.md
           # VAD Silero GGML dibundel (885 KB, ADR-021): unduh dari HF resmi
