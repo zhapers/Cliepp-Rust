@@ -16,9 +16,14 @@ mod background;
 mod captions;
 mod config;
 mod credentials;
+#[allow(dead_code)] // dipakai pipeline wave 7 (import URL)
+mod export;
 #[allow(dead_code)] // track/crop_expression dipakai pipeline/render wave 6-7
 mod face;
+#[allow(dead_code)] // dipakai pipeline wave 7 (import URL)
+mod fetch;
 #[allow(dead_code)] // hook/posts dipakai route hook/posts wave 7; modul terport wave 2
+mod gpu;
 mod hook;
 #[allow(dead_code)] // suggest/hook/typo/translate dipakai pipeline wave 7
 mod llm;
@@ -27,6 +32,8 @@ mod media;
 mod posts;
 mod presets;
 mod project;
+#[allow(dead_code)] // render_clip dipakai pipeline wave 7; route wave 6 sebagian
+mod reframe;
 mod sfx;
 #[allow(dead_code)] // dipakai penuh pipeline/render wave 6-7
 mod speakers;
@@ -35,6 +42,8 @@ mod storage;
 mod timeline;
 #[allow(dead_code)] // transcribe dipakai pipeline wave 7; route model wave 4
 mod transcribe;
+#[allow(dead_code)] // compose dipakai pipeline wave 7
+mod vfx;
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
@@ -321,6 +330,7 @@ fn cmd_app(args: &[String]) -> u8 {
             return 1;
         }
     };
+    gpu::start_detection();
     runtime.block_on(async move {
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
         let listener = match tokio::net::TcpListener::bind(addr).await {
@@ -367,6 +377,8 @@ fn router() -> Router {
         .route("/api/storage", get(api_storage).put(api_update_storage))
         .route("/api/storage/cleanup", post(api_cleanup_storage))
         .route("/api/storage/migrate", post(api_migrate_storage))
+        .route("/api/gpu", get(api_gpu))
+        .route("/api/gpu/detect", post(api_gpu_detect))
         .route("/api/settings", post(api_save_settings))
         .route("/api/settings/models", post(api_settings_models))
         .route("/api/settings/test", post(api_settings_test))
@@ -438,6 +450,8 @@ fn router() -> Router {
         )
         .route("/api/projects/url/analyze", post(api_project_url_analyze))
         .route("/api/projects/{pid}/analyze", post(api_project_analyze))
+        .route("/api/projects/{pid}/estimate", post(api_estimate))
+        .route("/media/{pid}/overlay/{cid}/{oid}", get(api_overlay_media))
         .route("/api/projects/{pid}/words", get(api_words))
         .route("/api/projects/{pid}/clips/{cid}/hook", post(api_clip_hook))
         .route(
@@ -498,8 +512,6 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/updater/check",
     "/api/updater/install",
     "/api/updater/apply",
-    "/api/gpu",
-    "/api/gpu/detect",
     "/api/projects/file",
     "/api/projects/upload",
     "/api/projects/url",
@@ -517,7 +529,6 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/projects/{x}/translate",
     "/api/projects/{x}/clips/{x}/typos",
     "/api/projects/{x}/render",
-    "/api/projects/{x}/estimate",
     "/api/projects/{x}/transcript/srt",
     "/api/projects/{x}/renders/{x}",
     "/media/{x}/source",
@@ -526,7 +537,6 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/media/{x}/render-thumbs/{x}",
     "/media/{x}/clips/{x}/strip.jpg",
     "/api/projects/{x}/clips/{x}/wave",
-    "/media/{x}/overlay/{x}/{x}",
     "/media/{x}/renders/{x}",
     "/api/dialog/open",
     "/api/reveal",
@@ -1787,6 +1797,23 @@ impl Jobs {
             + Send
             + 'static,
     {
+        self.submit_full(kind, None, move |cancel, progress| {
+            work(cancel, &|frac, message| progress("download", frac, message))
+        })
+    }
+
+    /// `_submit` dengan project_id (cek idle 409) + stage progress.
+    fn submit_full<F>(
+        self: &Arc<Self>,
+        kind: &str,
+        project_id: Option<String>,
+        work: F,
+    ) -> std::result::Result<Value, Response>
+    where
+        F: FnOnce(&AtomicBool, &(dyn Fn(&str, f64, &str) + Sync)) -> config::Result<Value>
+            + Send
+            + 'static,
+    {
         let id = {
             let mut bytes = [0u8; 6];
             // Id acak 12 hex seperti uuid4().hex[:12] asli.
@@ -1803,7 +1830,7 @@ impl Jobs {
         let job = Job {
             id: id.clone(),
             kind: kind.to_string(),
-            project_id: None,
+            project_id: project_id.clone(),
             status: "queued".to_string(),
             stage: "queued".to_string(),
             message: "waiting for the worker".to_string(),
@@ -1816,6 +1843,14 @@ impl Jobs {
         };
         let public = {
             let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if project_id.is_some()
+                && jobs.iter().any(|job| {
+                    job.project_id == project_id
+                        && matches!(job.status.as_str(), "queued" | "running")
+                })
+            {
+                return Err(detail(StatusCode::CONFLICT, "project has an active job"));
+            }
             let active = jobs
                 .iter()
                 .filter(|job| matches!(job.status.as_str(), "queued" | "running"))
@@ -1839,8 +1874,8 @@ impl Jobs {
             }
             let progress_registry = registry.clone();
             let progress_id = id.clone();
-            let progress = move |frac: f64, message: &str| {
-                progress_registry.event(&progress_id, "download", message, frac);
+            let progress = move |stage: &str, frac: f64, message: &str| {
+                progress_registry.event(&progress_id, stage, message, frac);
             };
             let outcome = if cancel.load(Ordering::Relaxed) {
                 Err(Error::Runtime("cancelled".to_string()))
@@ -2181,7 +2216,7 @@ async fn api_whisper_delete(State(state): State<AppState>, body: Bytes) -> Respo
 // tier + model kustom DWYOR (di luar inventaris 96 asli, tidak
 // dihitung). Cutout (79) + track-face (80): error-path sama asli,
 // eksekusi 501 jujur sampai pipeline/render wave 6-7 (tidak dihitung
-// penuh), walau background::cutout + face::track_box sudah terport.
+// penuh wave 6 (overlay render siap).
 
 async fn api_models(State(state): State<AppState>) -> Json<Value> {
     Json(background::status_json(
@@ -2496,17 +2531,285 @@ async fn api_clip_cutout(
         Ok(project) => project,
         Err(response) => return response,
     };
-    if let Err(response) = find_clip(&project, &cid) {
-        return response;
+    let clip = match find_clip(&project, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    // Default tier baru ADR-023: low (asli fast -> low).
+    let model = map
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("low")
+        .to_string();
+    let overlay_id = map
+        .get("overlay_id")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let (x, y, w) = (
+        map.get("x").and_then(Value::as_f64).unwrap_or(0.5),
+        map.get("y").and_then(Value::as_f64).unwrap_or(0.5),
+        map.get("w").and_then(Value::as_f64).unwrap_or(0.4),
+    );
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let has_timeline = clip.get("timeline").is_some_and(|v| !v.is_null());
+    let folded = if has_timeline {
+        timeline::foldable(
+            clip.get("timeline").unwrap(),
+            clip.get("start"),
+            clip.get("end"),
+        )
+    } else {
+        clip.get("cuts").cloned()
+    };
+    if has_timeline && folded.is_none() {
+        return detail(
+            StatusCode::BAD_REQUEST,
+            "Cutout needs a clip without timeline edits",
+        );
     }
-    if let Err(error) = background::crop_rect(map.get("box")) {
-        return detail(StatusCode::BAD_REQUEST, &error.to_string());
+    let built = (|| -> config::Result<_> {
+        let box_ = reframe::crop_rect(map.get("box"))?;
+        let cuts = if has_timeline {
+            let value = folded.clone().unwrap_or_else(|| json!([]));
+            value
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|pair| {
+                            let pair = pair.as_array()?;
+                            Some([pair.first()?.as_f64()?, pair.get(1)?.as_f64()?])
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        } else {
+            captions::validate_cuts(folded.as_ref(), start, end)?
+        };
+        let kept = timeline::length(&clip, 30.0)?
+            .as_f64()
+            .unwrap_or(end - start);
+        let cuts_json: Vec<Value> = cuts.iter().map(|c| json!([c[0], c[1]])).collect();
+        let meta = json!({"box": box_, "model": model, "start": clip["start"],
+            "end": clip["end"], "cuts": cuts_json});
+        let source = project.get("source").cloned().unwrap_or_else(|| json!({}));
+        let video = PathBuf::from(source.get("path").and_then(Value::as_str).unwrap_or(""));
+        let metadata = std::fs::metadata(&video).map_err(|error| Error::io(&video, &error))?;
+        let mtime_ns = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let prefs = background::load_prefs(state.storage.config_dir());
+        let canonical = background::canonical_id(&model).unwrap_or("low");
+        let model_sha = if canonical == "custom" {
+            prefs
+                .custom_segmenter
+                .as_ref()
+                .map(|custom| custom.sha256.clone())
+                .unwrap_or_default()
+        } else {
+            background::model_by_id(canonical)
+                .map(|entry| entry.sha256.to_string())
+                .unwrap_or_default()
+        };
+        let resolved = std::fs::canonicalize(&video).unwrap_or_else(|_| video.clone());
+        // Kunci cache internal: sha256 (asli sha1; nama file bukan API).
+        let key = project::sha256_hex(
+            json!([
+                config::path_str(&resolved),
+                metadata.len(),
+                mtime_ns,
+                meta,
+                model_sha
+            ])
+            .to_string()
+            .as_bytes(),
+        );
+        let target = project::project_dir(&state.storage, &pid)?
+            .join("cutouts")
+            .join(format!("{key}.webm"));
+        let overlays = clip
+            .get("overlays")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let old = match &overlay_id {
+            Some(id) => Some(
+                overlays
+                    .iter()
+                    .find(|item| item.get("id").and_then(Value::as_str) == Some(id.as_str()))
+                    .cloned()
+                    .ok_or_else(|| Error::value("item not found"))?,
+            ),
+            None => None,
+        };
+        if let Some(old) = &old {
+            if old.get("cutout").is_none_or(Value::is_null) {
+                return Err(Error::value("only cutout layers can be rebuilt"));
+            }
+        }
+        let new_id = {
+            let mut bytes = [0u8; 6];
+            let _ = getrandom::fill(&mut bytes);
+            bytes
+                .iter()
+                .map(|value| format!("{value:02x}"))
+                .collect::<String>()
+        };
+        let mut layer = old.clone().unwrap_or_else(
+            || json!({"id": new_id, "kind": "video", "x": x, "y": y, "w": w, "opacity": 1}),
+        );
+        let target_abs = if target.is_absolute() {
+            target.clone()
+        } else {
+            std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join(&target)
+        };
+        layer["path"] = json!(config::path_str(&target_abs));
+        layer["start"] = json!(0);
+        layer["end"] = json!(kept);
+        layer["src_in"] = json!(0);
+        layer["mute"] = json!(true);
+        layer["volume"] = json!(0);
+        layer["cutout"] = meta;
+        let layer_id = layer["id"].as_str().unwrap_or("").to_string();
+        let mut check: Vec<Value> = overlays
+            .iter()
+            .filter(|item| item.get("id").and_then(Value::as_str) != Some(layer_id.as_str()))
+            .cloned()
+            .collect();
+        check.push(layer.clone());
+        reframe::overlay_settings(Some(&Value::Array(check)), kept, false)?;
+        Ok((box_, cuts, kept, source, video, target, old, layer))
+    })();
+    let (box_, cuts, kept, source, video, target, old, layer) = match built {
+        Ok(value) => value,
+        Err(Error::Value(message)) if message == "item not found" => {
+            return detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(error) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    let storage = state.storage.clone();
+    let config_dir = state.storage.config_dir().to_path_buf();
+    let models_root = state.storage.models_dir();
+    let pid_job = pid.clone();
+    let cid_job = cid.clone();
+    let clip_snapshot = clip.clone();
+    let layer_result = layer.clone();
+    match state.jobs.submit_full("cutout", Some(pid), move |cancel, progress| {
+        if !target.is_file() {
+            let prefs = background::load_prefs(&config_dir);
+            let (kind, model_path) =
+                background::resolve_segmenter(&prefs, &models_root, Some(&model))?;
+            if !model_path.is_file() {
+                let canonical = background::canonical_id(&model).unwrap_or("low");
+                if canonical == "custom" {
+                    return Err(Error::value(format!(
+                        "custom segmenter model file is missing: {}",
+                        config::path_str(&model_path)
+                    )));
+                }
+                progress("download", 0.0, "Downloading person model...");
+                background::download(
+                    canonical,
+                    &models_root,
+                    Some(cancel),
+                    Some(&|frac| {
+                        progress("download", frac * 0.2, "Downloading person model...");
+                    }),
+                )
+                .map_err(|error| {
+                    if error.to_string().contains("cancelled") {
+                        error
+                    } else {
+                        Error::value(format!(
+                            "Person model download failed: {error}. Check your connection and retry Build cutout."
+                        ))
+                    }
+                })?;
+            }
+            let width = source.get("width").and_then(Value::as_i64).unwrap_or(0);
+            let height = source.get("height").and_then(Value::as_i64).unwrap_or(0);
+            background::cutout(
+                &video,
+                start,
+                end,
+                (width, height),
+                &box_,
+                &target,
+                kind,
+                &model_path,
+                &cuts,
+                Some(cancel),
+                Some(&|frac| {
+                    progress("cutout", 0.2 + frac * 0.8, "Building cutout");
+                }),
+            )?;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::value("cancelled"));
+        }
+        let layer_edit = layer.clone();
+        let old_edit = old.clone();
+        project::update(&storage, &pid_job, |current| {
+            let live = current
+                .get_mut("clips")
+                .and_then(Value::as_array_mut)
+                .and_then(|clips| {
+                    clips
+                        .iter_mut()
+                        .find(|item| item.get("id").and_then(Value::as_str) == Some(cid_job.as_str()))
+                })
+                .ok_or_else(|| Error::value("item not found"))?;
+            for key in ["start", "end", "cuts", "timeline"] {
+                if live.get(key) != clip_snapshot.get(key) {
+                    return Err(Error::value(
+                        "Clip timing changed. Build the cutout again.",
+                    ));
+                }
+            }
+            let items = live
+                .get("overlays")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let items = if let Some(old) = &old_edit {
+                let old_id = old.get("id").and_then(Value::as_str).unwrap_or("");
+                if !items
+                    .iter()
+                    .any(|item| item.get("id").and_then(Value::as_str) == Some(old_id))
+                {
+                    return Err(Error::value("Cutout layer was deleted"));
+                }
+                items
+                    .into_iter()
+                    .map(|mut item| {
+                        if item.get("id").and_then(Value::as_str) == Some(old_id) {
+                            for key in ["path", "start", "end", "src_in", "cutout"] {
+                                item[key] = layer_edit[key].clone();
+                            }
+                        }
+                        item
+                    })
+                    .collect::<Vec<_>>()
+            } else {
+                let mut items = items;
+                items.push(layer_edit.clone());
+                items
+            };
+            live["overlays"] =
+                reframe::overlay_settings(Some(&Value::Array(items)), kept, true)?;
+            Ok(())
+        })?;
+        Ok(layer_result)
+    }) {
+        Ok(job) => Json(job).into_response(),
+        Err(response) => response,
     }
-    // Eksekusi cutout butuh overlay/timeline pipeline wave 6-7.
-    detail(
-        StatusCode::NOT_IMPLEMENTED,
-        &format!("route belum diport ke Rust: POST /api/projects/{pid}/clips/{cid}/cutout"),
-    )
 }
 
 async fn api_clip_track_face(
@@ -2522,17 +2825,288 @@ async fn api_clip_track_face(
         Ok(project) => project,
         Err(response) => return response,
     };
-    if let Err(response) = find_clip(&project, &cid) {
+    let clip = match find_clip(&project, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    let box_ = match reframe::crop_rect(map.get("box")) {
+        Ok(box_) => box_,
+        Err(error) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    let Some(_slot) = MediaSlot::acquire() else {
+        return detail(StatusCode::TOO_MANY_REQUESTS, "preview workers busy");
+    };
+    let prefs = background::load_prefs(state.storage.config_dir());
+    let model_path = match background::resolve_face(&prefs, &state.storage.models_dir()) {
+        Ok(path) => path,
+        Err(error) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    let source = project.get("source").cloned().unwrap_or_else(|| json!({}));
+    let video = PathBuf::from(source.get("path").and_then(Value::as_str).unwrap_or(""));
+    let width = source.get("width").and_then(Value::as_i64).unwrap_or(0);
+    let height = source.get("height").and_then(Value::as_i64).unwrap_or(0);
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let ref_time = map.get("ref_time").and_then(Value::as_f64);
+    let outcome = tokio::task::spawn_blocking(move || {
+        face::track_box(
+            &video,
+            width,
+            height,
+            start,
+            end,
+            &box_,
+            &model_path,
+            None,
+            std::time::Duration::from_secs(20),
+            ref_time,
+            true,
+        )
+    })
+    .await;
+    match outcome {
+        Ok(Ok(keys)) => Json(json!({"keys": keys})).into_response(),
+        Ok(Err(error)) => {
+            let message = error.to_string();
+            if message.contains("timed out") || message.contains("cancelled") {
+                detail(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "preview cancelled or timed out",
+                )
+            } else {
+                detail(StatusCode::BAD_REQUEST, &message)
+            }
+        }
+        Err(error) => detail(
+            StatusCode::BAD_REQUEST,
+            &format!("track-face failed: {error}"),
+        ),
+    }
+}
+
+// ---------------------------------------------------------------- Wave 6
+// gpu/estimate/overlay-media (ROUTES 27/28/70/93) ter-wire penuh.
+
+async fn api_gpu() -> Response {
+    match tokio::task::spawn_blocking(|| gpu::detect(false)).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("gpu detect failed: {error}"),
+        ),
+    }
+}
+
+async fn api_gpu_detect() -> Response {
+    match tokio::task::spawn_blocking(|| gpu::detect(true)).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("gpu detect failed: {error}"),
+        ),
+    }
+}
+
+async fn api_estimate(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    // Validasi pydantic EstimateInput: clips 1..100 wajib, formats
+    // 1..3 default ["9:16"], export dict|null.
+    let clips_input = match map.get("clips") {
+        None => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"detail": [{
+                    "type": "missing", "loc": ["body", "clips"],
+                    "msg": "Field required", "input": Value::Object(map.clone())
+                }]})),
+            )
+                .into_response()
+        }
+        Some(value) => match value.as_array() {
+            Some(items)
+                if (1..=100).contains(&items.len()) && items.iter().all(Value::is_string) =>
+            {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect::<Vec<_>>()
+            }
+            _ => {
+                return validation_ctx(
+                    "clips",
+                    "list_type",
+                    "Input should be a valid list",
+                    value.clone(),
+                    json!({}),
+                )
+            }
+        },
+    };
+    let formats_input = match map.get("formats") {
+        None => vec!["9:16".to_string()],
+        Some(value) => match value.as_array() {
+            Some(items) if (1..=3).contains(&items.len()) && items.iter().all(Value::is_string) => {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect::<Vec<_>>()
+            }
+            _ => {
+                return validation_ctx(
+                    "formats",
+                    "list_type",
+                    "Input should be a valid list",
+                    value.clone(),
+                    json!({}),
+                )
+            }
+        },
+    };
+    if let Some(export) = map.get("export") {
+        if !export.is_null() && !export.is_object() {
+            return validation_ctx(
+                "export",
+                "dict_type",
+                "Input should be a valid dictionary",
+                export.clone(),
+                json!({}),
+            );
+        }
+    }
+    let project = match load_project(&state, &pid) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    let export_value = match map.get("export") {
+        Some(value) if !value.is_null() => Some(value.clone()),
+        _ => project.get("export").cloned(),
+    };
+    let value = match export::settings(export_value.as_ref()) {
+        Ok(value) => value,
+        Err(error) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    if formats_input
+        .iter()
+        .any(|fmt| reframe::format_size(fmt).is_none() && fmt != "source")
+    {
+        return detail(StatusCode::BAD_REQUEST, "invalid format");
+    }
+    let source = project.get("source").cloned().unwrap_or_else(|| json!({}));
+    let fps = if value["fps"].as_str() == Some("source") {
+        let path = PathBuf::from(source.get("path").and_then(Value::as_str).unwrap_or(""));
+        match tokio::task::spawn_blocking(move || export::source_fps(&path)).await {
+            Ok(Ok(fps)) => fps,
+            Ok(Err(error)) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+            Err(error) => {
+                return detail(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &format!("estimate failed: {error}"),
+                )
+            }
+        }
+    } else {
+        value["fps"].as_f64().unwrap_or(30.0)
+    };
+    let mut clips = Vec::new();
+    let mut seen_clips: Vec<String> = Vec::new();
+    for cid in &clips_input {
+        if seen_clips.contains(cid) {
+            continue;
+        }
+        seen_clips.push(cid.clone());
+        let clip = match find_clip(&project, cid) {
+            Ok(clip) => clip.clone(),
+            Err(response) => return response,
+        };
+        let seconds = match timeline::length(&clip, fps) {
+            Ok(value) => value,
+            Err(error) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+        };
+        let seconds_f = seconds.as_f64().unwrap_or(0.0);
+        let mut seen_formats: Vec<String> = Vec::new();
+        for fmt in &formats_input {
+            if seen_formats.contains(fmt) {
+                continue;
+            }
+            seen_formats.push(fmt.clone());
+            let (mut width, mut height) = if fmt == "source" {
+                (
+                    source.get("width").and_then(Value::as_i64).unwrap_or(0),
+                    source.get("height").and_then(Value::as_i64).unwrap_or(0),
+                )
+            } else {
+                reframe::format_size(fmt).unwrap_or((1080, 1920))
+            };
+            if value["resolution"].as_str() == Some("720") && fmt != "source" {
+                width = width / 3 * 2;
+                height = height / 3 * 2;
+            }
+            let mbps = if value["codec"].as_str() == Some("prores4444") {
+                330.0 * width as f64 * height as f64 / (1080.0 * 1920.0) * fps / 30.0
+            } else {
+                value["bitrate"].as_f64().unwrap_or(8.0)
+            };
+            let bytes = captions::py_round((mbps + 0.192) * 1_000_000.0 * seconds_f / 8.0);
+            clips.push(json!({"id": cid, "format": fmt, "bytes": bytes,
+                "seconds": seconds, "width": width, "height": height}));
+        }
+    }
+    let total_bytes: i64 = clips.iter().filter_map(|clip| clip["bytes"].as_i64()).sum();
+    let total_seconds: f64 = clips
+        .iter()
+        .filter_map(|clip| clip["seconds"].as_f64())
+        .sum();
+    Json(json!({"clips": clips,
+        "total": {"bytes": total_bytes, "seconds": total_seconds}}))
+    .into_response()
+}
+
+async fn api_overlay_media(
+    State(state): State<AppState>,
+    UrlPath((pid, cid, oid)): UrlPath<(String, String, String)>,
+) -> Response {
+    let project = match load_project(&state, &pid) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&project, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    if let Err(response) = valid_id(&oid) {
         return response;
     }
-    if let Err(error) = background::crop_rect(map.get("box")) {
-        return detail(StatusCode::BAD_REQUEST, &error.to_string());
+    let item = clip
+        .get("overlays")
+        .and_then(Value::as_array)
+        .and_then(|items| {
+            items.iter().find(|item| {
+                item.get("id").and_then(Value::as_str) == Some(oid.as_str())
+                    && item.get("kind").and_then(Value::as_str) != Some("text")
+            })
+        })
+        .cloned();
+    let Some(item) = item else {
+        return detail(StatusCode::NOT_FOUND, "overlay media not found");
+    };
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let path = PathBuf::from(item.get("path").and_then(Value::as_str).unwrap_or(""));
+    let suffix = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| format!(".{}", ext.to_lowercase()))
+        .unwrap_or_default();
+    if !reframe::overlay_suffixes(kind).contains(&suffix.as_str()) || !path.is_file() {
+        return detail(StatusCode::NOT_FOUND, "overlay media not found");
     }
-    // Eksekusi track-face menyusul wave 6-7 (face::track_box siap).
-    detail(
-        StatusCode::NOT_IMPLEMENTED,
-        &format!("route belum diport ke Rust: POST /api/projects/{pid}/clips/{cid}/track-face"),
-    )
+    serve_file(&path, false).await
 }
 
 // ---------------------------------------------------------------- Wave 2 teks

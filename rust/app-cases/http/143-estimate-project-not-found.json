@@ -1,0 +1,15 @@
+{
+  "name": "estimate-project-not-found",
+  "method": "POST",
+  "path": "/api/projects/abc123/estimate",
+  "request_body": {
+    "clips": [
+      "clip01"
+    ]
+  },
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "project or file not found"
+  }
+}

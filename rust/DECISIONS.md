@@ -325,3 +325,40 @@ ms/frame; IoU mask Low-High 0,873, Medium (salient-object)
 Apache-2.0, ekspor ONNX didistribusikan Xenova/modnet di
 HuggingFace (bukan hosting penulis), byte dipin SHA-256
 07c308cf... Binary ort pyke baseline x86-64-v3.
+
+## ADR-023: Wave 6 render + u2netp dibuang, tier segmenter baru
+Status: accepted + terimplementasi wave 6 (2026-12-31, keputusan Sul)
+Context: Sul membuang u2netp total (Rust murni, tanpa Python
+hybrid). Benchmark wave 5: u2netp 417,93 ms/frame, mask lena
+10,3%, IoU 0,220/0,242 lawan tier orang — salient-object, bukan
+khusus orang, paling lambat tapi hasil paling menyusut.
+Decision: Tier segmenter disusun ulang: Low/Standard =
+PP-HumanSeg DEFAULT, Medium = MODNet resolusi menengah (sisi
+pendek 320), High = MODNet resolusi penuh (sisi pendek 512).
+Medium+High satu file MODNet sama (25.888.640 B, SHA-256
+07c308cf...), beda resolusi inferensi saja; unduh sekali untuk
+dua tier. u2netp dihapus dari kode/UI/docs/pin download; sisa
+string hanya alias migrasi prefs/meta lama (`quality`/nama lama
+-> low) + sejarah ADR-022/MAP wave 5. Prefs lama tanpa
+`tier_version` yang menunjuk medium/quality/nama lama dimigrasi
+aman ke default low (test migrasi); medium eksplisit sesudah
+`tier_version: 2` tetap medium; high/custom tetap. Default
+cutout route = low (asli fast -> low). Model kustom .onnx DWYOR
++ gerbang format keras ADR-022 tetap; YuNet satu model face
+tetap. Meta cutout menerima tier baru low/medium/high/custom
+selain literal lama fast/quality (penyimpangan tercatat, sama
+pola ADR-022). Render wave 6: gpu/export/vfx/reframe/fetch port
+penuh; route gpu/detect/estimate/overlay-media/cutout/track-face
+hidup; render route + import URL tetap wave 7 (pipeline).
+yt-dlp 2026.12.12 + ffmpeg 9.1 essentials gyan.dev dipin
+versi+SHA-256 di workflow salinan packaging, lisensi GPL masuk
+zip portable `licenses/`, binary di `tools/`; update yt-dlp
+hanya tombol eksplisit user. Workflow belum aktif (Sul yang
+masukkan), CI belum terbukti jalan.
+Consequences: Benchmark lena 512x512 release CPU VM: Medium
+MODNet320 146,36 ms/frame mask 40,8%; High MODNet512 363,11
+ms/frame mask 42,4%; IoU Medium-High 0,841; Low 20,45 ms/frame
+mask 46,7%. Medium 2,5x lebih cepat dari High, mask nyaris sama.
+Tradeoff ffmpeg essentials static besar (zip 119.467.219 B)
+vs BtbN gpl-shared lebih kecil tapi hash pin belum diketahui;
+keputusan ukuran zip perlu Sul sebelum rilis.

@@ -1,0 +1,45 @@
+{
+  "name": "estimate-ok",
+  "method": "POST",
+  "path": "/api/projects/proj01/estimate",
+  "request_body": {
+    "clips": [
+      "clip01",
+      "clip01"
+    ],
+    "formats": [
+      "9:16",
+      "1:1"
+    ],
+    "export": {
+      "fps": 30,
+      "bitrate": 8
+    }
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "clips": [
+      {
+        "id": "clip01",
+        "format": "9:16",
+        "bytes": 5120000,
+        "seconds": 5,
+        "width": 1080,
+        "height": 1920
+      },
+      {
+        "id": "clip01",
+        "format": "1:1",
+        "bytes": 5120000,
+        "seconds": 5,
+        "width": 1080,
+        "height": 1080
+      }
+    ],
+    "total": {
+      "bytes": 10240000,
+      "seconds": 10
+    }
+  }
+}

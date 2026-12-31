@@ -216,7 +216,7 @@ pub fn py_g(value: f64) -> String {
 }
 
 /// `str(float)`/`repr(float)` Python untuk nilai header ASS.
-fn py_float_str(value: f64) -> String {
+pub(crate) fn py_float_str(value: f64) -> String {
     if value.is_nan() {
         return "nan".into();
     }
@@ -239,7 +239,7 @@ fn py_float_str(value: f64) -> String {
 }
 
 /// `round(value)` Python: bankers rounding.
-fn py_round(value: f64) -> i64 {
+pub(crate) fn py_round(value: f64) -> i64 {
     value.round_ties_even() as i64
 }
 

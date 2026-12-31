@@ -1380,7 +1380,7 @@ mod tests {
         )
         .unwrap();
         std::fs::create_dir_all(cfg_dir.join("models")).unwrap();
-        std::fs::write(cfg_dir.join("models").join("u2netp.onnx"), b"onnx").unwrap();
+        std::fs::write(cfg_dir.join("models").join("segmenter.onnx"), b"onnx").unwrap();
         std::fs::create_dir_all(cfg_dir.join("builtin-sfx")).unwrap();
         std::fs::write(cfg_dir.join("builtin-sfx").join("old.wav"), b"old").unwrap();
 
@@ -1399,7 +1399,7 @@ mod tests {
                 custom_data
                     .join("models")
                     .join("vision")
-                    .join("u2netp.onnx")
+                    .join("segmenter.onnx")
             )
             .unwrap(),
             b"onnx"

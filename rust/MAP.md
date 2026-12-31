@@ -36,6 +36,7 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-020 ureq+rustls, HTTPS kecuali localhost, teks UI kredensial
 - ADR-021 wave 4 GGML: preset/VAD manual/custom lokal, CT2 ditolak
 - ADR-022 wave 5 visual: tier PP-HumanSeg/u2netp/MODNet, YuNet, ONNX kustom DWYOR + gerbang format
+- ADR-023 wave 6 render + u2netp dibuang: Low PP-HumanSeg default, Medium MODNet 320, High MODNet 512
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -53,7 +54,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | done 2026-12-31, 40/96 route penuh |
 | 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004/021) | done 2026-12-31, 48/96 route |
 | 5 vision | face 692, background 227 | face, background (ort, ADR-005/022) | done 2026-12-31, 51/96 route |
-| 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | open |
+| 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | done 2026-12-31, 57/96 route |
 | 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | open |
 | 8 shell | desktop 319, updater 551, cli 220 penuh | Tauri shell, updater, doctor/run penuh, portable+CI | open |
 
@@ -240,3 +241,49 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   `static/i18n-en.js` 22 entri EN baru, `static/editor.js` opsi
   model cutout low/medium(default)/high/custom. Kasus 001
   diperbarui (140.249 B).
+
+## Cakupan wave 6 (terukur 2026-12-31)
+- Route ter-wire penuh 57/96 (+static), fallback 39/96 = 40,6%.
+  Baru penuh: `GET /api/gpu`, `POST /api/gpu/detect`,
+  `POST /api/projects/{pid}/estimate`,
+  `GET /media/{pid}/overlay/{cid}/{oid}`, cutout + track-face
+  eksekusi penuh (job project_id + stage download/cutout, cek
+  idle 409, edit project cek timing). Sisa error-path 501:
+  hook/speakers/subtitles/analyze/url-analyze (5). Render route
+  + import URL = pipeline wave 7, tetap 501 jujur.
+- Modul baru: gpu.rs 346, export.rs 325, vfx.rs 509,
+  reframe.rs 3.801, fetch.rs 311 baris; total Rust 32.812 baris.
+  presets delegasi validator ke reframe (satu sumber).
+- ADR-023: u2netp dibuang; Low PP-HumanSeg default, Medium
+  MODNet sisi pendek 320, High MODNet 512, satu file sama.
+  Migrasi prefs lama medium/quality -> low (tier_version 2),
+  test migrasi. Benchmark lena 512 release: Low 20,45
+  ms/frame mask 46,7%; Medium 146,36 mask 40,8%; High 363,11
+  mask 42,4%; IoU Medium-High 0,841. Evidence mask/log di luar
+  repo `Cliepp-Rust-wave6-evidence/benchmark/`.
+- Differential lawan Python asli fixture
+  `app-cases/render-differential.json`: 37/37 cocok persis
+  (filter_graph 16 mode/opsi, volume_filters, export
+  settings+encoding, gpu options, vfx graph/frame), unit test.
+- Bukti render nyata VM: source sintetis 1280x720 4,000 dtk
+  122.526 B -> out 1080x1920 9:16 4,000 dtk 2.407.842 B
+  h264+aac, caption ASS + reframe wajah YuNet, frame evidence
+  di luar repo. RSS render berulang 10x 540x960: 66.532 ->
+  plateau 68.020 KB run 3-10 (arena, bukan leak monoton).
+  Cutout E2E server Rust: job done, webm alpha 86.425 B;
+  track-face E2E: keyframe box kembali.
+- Rekaman HTTP 147 kasus (baru 138-147 dari server asli venv,
+  home kosong tanpa key, harness strip creationflags Linux;
+  001/007/017/130/131/136/137 diperbarui intentional tier/UI
+  baru). Replay Rust 138/147, baru 10/10. Sisa 9 lama: 4 asli
+  crash Linux, 3 route belum port, 2 body 422 lama.
+- cargo test 104/104 (+3 ignored spike), clippy -D warnings +
+  fmt bersih. Obligations uncovered 1.131, blocker lift 1.137
+  (route matched tool 32/96), 0 waived/attested/bound.
+- Packaging workflow salinan: yt-dlp 2026.12.12 (verifikasi
+  SHA2-256SUMS resmi) + ffmpeg 9.1 essentials gyan.dev
+  (SHA-256 b9bbbb3a...) ke `tools/`, lisensi GPL ke
+  `licenses/`. Belum aktif, CI belum terbukti; zip ffmpeg
+  119.467.219 B, tradeoff BtbN shared perlu keputusan Sul.
+- UI minimal tercatat EN+ID: kartu tier Low default/Medium
+  MODNet menengah/High MODNet penuh (index/views/editor/i18n).

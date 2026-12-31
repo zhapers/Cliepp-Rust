@@ -41,3 +41,12 @@
   dibuat replay.py. Replay Rust 127/137, baru 18/18.
   `face-differential.json`: fixture Python asli interpolate/
   smooth/compress/path/crop/ZNCC, dicek unit test face.rs.
+
+- Wave 6 (2026-12-31): kasus HTTP 138-147 direkam server asli
+  venv (home kosong, tanpa key, fixture project proj01; harness
+  strip creationflags Windows di Linux, repo asli tidak diubah).
+  001 index + 007 gpu + 017/130/131/136/137 models diperbarui
+  intentional (tier ADR-023, UI baru, gpu route hidup). Replay
+  Rust 138/147, baru 10/10; sisa 9 lama. Fixture replay project
+  proj01 di-seed sebelum kasus 138. `render-differential.json`:
+  37 kasus Python asli filtergraph/export/gpu/vfx, unit test.

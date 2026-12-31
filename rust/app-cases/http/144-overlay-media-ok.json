@@ -1,0 +1,13 @@
+{
+  "name": "overlay-media-ok",
+  "method": "GET",
+  "path": "/media/proj01/overlay/clip01/ovl001",
+  "request_body": null,
+  "status": 200,
+  "content_type": "image/png",
+  "body": null,
+  "body_omitted": {
+    "bytes": 68,
+    "sha256": "155412fe85a0c2ada29621a09e9b7a9bdedf09ce0ecd7ac3e44da103f3564b6d"
+  }
+}

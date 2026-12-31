@@ -1216,22 +1216,22 @@
         <div class="panel pad stack models">
           <div class="gpu-row wh-head">
             <div class="gpu-txt"><h2 class="panel-t">Kualitas Visual (Wajah &amp; Cutout)</h2><span class="hint">Pilih tingkat kualitas penghapusan latar. Model diunduh hanya saat kamu memintanya dan tersimpan di folder data aplikasi. Deteksi wajah memakai satu model YuNet untuk semua tingkat.</span></div>
-            <span class="badge wh-now" data-el="visNow">Aktif: Medium</span>
+            <span class="badge wh-now" data-el="visNow">Aktif: Low / Standard</span>
           </div>
           <div class="provider-cards" role="group" aria-label="Kualitas visual" data-el="visCards">
-            <button type="button" class="provider-card" data-vision-tier="low" aria-pressed="false">
+            <button type="button" class="provider-card" data-vision-tier="low" aria-pressed="true">
               <div class="wh-card-top"><b>Low / Standard</b><span class="badge" data-vis-badge="low">~6,2 MB</span></div>
-              <span class="mono wh-repo">PP-HumanSeg · khusus orang</span>
-              <span class="hint">Paling ringan untuk spesifikasi standar.</span>
+              <span class="mono wh-repo">PP-HumanSeg · bawaan, khusus orang</span>
+              <span class="hint">Bawaan. Paling ringan untuk spesifikasi standar.</span>
             </button>
-            <button type="button" class="provider-card" data-vision-tier="medium" aria-pressed="true">
-              <div class="wh-card-top"><b>Medium</b><span class="badge" data-vis-badge="medium">~4,6 MB</span></div>
-              <span class="mono wh-repo">u2netp · bawaan</span>
-              <span class="hint">Kualitas bawaan, seimbang cepat dan rapi.</span>
+            <button type="button" class="provider-card" data-vision-tier="medium" aria-pressed="false">
+              <div class="wh-card-top"><b>Medium</b><span class="badge" data-vis-badge="medium">~25,9 MB</span></div>
+              <span class="mono wh-repo">MODNet · resolusi menengah</span>
+              <span class="hint">Tepi lebih rapi dari Low, lebih cepat dari High.</span>
             </button>
             <button type="button" class="provider-card" data-vision-tier="high" aria-pressed="false">
               <div class="wh-card-top"><b>High</b><span class="badge" data-vis-badge="high">~25,9 MB</span></div>
-              <span class="mono wh-repo">MODNet · tepi rambut paling rapi</span>
+              <span class="mono wh-repo">MODNet · resolusi penuh, tepi rambut paling rapi</span>
               <span class="hint">Paling berat di CPU, hasil tepi paling halus.</span>
             </button>
             <button type="button" class="provider-card" data-vision-tier="custom" aria-pressed="false">

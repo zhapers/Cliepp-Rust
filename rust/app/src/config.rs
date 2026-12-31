@@ -1875,11 +1875,19 @@ pub fn caption_anchor(clip: &Value, style: &Value, branding: &Value) -> Value {
 // ---------------------------------------------------------------- ffmpeg
 
 fn bundled(name: &str) -> Option<PathBuf> {
+    // Layout portable wave 6: tools/ffmpeg/{ffmpeg,ffprobe}.exe +
+    // tools/yt-dlp.exe; layout lama ffmpeg/ + samping exe tetap dicari.
     let root = exe_dir()?;
-    for filename in [format!("{name}.exe"), name.to_string()] {
-        let candidate = root.join("ffmpeg").join(filename);
-        if candidate.is_file() {
-            return Some(candidate);
+    for dir in [
+        root.join("tools").join("ffmpeg"),
+        root.join("ffmpeg"),
+        root.clone(),
+    ] {
+        for filename in [format!("{name}.exe"), name.to_string()] {
+            let candidate = dir.join(filename);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
     None

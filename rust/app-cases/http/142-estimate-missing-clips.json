@@ -1,0 +1,21 @@
+{
+  "name": "estimate-missing-clips",
+  "method": "POST",
+  "path": "/api/projects/proj01/estimate",
+  "request_body": {},
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "missing",
+        "loc": [
+          "body",
+          "clips"
+        ],
+        "msg": "Field required",
+        "input": {}
+      }
+    ]
+  }
+}

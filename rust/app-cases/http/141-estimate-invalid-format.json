@@ -1,0 +1,18 @@
+{
+  "name": "estimate-invalid-format",
+  "method": "POST",
+  "path": "/api/projects/proj01/estimate",
+  "request_body": {
+    "clips": [
+      "clip01"
+    ],
+    "formats": [
+      "4:3"
+    ]
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid format"
+  }
+}

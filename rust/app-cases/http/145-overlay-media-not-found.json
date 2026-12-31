@@ -1,0 +1,11 @@
+{
+  "name": "overlay-media-not-found",
+  "method": "GET",
+  "path": "/media/proj01/overlay/clip01/ovl999",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "overlay media not found"
+  }
+}

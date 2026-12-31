@@ -116,6 +116,26 @@ def main():
     (home_path / "exports" / "fake-onnx.onnx").write_bytes(b"MZ" + bytes(200))
     passed, failed = 0, []
     for path in CASES:
+        if path.name.startswith("138-"):
+            # Fixture wave 6: project + overlay PNG untuk estimate/overlay-media.
+            import base64
+            (home_path / "exports" / "overlay.png").write_bytes(base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="))
+            project_dir = home_path / "projects" / "proj01"
+            project_dir.mkdir(parents=True, exist_ok=True)
+            (project_dir / "project.json").write_text(json.dumps({
+                "id": "proj01", "name": "Fixture",
+                "created": "2026-12-31T00:00:00", "updated": "2026-12-31T00:00:00",
+                "status": "ready",
+                "source": {"path": str(home_path / "exports" / "source.mp4"),
+                           "width": 1920, "height": 1080, "duration": 10},
+                "clips": [{"id": "clip01", "start": 0, "end": 5, "hook": "",
+                           "description": "",
+                           "overlays": [{"id": "ovl001", "kind": "image",
+                                         "path": str(home_path / "exports" / "overlay.png"),
+                                         "start": 0, "end": 5, "x": 0.5, "y": 0.5,
+                                         "w": 0.4}]}],
+                "renders": []}))
         case = json.loads(path.read_text())
         url_path = case["path"]
         for placeholder, real in learned.items():

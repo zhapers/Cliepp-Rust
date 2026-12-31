@@ -3,9 +3,18 @@
   "method": "GET",
   "path": "/api/gpu",
   "request_body": null,
-  "status": 400,
+  "status": 200,
   "content_type": "application/json",
   "body": {
-    "detail": "creationflags is only supported on Windows platforms"
+    "gpus": [],
+    "encoders": {
+      "h264": [],
+      "h265": []
+    },
+    "enabled": false,
+    "active": {
+      "h264": null,
+      "h265": null
+    }
   }
 }

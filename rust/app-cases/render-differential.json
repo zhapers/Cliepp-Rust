@@ -1,0 +1,688 @@
+{
+ "cases": [
+  {
+   "kind": "filter_graph",
+   "name": "blur-default",
+   "mode": "blur",
+   "options": {},
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "blur-ass",
+   "mode": "blur",
+   "options": {
+    "ass_name": "cap.ass",
+    "fontsdir": "fonts-x"
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1,subtitles=cap.ass:fontsdir=fonts-x,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "center",
+   "mode": "center",
+   "options": {
+    "scaled_size": [
+     3414,
+     1920
+    ],
+    "x_expr": "1167"
+   },
+   "expected": "[0:v]scale=3414:1920:flags=lanczos,crop=1080:1920:x='1167':y=0.000,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "manual-rect",
+   "mode": "manual",
+   "options": {
+    "rect": {
+     "x": 0.25,
+     "y": 0.0,
+     "w": 0.5,
+     "h": 1.0
+    },
+    "source_size": [
+     1920,
+     1080
+    ]
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "face-xexpr",
+   "mode": "face",
+   "options": {
+    "scaled_size": [
+     3414,
+     1920
+    ],
+    "x_expr": "min(max(100+20*t,0),2334)"
+   },
+   "expected": "[0:v]scale=3414:1920:flags=lanczos,crop=1080:1920:x='min(max(100+20*t,0),2334)':y=0.000,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "split",
+   "mode": "split",
+   "options": {
+    "split": {
+     "ratio": 0.35,
+     "swap": false,
+     "a": {
+      "x": 0.7,
+      "y": 0.0,
+      "w": 0.3,
+      "h": 0.3
+     },
+     "b": {
+      "x": 0.25,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 1.0
+     }
+    },
+    "source_size": [
+     1920,
+     1080
+    ]
+   },
+   "expected": "[0:v]split=2[sa][sb];[sa]crop=576:324:1344:0,scale=1080:672:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=1080:672,setsar=1[pa];[sb]crop=960:1080:480:0,scale=1080:1248:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=1080:1248,setsar=1[pb];[pa][pb]vstack=inputs=2,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "source",
+   "mode": "source",
+   "options": {
+    "size": [
+     1920,
+     1080
+    ]
+   },
+   "expected": "[0:v]crop=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "scale",
+   "mode": "scale",
+   "options": {
+    "size": [
+     1080,
+     1080
+    ]
+   },
+   "expected": "[0:v]scale=1080:1080:flags=lanczos,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "free",
+   "mode": "free",
+   "options": {
+    "rect": {
+     "x": 0.1,
+     "y": 0.2,
+     "w": 0.6,
+     "h": 0.5
+    },
+    "source_size": [
+     1920,
+     1080
+    ],
+    "size": [
+     1080,
+     1080
+    ]
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:270:force_original_aspect_ratio=increase,crop=270:270,gblur=sigma=8,scale=1080:1080[bgb];[fg]crop=1152:540:192:216,scale=1080:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "transform-blur",
+   "mode": "transform",
+   "options": {
+    "transform": {
+     "scale": 1.2,
+     "x": 0.55,
+     "y": 0.45,
+     "bg": "blur"
+    },
+    "source_size": [
+     1920,
+     1080
+    ]
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=4096:2304:flags=lanczos[fgd];[bgb][fgd]overlay=-1454:-288,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "transform-black",
+   "mode": "transform",
+   "options": {
+    "transform": {
+     "scale": 0.8,
+     "x": 0.5,
+     "y": 0.5,
+     "bg": "black"
+    },
+    "source_size": [
+     1280,
+     720
+    ]
+   },
+   "expected": "color=c=black:s=1080x1920:r=30:d=1.000000,settb=AVTB[bgb];[0:v]settb=AVTB,scale=2730:1536:flags=lanczos[fgd];[bgb][fgd]overlay=-825:192:shortest=1,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "layout-2pane",
+   "mode": "layout",
+   "options": {
+    "layout": {
+     "template": "custom",
+     "bg": "blur",
+     "color": "#101014",
+     "gap": 0,
+     "radius": 0,
+     "border": 0,
+     "border_color": "#ffffff",
+     "motion": "none",
+     "panes": [
+      {
+       "src": {
+        "x": 0,
+        "y": 0,
+        "w": 0.5,
+        "h": 1
+       },
+       "dst": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 0.5
+       },
+       "shape": "rect",
+       "label": "A"
+      },
+      {
+       "src": {
+        "x": 0.5,
+        "y": 0,
+        "w": 0.5,
+        "h": 1
+       },
+       "dst": {
+        "x": 0,
+        "y": 0.5,
+        "w": 1,
+        "h": 0.5
+       },
+       "shape": "rect",
+       "label": "B"
+      }
+     ]
+    },
+    "source_size": [
+     1920,
+     1080
+    ],
+    "duration": 4.0,
+    "mask_dir": "masks"
+   },
+   "expected": "[0:v]settb=AVTB,setpts=PTS-STARTPTS,split=3[bg][s0][s1];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920,setsar=1[b0];[s0]crop=960:1080:0:0,scale=1080:960:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=1080:960,setsar=1[a0];[b0][a0]overlay=0:0:eof_action=repeat[b1];[s1]crop=960:1080:960:0,scale=1080:960:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=1080:960,setsar=1[a1];[b1][a1]overlay=0:960:eof_action=repeat[b2];[b2]null,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "alpha",
+   "mode": "blur",
+   "options": {
+    "alpha": true
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2:format=auto,fps=30,setsar=1,format=yuva420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "micro-zoom",
+   "mode": "blur",
+   "options": {
+    "micro_zoom": true,
+    "duration": 5.0
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,scale=w='ceil(1080*(if(lt(t,0.35),1+0.05*sin(PI*t/0.35),1))/2)*2':h='ceil(1920*(if(lt(t,0.35),1+0.05*sin(PI*t/0.35),1))/2)*2':eval=frame,pad=1134:2016:0:0,crop=1080:1920:x='(ceil(1080*(if(lt(t,0.35),1+0.05*sin(PI*t/0.35),1))/2)*2-1080)/2':y='(ceil(1920*(if(lt(t,0.35),1+0.05*sin(PI*t/0.35),1))/2)*2-1920)/2',fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "overlay-tail",
+   "mode": "blur",
+   "options": {
+    "overlay": "[0:v][1:v]overlay=10:10[ovout]"
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1[ovin];[0:v][1:v]overlay=10:10[ovout];[ovout]format=yuv420p[v]"
+  },
+  {
+   "kind": "filter_graph",
+   "name": "animated-crop",
+   "mode": "manual",
+   "options": {
+    "rect": {
+     "x": 0.25,
+     "y": 0.0,
+     "w": 0.5,
+     "h": 1.0
+    },
+    "source_size": [
+     1920,
+     1080
+    ],
+    "crop_keys": [
+     [
+      0,
+      0.3
+     ],
+     [
+      2,
+      0.6
+     ]
+    ],
+    "crop_time": "t-1.5",
+    "crop_zoom": 1.2
+   },
+   "expected": "[0:v]split=2[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=8,scale=1080:1920[bgb];[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[fgd];[bgb][fgd]overlay=(W-w)/2:(H-h)/2,fps=30,setsar=1,format=yuv420p[v]"
+  },
+  {
+   "kind": "volume_filters",
+   "name": "volume-1",
+   "keys": [
+    {
+     "t": 1.0,
+     "gain": 1.5
+    }
+   ],
+   "start": 0.5,
+   "expected": "volume='1+(0.500000000)*eq(t,0.500000000)':eval=frame"
+  },
+  {
+   "kind": "volume_filters",
+   "name": "volume-3",
+   "keys": [
+    {
+     "t": 0.0,
+     "gain": 1.0
+    },
+    {
+     "t": 2.0,
+     "gain": 0.5
+    },
+    {
+     "t": 4.0,
+     "gain": 1.2
+    }
+   ],
+   "start": 0.0,
+   "expected": "volume='1+(1.000000000+(-0.500000000)*(t-(0.000000000))/2.000000000-1)*gte(t,0.000000000)*lt(t,2.000000000)+(0.500000000+(0.700000000)*(t-(2.000000000))/2.000000000-1)*gte(t,2.000000000)*lte(t,4.000000000)':eval=frame"
+  },
+  {
+   "kind": "export_settings",
+   "name": "export-default",
+   "input": null,
+   "expected": {
+    "container": "mp4",
+    "codec": "h264",
+    "fps": "source",
+    "bitrate": 8,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   }
+  },
+  {
+   "kind": "export_encoding",
+   "name": "export-default-enc",
+   "settings": {
+    "container": "mp4",
+    "codec": "h264",
+    "fps": "source",
+    "bitrate": 8,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   },
+   "alpha": false,
+   "expected": [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-b:v",
+    "8M",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac"
+   ]
+  },
+  {
+   "kind": "export_settings",
+   "name": "export-webm-vp9",
+   "input": {
+    "container": "webm",
+    "codec": "vp9",
+    "bitrate": 12.5
+   },
+   "expected": {
+    "container": "webm",
+    "codec": "vp9",
+    "fps": "source",
+    "bitrate": 12.5,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   }
+  },
+  {
+   "kind": "export_encoding",
+   "name": "export-webm-vp9-enc",
+   "settings": {
+    "container": "webm",
+    "codec": "vp9",
+    "fps": "source",
+    "bitrate": 12.5,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   },
+   "alpha": false,
+   "expected": [
+    "-c:v",
+    "libvpx-vp9",
+    "-deadline",
+    "good",
+    "-cpu-used",
+    "4",
+    "-auto-alt-ref",
+    "0",
+    "-b:v",
+    "12.5M",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "libopus"
+   ]
+  },
+  {
+   "kind": "export_settings",
+   "name": "export-prores",
+   "input": {
+    "container": "mov",
+    "codec": "prores4444",
+    "ten_bit": true
+   },
+   "expected": {
+    "container": "mov",
+    "codec": "prores4444",
+    "fps": "source",
+    "bitrate": 8,
+    "ten_bit": true,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   }
+  },
+  {
+   "kind": "export_encoding",
+   "name": "export-prores-enc",
+   "settings": {
+    "container": "mov",
+    "codec": "prores4444",
+    "fps": "source",
+    "bitrate": 8,
+    "ten_bit": true,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   },
+   "alpha": false,
+   "expected": [
+    "-c:v",
+    "prores_ks",
+    "-profile:v",
+    "4",
+    "-pix_fmt",
+    "yuva444p10le",
+    "-c:a",
+    "pcm_s16le"
+   ]
+  },
+  {
+   "kind": "export_settings",
+   "name": "export-h265-720",
+   "input": {
+    "codec": "h265",
+    "resolution": "720",
+    "fps": 30
+   },
+   "expected": {
+    "container": "mp4",
+    "codec": "h265",
+    "fps": 30,
+    "bitrate": 8,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "720"
+   }
+  },
+  {
+   "kind": "export_encoding",
+   "name": "export-h265-720-enc",
+   "settings": {
+    "container": "mp4",
+    "codec": "h265",
+    "fps": 30,
+    "bitrate": 8,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "720"
+   },
+   "alpha": false,
+   "expected": [
+    "-c:v",
+    "libx265",
+    "-preset",
+    "veryfast",
+    "-x265-params",
+    "pools=2:log-level=error",
+    "-b:v",
+    "8M",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac"
+   ]
+  },
+  {
+   "kind": "export_encoding",
+   "name": "export-alpha-vp9",
+   "settings": {
+    "container": "webm",
+    "codec": "vp9",
+    "fps": "source",
+    "bitrate": 8,
+    "ten_bit": false,
+    "dest": "",
+    "name": "",
+    "resolution": "1080"
+   },
+   "alpha": true,
+   "expected": [
+    "-c:v",
+    "libvpx-vp9",
+    "-deadline",
+    "good",
+    "-cpu-used",
+    "4",
+    "-auto-alt-ref",
+    "0",
+    "-b:v",
+    "8M",
+    "-pix_fmt",
+    "yuva420p",
+    "-c:a",
+    "libopus"
+   ]
+  },
+  {
+   "kind": "gpu_options",
+   "name": "h264_nvenc",
+   "encoder": "h264_nvenc",
+   "bitrate": 8,
+   "ten_bit": false,
+   "expected": [
+    "-c:v",
+    "h264_nvenc",
+    "-preset",
+    "p4",
+    "-rc",
+    "vbr",
+    "-b:v",
+    "8M",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac"
+   ]
+  },
+  {
+   "kind": "gpu_options",
+   "name": "hevc_qsv",
+   "encoder": "hevc_qsv",
+   "bitrate": 8,
+   "ten_bit": false,
+   "expected": [
+    "-c:v",
+    "hevc_qsv",
+    "-preset",
+    "medium",
+    "-b:v",
+    "8M",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac"
+   ]
+  },
+  {
+   "kind": "gpu_options",
+   "name": "h264_amf",
+   "encoder": "h264_amf",
+   "bitrate": 8,
+   "ten_bit": false,
+   "expected": [
+    "-c:v",
+    "h264_amf",
+    "-quality",
+    "balanced",
+    "-b:v",
+    "8M",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac"
+   ]
+  },
+  {
+   "kind": "gpu_options",
+   "name": "hevc_nvenc-10bit",
+   "encoder": "hevc_nvenc",
+   "bitrate": 12.5,
+   "ten_bit": true,
+   "expected": [
+    "-c:v",
+    "hevc_nvenc",
+    "-preset",
+    "p4",
+    "-rc",
+    "vbr",
+    "-b:v",
+    "12.5M",
+    "-pix_fmt",
+    "p010le",
+    "-c:a",
+    "aac"
+   ]
+  },
+  {
+   "kind": "vfx_outro_graph",
+   "name": "outro-xfade",
+   "main_duration": 10.0,
+   "outro_duration": 3.0,
+   "transition_duration": 0.75,
+   "expected": "[mainv]fps=30,settb=AVTB,setsar=1,format=yuv420p[mxf];[outrov]fps=30,settb=AVTB,setsar=1,format=yuv420p[oxf];[mxf][oxf]xfade=transition=fade:duration=0.750000:offset=9.250000[joined];[maina][outroa]acrossfade=d=0.750000:c1=tri:c2=tri[joineda];color=c=0xffd166:s=270x480:r=30:d=0.033333,format=rgba,geq=r=255:g=209:b=102:a='64*min(1,lt(abs(mod(Y,48)-24),1)*lt(abs(mod(X+24*floor(Y/48),48)-24),16)+lt(abs(abs(mod(X+24*floor(Y/48),48)-24)-(24-abs(mod(Y,48)-24)/3)),1))',scale=1080:1920,loop=loop=-1:size=1:start=0,setpts=N/30/TB,trim=duration=0.750000,fade=t=in:st=0:d=0.250000:alpha=1,fade=t=out:st=0.500000:d=0.250000:alpha=1,setpts=PTS+9.250000/TB[hex];[joined][hex]overlay=eof_action=pass:enable='between(t,9.250000,10.000000)'[joinv]"
+  },
+  {
+   "kind": "vfx_sfx_graph",
+   "name": "sfx-mix",
+   "audio": "[0:a]",
+   "sounds": [
+    [
+     1,
+     0.5
+    ],
+    [
+     2,
+     2.0
+    ]
+   ],
+   "duration": 8.0,
+   "gain": 1.0,
+   "expected": "[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1[vfxbase];[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=1,adelay=500|500[sfx1];[2:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=1,adelay=2000|2000[sfx2];[vfxbase][sfx1][sfx2]amix=inputs=3:normalize=0:duration=first,alimiter=limit=0.95:level=0:latency=1,atrim=duration=8.000000[vfxa]"
+  },
+  {
+   "kind": "vfx_hook_frame",
+   "name": "hook-0.0",
+   "t": 0.0,
+   "duration": 3.25,
+   "expected": [
+    1.8,
+    1,
+    1.0
+   ]
+  },
+  {
+   "kind": "vfx_hook_frame",
+   "name": "hook-0.2",
+   "t": 0.2,
+   "duration": 3.25,
+   "expected": [
+    1.0152376706775559,
+    1,
+    0.019047088346944928
+   ]
+  },
+  {
+   "kind": "vfx_hook_frame",
+   "name": "hook-1.0",
+   "t": 1.0,
+   "duration": 3.25,
+   "expected": [
+    1.0,
+    1,
+    0
+   ]
+  },
+  {
+   "kind": "vfx_hook_frame",
+   "name": "hook-3.0",
+   "t": 3.0,
+   "duration": 3.25,
+   "expected": [
+    1.0,
+    0.5,
+    0.5
+   ]
+  }
+ ]
+}

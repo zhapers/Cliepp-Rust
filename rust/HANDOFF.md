@@ -1,79 +1,68 @@
-# Handoff wave 5 -> wave 6 (2026-12-31)
+# Handoff wave 6 -> wave 7 (2026-12-31)
 
-Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..022),
+Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..023),
 ROUTES.md. Skill: rust-app-development wajib pertama, rust-anything,
 ponytail, caveman. Taste/Impeccable tidak (UI utuh kecuali teks
-tercatat ADR-020/021/022).
+tier tercatat ADR-023).
 
 ## Posisi
-- Wave 5 checkpoint, belum commit/push koordinator; parent publish
+- Wave 6 checkpoint, belum commit/push koordinator; parent publish
   sesudah secret scan. Repo publik zhapers/Cliepp-Rust.
-- Route penuh 51/96, fallback 45/96 = 46,9%; 7 handler error-path
-  (hook/speakers/subtitles/analyze/url-analyze/cutout/track-face)
-  eksekusi 501 wave 6-7, tidak dihitung penuh. Route tambahan luar
-  inventaris: POST /api/models/select, /api/models/custom,
+- Route penuh 57/96, fallback 39/96 = 40,6%; 5 handler error-path
+  (hook/speakers/subtitles/analyze/url-analyze) eksekusi 501
+  wave 7, tidak dihitung penuh. Route tambahan luar inventaris:
+  POST /api/models/select, /api/models/custom,
   /api/models/{id}/delete.
-- Replay HTTP 127/137 persis (baru wave 5 120-137: 18/18; sisa 10
-  lama: 4 asli crash Linux, 4 route belum port, 2 body 422 lama).
-  Differential face lawan Python asli lolos unit test (fixture
-  app-cases/face-differential.json).
-- cargo test 95/95 (+2 ignored spike), clippy -D warnings + fmt
-  bersih. Linux saja; Windows via Actions + PC Sul.
-- Vision ADR-022 jalan: tier Low PP-HumanSeg / Medium u2netp
-  default / High MODNet, YuNet semua tier, pin byte+SHA-256, unduh
-  on-request resume+atomic, status/delete, prefs vision.json.
-  Kustom .onnx lokal face+segmenter models/custom, gerbang parse
-  ONNX asli (rename palsu ditolak, test), DWYOR konfirmasi
-  eksplisit UI EN/ID, signature info bukan larangan, error teknis
-  +path+tawaran bawaan. Model tidak masuk repo (.gitignore
-  **/*.onnx). Faces route penuh terbukti E2E server lokal: 1 wajah
-  crop {x:0.233,y:0.245,w:0.633,h:0.755} dari video fixture 2 dtk.
-- Benchmark VM release lena 512x512 ms/frame: YuNet 6,70 (skor
-  0,868; multi-face 2 wajah 0,869/0,870; threshold 0,6 dari sweep
-  0,3-0,95, 0,9 nol wajah), Low 18,83, Medium 417,93, High 379,70.
-  Mask cakupan Low 46,7% Medium 10,3% High 42,4%; IoU Low-High
-  0,873, Low-Medium 0,220, Medium-High 0,242 (u2netp salient-object
-  + preprocessing persis asli; mask menyusut di lena itu perilaku
-  model, bukan bug port). RSS sesi Medium plateau 543.592 KB
-  run 10/20/30, release turun 75.976 KB; cache satu sesi.
-- Obligations 1.139 blocker, 0 waived/attested/bound.
+- Replay HTTP 138/147 persis (baru wave 6 138-147: 10/10; sisa 9
+  lama: 4 asli crash Linux, 3 route belum port, 2 body 422 lama).
+  Differential render 37/37 fixture app-cases/render-differential.json.
+- cargo test 104/104 (+3 ignored spike), clippy -D warnings + fmt
+  bersih. Linux saja; Windows via Actions + PC Sul. Rust total
+  32.812 baris; modul baru gpu 346, export 325, vfx 509,
+  reframe 3.801, fetch 311.
+- Render jalan: gpu/export/vfx/reframe/fetch port penuh.
+  Route gpu/detect/estimate/overlay-media/cutout/track-face
+  hidup E2E. Bukti VM: source 1280x720 4,000 dtk -> out
+  1080x1920 4,000 dtk 2.407.842 B caption+reframe wajah;
+  RSS 10x render plateau 68.020 KB run 3-10. Cutout job done
+  webm 86.425 B, track-face keyframe kembali. Evidence luar
+  repo Cliepp-Rust-wave6-evidence/.
+- ADR-023: u2netp dibuang total. Low PP-HumanSeg DEFAULT,
+  Medium MODNet sisi pendek 320, High MODNet 512, satu file
+  25.888.640 B sama. Migrasi prefs lama medium/quality -> low
+  (tier_version 2, test). Benchmark lena: Low 20,45 ms/frame
+  mask 46,7%; Medium 146,36 mask 40,8%; High 363,11 mask
+  42,4%; IoU Medium-High 0,841.
+- Packaging workflow salinan: yt-dlp 2026.12.12 + ffmpeg 9.1
+  essentials gyan.dev pin SHA-256, tools/ + licenses/ GPL.
+  Belum aktif (Sul masukkan .github/workflows/), CI belum
+  terbukti. Zip ffmpeg 119.467.219 B.
+- Obligations uncovered 1.131, blocker lift 1.137 (route
+  matched tool 32/96), 0 waived/attested/bound.
 - Workflow+gitleaks belum aktif (Sul masukkan .github/workflows/ +
   Secret scanning/Push protection di GitHub).
 
 ## Gap jujur
-- Cutout/track-face eksekusi 501 walau fungsi inti terport
-  (background::cutout, face::track_box): butuh overlay/timeline/
-  pipeline wave 6-7. Jangan hitung penuh sebelum route jalan.
+- Render route + import URL (fetch) belum ter-wire: pipeline
+  wave 7. fetch.rs + render_clip siap, jangan hitung route.
 - ort link statis download-binaries belum terkompilasi Windows;
-  CDN pyke 403 dari VM ("Your request was blocked"), dev VM memakai
-  ORT dinamis resmi Microsoft 1.31.0 lokal via ORT_LIB_PATH +
-  ORT_PREFER_DYNAMIC_LINK=1 + LD_LIBRARY_PATH (lihat AGENTS.md).
-  Cargo.toml tetap download-binaries untuk CI Windows; apakah
-  Actions bisa unduh CDN pyke belum terbukti. Binary debug VM
-  +8.630.552 B (dinamis, bukan ukuran exe Windows statis).
-- Baseline CPU binary pyke x86-64-v3: CPU tua/Pentium murah bisa
-  illegal instruction. Wajib disebut release notes; belum ada
-  fallback CPU tua.
-- MODNet URL katalog = distribusi Xenova/modnet HuggingFace
-  (bobot resmi ZHKKKe Apache-2.0), bukan hosting penulis; hash
-  dipin. PP-HumanSeg + YuNet dari opencv_zoo resmi, u2netp dari
-  rilis rembg resmi (sama URL asli).
-- Kustom segmenter generik asumsi normalisasi [-1,1] NCHW/NHWC;
-  model lain bisa mask buruk (DWYOR, dinyatakan UI). Kustom face
-  hanya jalan bila YuNet-style 12 output; signature lain boleh
-  daftar, inferensi error jelas. Faces route belum cancel saat
-  client disconnect (timeout 20 dtk + media slot 3 ada).
-- Success-path faces asli tidak terekam (mediapipe tidak ada di
-  venv rekam); error-path terekam. DPAPI/font cfg(windows) belum
-  terkompilasi Windows. Exe unsigned.
+  CDN pyke 403 dari VM, dev VM ORT dinamis resmi Microsoft
+  1.31.0 lokal via ORT_LIB_PATH + ORT_PREFER_DYNAMIC_LINK=1 +
+  LD_LIBRARY_PATH. Cargo.toml tetap download-binaries CI.
+  Baseline CPU pyke x86-64-v3: CPU tua bisa illegal instruction.
+- MODNet URL = Xenova/modnet HuggingFace (bobot ZHKKKe
+  Apache-2.0), hash dipin. PP-HumanSeg + YuNet opencv_zoo resmi.
+- Kustom segmenter asumsi normalisasi [-1,1]; kustom face hanya
+  YuNet-style. Faces/track-face belum cancel saat disconnect
+  (timeout 20 dtk + media slot 3). DPAPI/font cfg(windows)
+  belum terkompilasi Windows. Exe unsigned.
+- ffmpeg essentials static besar; BtbN gpl-shared lebih kecil
+  tapi hash pin belum diketahui. Keputusan Sul sebelum rilis.
 
-## Wave 6 berikutnya (render)
-- gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 (yt-dlp
-  subprocess). Reframe memakai face::track/crop expression +
-  background::crop_rect yang sudah terport; cutout/track-face
-  route bisa dihidupkan begitu overlay/timeline render siap,
-  atau tetap 501 jujur sampai wave 7 pipeline — putuskan di awal
-  wave 6, jangan hitung penuh sebelum E2E.
+## Wave 7 berikutnya (pipeline+web sisa)
+- pipeline 551 + web sisa route: render, import file/upload/url
+  (fetch), analyze/hook/speakers/subtitles/translate/typos/
+  track/fill-subtitles, jobs queue penuh, branding/media sisa.
 - Jaga: paritas frontend, enkripsi ganda tanpa pengecualian
   localhost, portable sungguhan, RSS plateau, secret scan,
   obligations 0 waive, 501 jujur, error+path, atomic write.

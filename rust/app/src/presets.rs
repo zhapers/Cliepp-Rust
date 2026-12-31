@@ -1,224 +1,23 @@
-//! Preset layout/split: validator `reframe.layout_settings`/
-//! `split_settings`/`crop_rect` + simpan `layout-presets.json`/
+//! Preset layout/split: simpan `layout-presets.json`/
 //! `split-presets.json` (web.py `_read/_save/_delete_preset`).
-//! Sisa reframe (render) wave 6; validator naik wave 2 karena route
-//! preset tidak butuh render.
+//! Validator delegasi ke `reframe` (wave 6) supaya satu sumber.
 
 use std::path::Path;
 use std::sync::Mutex;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::config::{self, Error, Result};
+use crate::reframe;
 
 static LOCK: Mutex<()> = Mutex::new(());
 
-fn num(value: &Value) -> Option<f64> {
-    // type(v) in (int, float): bool bukan angka di Python untuk cek ini
-    // (type(True) is bool), serde_json bool bukan number. Aman.
-    value.as_f64().filter(|v| v.is_finite())
-}
-
-fn rect(value: &Value) -> Option<Map<String, Value>> {
-    let map = value.as_object()?;
-    let mut out = Map::new();
-    for key in ["x", "y", "w", "h"] {
-        num(map.get(key)?)?;
-        out.insert(key.into(), map[key].clone());
-    }
-    let get = |k: &str| out[k].as_f64().unwrap_or(0.0);
-    if get("x") < 0.0
-        || get("y") < 0.0
-        || get("w") < 0.05
-        || get("h") < 0.05
-        || get("x") + get("w") > 1.0
-        || get("y") + get("h") > 1.0
-    {
-        return None;
-    }
-    Some(out)
-}
-
-pub fn crop_rect(value: Option<&Value>) -> Result<Value> {
-    let default = json!({"x": 0.25, "y": 0, "w": 0.5, "h": 1});
-    let value = value.unwrap_or(&default);
-    rect(value)
-        .map(Value::Object)
-        .ok_or_else(|| Error::Value("invalid crop rectangle".into()))
-}
-
 pub fn split_settings(value: Option<&Value>) -> Result<Value> {
-    let defaults = json!({"ratio": 0.35, "swap": false,
-        "a": {"x": 0.70, "y": 0.0, "w": 0.30, "h": 0.30},
-        "b": {"x": 0.25, "y": 0.0, "w": 0.50, "h": 1.0}});
-    let Some(value) = value else {
-        return Ok(defaults);
-    };
-    let Some(map) = value.as_object() else {
-        return Err(Error::Value("split settings need an object".into()));
-    };
-    let mut result = defaults.as_object().cloned().unwrap_or_default();
-    for (k, v) in map {
-        result.insert(k.clone(), v.clone());
-    }
-    let ratio = num(&result["ratio"])
-        .filter(|r| (0.2..=0.8).contains(r))
-        .ok_or_else(|| Error::Value("split ratio needs 0.2..0.8".into()))?;
-    let _ = ratio;
-    if !result["swap"].is_boolean() {
-        return Err(Error::Value("split swap needs a boolean".into()));
-    }
-    let mut out = Map::new();
-    out.insert("ratio".into(), result["ratio"].clone());
-    out.insert("swap".into(), result["swap"].clone());
-    for key in ["a", "b"] {
-        let r = rect(&result[key])
-            .ok_or_else(|| Error::Value(format!("invalid split {key} rectangle")))?;
-        out.insert(key.into(), Value::Object(r));
-    }
-    Ok(Value::Object(out))
+    reframe::split_settings(value)
 }
 
 pub fn layout_settings(value: Option<&Value>) -> Result<Value> {
-    let full = json!({"x": 0, "y": 0, "w": 1, "h": 1});
-    let defaults = json!({"template": "custom", "bg": "blur", "color": "#101014",
-        "gap": 0, "radius": 0, "border": 0, "border_color": "#ffffff",
-        "motion": "none",
-        "panes": [{"src": full, "dst": full, "shape": "rect", "label": "A"}]});
-    let Some(value) = value else {
-        return Ok(defaults);
-    };
-    let Some(map) = value.as_object() else {
-        return Err(Error::Value("layout needs an object".into()));
-    };
-    let mut result = Map::new();
-    for (key, default) in defaults.as_object().cloned().unwrap_or_default() {
-        result.insert(key.clone(), map.get(&key).cloned().unwrap_or(default));
-    }
-    let template = result["template"].as_str().unwrap_or("");
-    if !(1..=80).contains(&template.chars().count()) {
-        return Err(Error::Value(
-            "layout template needs 1..80 characters".into(),
-        ));
-    }
-    for (key, choices) in [
-        ("bg", &["blur", "blur_dark", "black", "color"][..]),
-        (
-            "motion",
-            &[
-                "none",
-                "zoom_in",
-                "zoom_out",
-                "pan_left",
-                "pan_right",
-                "pulse",
-            ][..],
-        ),
-    ] {
-        if !choices.contains(&result[key].as_str().unwrap_or("")) {
-            return Err(Error::Value(format!("invalid layout {key}")));
-        }
-    }
-    for (key, limit) in [("gap", 80.0), ("radius", 120.0), ("border", 20.0)] {
-        if num(&result[key]).is_none_or(|v| !(0.0..=limit).contains(&v)) {
-            return Err(Error::Value(format!(
-                "layout {key} needs 0..{}",
-                limit as i64
-            )));
-        }
-    }
-    for key in ["color", "border_color"] {
-        let text = result[key].as_str().unwrap_or("");
-        let hex = text.strip_prefix('#').unwrap_or("");
-        if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Err(Error::Value(format!("invalid layout {key}")));
-        }
-    }
-    let panes_in = result["panes"].as_array().cloned().unwrap_or_default();
-    if !(1..=4).contains(&panes_in.len()) {
-        return Err(Error::Value("layout needs 1..4 panes".into()));
-    }
-    let mut panes = Vec::new();
-    for pane in &panes_in {
-        let Some(pane) = pane.as_object() else {
-            return Err(Error::Value(
-                "layout pane needs src and dst rectangles".into(),
-            ));
-        };
-        if !pane.contains_key("src") || !pane.contains_key("dst") {
-            return Err(Error::Value(
-                "layout pane needs src and dst rectangles".into(),
-            ));
-        }
-        let shape = pane.get("shape").and_then(Value::as_str).unwrap_or("rect");
-        let label = pane.get("label").and_then(Value::as_str).unwrap_or("");
-        if !matches!(shape, "rect" | "circle") || label.chars().count() > 20 {
-            return Err(Error::Value("invalid layout pane shape or label".into()));
-        }
-        if pane["src"].is_null() || pane["dst"].is_null() {
-            return Err(Error::Value("layout pane needs rectangles".into()));
-        }
-        let mut out = Map::new();
-        out.insert("src".into(), crop_rect(Some(&pane["src"]))?);
-        out.insert("dst".into(), crop_rect(Some(&pane["dst"]))?);
-        out.insert("shape".into(), json!(shape));
-        out.insert("label".into(), json!(label));
-        if let Some(fit) = pane.get("fit") {
-            if !matches!(fit.as_str(), Some("cover" | "contain")) {
-                return Err(Error::Value("invalid pane fit".into()));
-            }
-            out.insert("fit".into(), fit.clone());
-        }
-        if let Some(radius) = pane.get("radius") {
-            if num(radius).is_none_or(|v| !(0.0..=120.0).contains(&v)) {
-                return Err(Error::Value("pane radius needs 0..120".into()));
-            }
-            out.insert("radius".into(), radius.clone());
-        }
-        if let Some(track) = pane.get("track") {
-            let keys = track
-                .get("keys")
-                .and_then(Value::as_array)
-                .filter(|k| k.len() <= 600)
-                .ok_or_else(|| Error::Value("pane track needs at most 600 keys".into()))?;
-            let mut out_keys = Vec::new();
-            for key in keys {
-                let t = key
-                    .get("t")
-                    .and_then(num)
-                    .filter(|t| *t >= 0.0)
-                    .ok_or_else(|| Error::Value("track key needs finite t >= 0".into()))?;
-                let _ = t;
-                let mut entry = Map::new();
-                entry.insert("t".into(), key["t"].clone());
-                for (k, v) in crop_rect(Some(key))?
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default()
-                {
-                    entry.insert(k, v);
-                }
-                out_keys.push(Value::Object(entry));
-            }
-            out_keys.sort_by(|a, b| {
-                a["t"]
-                    .as_f64()
-                    .unwrap_or(0.0)
-                    .partial_cmp(&b["t"].as_f64().unwrap_or(0.0))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-            if out_keys
-                .windows(2)
-                .any(|w| w[0]["t"].as_f64() == w[1]["t"].as_f64())
-            {
-                return Err(Error::Value("track times must be unique".into()));
-            }
-            out.insert("track".into(), json!({"keys": out_keys}));
-        }
-        panes.push(Value::Object(out));
-    }
-    result.insert("panes".into(), Value::Array(panes));
-    Ok(Value::Object(result))
+    reframe::layout_settings(value)
 }
 
 type Validator = fn(Option<&Value>) -> Result<Value>;

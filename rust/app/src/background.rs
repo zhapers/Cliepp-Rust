@@ -2,13 +2,17 @@
 //! ONNX via `ort` link statis, tier kualitas visual user, model kustom
 //! `.onnx` lokal DWYOR dengan gerbang format keras, cutout VP9 alpha.
 //!
-//! Tier (keputusan Sul ADR-022): Low/Standard = PP-HumanSeg,
-//! Medium = u2netp (DEFAULT, kualitas lama `quality`), High = MODNet.
+//! Tier (keputusan Sul ADR-023, mensupersede ADR-022): Low/Standard =
+//! PP-HumanSeg (DEFAULT), Medium = MODNet resolusi menengah (sisi
+//! pendek 320), High = MODNet resolusi penuh (sisi pendek 512).
+//! Model salient-object lama dibuang total; Medium/High berbagi satu
+//! file MODNet yang sama, beda hanya resolusi input.
 //! Face YuNet satu model semua tier (face.rs). Model diunduh on-request
 //! per pilihan, pin ukuran + SHA-256, resume `.part` + rename atomic
 //! (jalur unduh transcribe.rs dipakai ulang), tidak pernah masuk repo
-//! (`.gitignore` `**/*.onnx`). Id lama `fast`->low, `quality`->medium
-//! tetap diterima supaya meta cutout lama terbaca.
+//! (`.gitignore` `**/*.onnx`). Id lama `fast`->low; `quality` dan
+//! nama model lama menunjuk tier yang sudah dibuang, dimigrasi aman
+//! ke default low supaya meta cutout/prefs lama tetap terbaca.
 //!
 //! Model kustom: file `.onnx` lokal pilihan user disalin atomic ke
 //! `data/models/custom/` dalam folder app (portable tetap `.\data`),
@@ -74,7 +78,7 @@ pub const MODELS: [VisionModel; 4] = [
         id: "low",
         kind: "segmenter",
         tier: "low",
-        title: "Low/Standard · PP-HumanSeg",
+        title: "Low/Standard · PP-HumanSeg (default)",
         file: "human_segmentation_pphumanseg_2023mar.onnx",
         url: "https://github.com/opencv/opencv_zoo/raw/main/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx",
         size_bytes: 6_163_938,
@@ -84,17 +88,17 @@ pub const MODELS: [VisionModel; 4] = [
         id: "medium",
         kind: "segmenter",
         tier: "medium",
-        title: "Medium · u2netp (default)",
-        file: "u2netp.onnx",
-        url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
-        size_bytes: 4_574_861,
-        sha256: "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+        title: "Medium · MODNet (resolusi menengah)",
+        file: "modnet_photographic_portrait_matting.onnx",
+        url: "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx",
+        size_bytes: 25_888_640,
+        sha256: "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
     },
     VisionModel {
         id: "high",
         kind: "segmenter",
         tier: "high",
-        title: "High · MODNet",
+        title: "High · MODNet (resolusi penuh)",
         file: "modnet_photographic_portrait_matting.onnx",
         url: "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx",
         size_bytes: 25_888_640,
@@ -102,13 +106,15 @@ pub const MODELS: [VisionModel; 4] = [
     },
 ];
 
-/// Id kanonis dari id/alias user: lama `fast`/`quality`, `best` (nama
-/// tier whisper), `face`. None = tidak dikenal.
+/// Id kanonis dari id/alias user: lama `fast`, `best` (nama tier
+/// whisper), `face`. `quality`/nama model lama (ADR-023 dibuang)
+/// dimigrasi ke default `low`. None = tidak dikenal.
 pub fn canonical_id(id: &str) -> Option<&'static str> {
     match id {
         "yunet" | "face" => Some("yunet"),
         "low" | "fast" | "standard" => Some("low"),
-        "medium" | "quality" => Some("medium"),
+        "medium" => Some("medium"),
+        "quality" | "u2netp" => Some("low"),
         "high" | "best" => Some("high"),
         _ => None,
     }
@@ -143,7 +149,7 @@ fn installed(model: &VisionModel, models_root: &Path) -> bool {
 
 // ---------------------------------------------------------------- Prefs
 
-/// Pilihan visual user di `vision.json` folder config. Default Medium,
+/// Pilihan visual user di `vision.json` folder config. Default Low,
 /// face bawaan YuNet (ADR-022). Nilai rusak/asing jatuh ke default,
 /// tidak mengunci user.
 #[derive(Debug, Clone)]
@@ -167,7 +173,7 @@ pub struct CustomModel {
 impl Default for VisionPrefs {
     fn default() -> Self {
         VisionPrefs {
-            tier: "medium".to_string(),
+            tier: "low".to_string(),
             face_source: "builtin".to_string(),
             custom_face: None,
             custom_segmenter: None,
@@ -206,10 +212,21 @@ pub fn load_prefs(config_dir: &Path) -> VisionPrefs {
     let mut prefs = VisionPrefs::default();
     let path = config_dir.join("vision.json");
     if let Ok(data) = config::read_json_file(&path) {
+        // Migrasi ADR-023: prefs lama (tanpa tier_version 2) yang
+        // menunjuk medium/model lama yang dibuang jatuh aman ke
+        // default low; pilihan medium baru tersimpan dengan
+        // tier_version 2 dan tetap dihormati.
+        let tier_version = data
+            .get("tier_version")
+            .and_then(Value::as_i64)
+            .unwrap_or(1);
         if let Some(tier) = data.get("tier").and_then(Value::as_str) {
-            if matches!(tier, "low" | "medium" | "high" | "custom") {
-                prefs.tier = tier.to_string();
-            }
+            prefs.tier = match tier {
+                "low" | "high" | "custom" => tier.to_string(),
+                "medium" if tier_version >= 2 => "medium".to_string(),
+                "medium" | "quality" | "u2netp" => "low".to_string(),
+                _ => prefs.tier.clone(),
+            };
         }
         if let Some(source) = data.get("face_source").and_then(Value::as_str) {
             if matches!(source, "builtin" | "custom") {
@@ -221,7 +238,7 @@ pub fn load_prefs(config_dir: &Path) -> VisionPrefs {
     }
     // Pilihan kustom tanpa file terdaftar tidak mengunci: jatuh ke bawaan.
     if prefs.tier == "custom" && prefs.custom_segmenter.is_none() {
-        prefs.tier = "medium".to_string();
+        prefs.tier = "low".to_string();
     }
     if prefs.face_source == "custom" && prefs.custom_face.is_none() {
         prefs.face_source = "builtin".to_string();
@@ -240,6 +257,7 @@ pub fn save_prefs(config_dir: &Path, prefs: &VisionPrefs) -> Result<()> {
     };
     let data = json!({
         "tier": prefs.tier,
+        "tier_version": 2,
         "face_source": prefs.face_source,
         "custom_face": custom_json(&prefs.custom_face),
         "custom_segmenter": custom_json(&prefs.custom_segmenter),
@@ -302,7 +320,7 @@ pub fn select(
     if let Some(tier) = tier {
         let tier = match tier {
             "fast" | "standard" => "low",
-            "quality" => "medium",
+            "quality" | "u2netp" => "low",
             "best" => "high",
             other => other,
         };
@@ -423,7 +441,7 @@ pub fn delete(id: &str, config_dir: &Path, models_root: &Path) -> Result<Value> 
             prefs.face_source = "builtin".to_string();
         }
         if kind == "segmenter" && prefs.tier == "custom" {
-            prefs.tier = "medium".to_string();
+            prefs.tier = "low".to_string();
         }
         save_prefs(config_dir, &prefs)?;
         release_session();
@@ -851,7 +869,7 @@ fn ort_env() -> Result<&'static ort::environment::Environment> {
     }
 }
 
-/// Session ort CPU, intra-op 2 thread seperti asli `quality`
+/// Session ort CPU, intra-op 2 thread seperti asli
 /// (`intra_op_num_threads=2`). Error menyebut path persis.
 pub fn load_session(path: &Path) -> Result<ort::session::Session> {
     let env = ort_env()?;
@@ -984,8 +1002,10 @@ pub fn resize_mask(mask: &[f32], width: usize, height: usize, tw: usize, th: usi
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SegmenterKind {
     PpHumanSeg,
-    U2NetP,
-    ModNet,
+    /// MODNet sisi pendek 320 (tier Medium ADR-023).
+    ModNetMedium,
+    /// MODNet sisi pendek 512 (tier High ADR-023).
+    ModNetHigh,
     Custom,
 }
 
@@ -993,8 +1013,8 @@ impl SegmenterKind {
     pub fn label(self) -> &'static str {
         match self {
             SegmenterKind::PpHumanSeg => "low",
-            SegmenterKind::U2NetP => "medium",
-            SegmenterKind::ModNet => "high",
+            SegmenterKind::ModNetMedium => "medium",
+            SegmenterKind::ModNetHigh => "high",
             SegmenterKind::Custom => "custom",
         }
     }
@@ -1010,16 +1030,17 @@ pub fn resolve_segmenter(
 ) -> Result<(SegmenterKind, PathBuf)> {
     let choice = override_model.unwrap_or(&prefs.tier);
     let (kind, path) = match choice {
-        "low" | "fast" | "standard" => (
+        // Meta lama `quality`/nama model yang dibuang: migrasi low.
+        "low" | "fast" | "standard" | "quality" | "u2netp" => (
             SegmenterKind::PpHumanSeg,
             model_path(model_by_id("low").unwrap(), models_root),
         ),
-        "medium" | "quality" => (
-            SegmenterKind::U2NetP,
+        "medium" => (
+            SegmenterKind::ModNetMedium,
             model_path(model_by_id("medium").unwrap(), models_root),
         ),
         "high" | "best" => (
-            SegmenterKind::ModNet,
+            SegmenterKind::ModNetHigh,
             model_path(model_by_id("high").unwrap(), models_root),
         ),
         "custom" => match &prefs.custom_segmenter {
@@ -1132,9 +1153,10 @@ fn nchw(rgb: &[f32], width: usize, height: usize, norm: impl Fn(f32, usize) -> f
     tensor
 }
 
-/// Ukuran input MODNet: sisi pendek 512, kelipatan 32 (resep resmi).
-fn modnet_size(width: usize, height: usize) -> (usize, usize) {
-    let scale = 512.0 / width.min(height).max(1) as f32;
+/// Ukuran input MODNet: sisi pendek `short_side` (Medium 320,
+/// High 512 resep resmi), kelipatan 32.
+fn modnet_size(width: usize, height: usize, short_side: usize) -> (usize, usize) {
+    let scale = short_side as f32 / width.min(height).max(1) as f32;
     let round32 = |v: f32| ((v / 32.0).round() as usize).max(1) * 32;
     (
         round32(width as f32 * scale),
@@ -1144,8 +1166,8 @@ fn modnet_size(width: usize, height: usize) -> (usize, usize) {
 
 /// Padanan `_segment` asli: mask orang f32 0..1 ukuran frame masuk.
 /// Preprocessing per model persis riset: PP-HumanSeg 192 RGB [-1,1]
-/// channel 1; u2netp 320 ImageNet output pertama (sigmoid sudah di
-/// model); MODNet sisi pendek 512 RGB [-1,1]; kustom generik NCHW/
+/// channel 1; MODNet RGB [-1,1] sisi pendek 320 (Medium) / 512
+/// (High); kustom generik NCHW/
 /// NHWC dari signature, normalisasi [-1,1], output mask pertama.
 pub fn segment(
     rgb: &[u8],
@@ -1170,19 +1192,13 @@ pub fn segment(
                     false,
                 )
             }
-            SegmenterKind::U2NetP => {
-                let resized = resize_rgb(rgb, width, height, 320, 320);
-                let mean = [0.485f32, 0.456, 0.406];
-                let std = [0.229f32, 0.224, 0.225];
-                (
-                    320,
-                    320,
-                    nchw(&resized, 320, 320, |v, c| (v / 255.0 - mean[c]) / std[c]),
-                    false,
-                )
-            }
-            SegmenterKind::ModNet => {
-                let (tw, th) = modnet_size(width, height);
+            SegmenterKind::ModNetMedium | SegmenterKind::ModNetHigh => {
+                let short_side = if kind == SegmenterKind::ModNetMedium {
+                    320
+                } else {
+                    512
+                };
+                let (tw, th) = modnet_size(width, height, short_side);
                 let resized = resize_rgb(rgb, width, height, tw, th);
                 (
                     tw,
@@ -1646,7 +1662,7 @@ mod tests {
     }
 
     #[test]
-    fn katalog_pin_dan_default_medium() {
+    fn katalog_pin_dan_default_low() {
         assert_eq!(MODELS.len(), 4);
         for model in &MODELS {
             assert_eq!(model.sha256.len(), 64, "{}", model.id);
@@ -1655,18 +1671,45 @@ mod tests {
             assert!(model.url.starts_with("https://"));
         }
         assert_eq!(model_by_id("fast").unwrap().id, "low");
-        assert_eq!(model_by_id("quality").unwrap().id, "medium");
+        assert_eq!(model_by_id("quality").unwrap().id, "low"); // migrasi ADR-023
         assert_eq!(model_by_id("best").unwrap().id, "high");
         assert!(model_by_id("ngawur").is_none());
         let dir = temp_dir("prefs");
         let prefs = load_prefs(&dir);
-        assert_eq!(prefs.tier, "medium"); // default ADR-022
+        assert_eq!(prefs.tier, "low"); // default ADR-023
         assert_eq!(prefs.face_source, "builtin");
         let status = status_json(&dir, &dir.join("models"));
-        assert_eq!(status["tier"], "medium");
+        assert_eq!(status["tier"], "low");
         assert_eq!(status["models"].as_array().unwrap().len(), 4);
-        assert_eq!(status["models"][2]["selected"], true);
-        assert_eq!(status["models"][2]["size_mb"], 4.574861);
+        assert_eq!(status["models"][1]["selected"], true); // low default
+        assert_eq!(status["models"][1]["size_mb"], 6.163938);
+        // Medium/High berbagi file MODNet yang sama (ADR-023).
+        assert_eq!(status["models"][2]["file"], status["models"][3]["file"]);
+        assert_eq!(status["models"][2]["sha256"], status["models"][3]["sha256"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn migrasi_prefs_lama_ke_low() {
+        // ADR-023: prefs lama menunjuk medium/model yang dibuang ->
+        // default low; medium baru (tier_version 2) tetap medium.
+        let dir = temp_dir("migrasi");
+        for (body, expected) in [
+            (r#"{"tier":"medium"}"#, "low"),
+            (r#"{"tier":"quality"}"#, "low"),
+            (r#"{"tier":"u2netp"}"#, "low"),
+            (r#"{"tier":"medium","tier_version":2}"#, "medium"),
+            (r#"{"tier":"high"}"#, "high"),
+            (r#"{"tier":"ngawur"}"#, "low"),
+        ] {
+            std::fs::write(dir.join("vision.json"), body).unwrap();
+            assert_eq!(load_prefs(&dir).tier, expected, "{body}");
+        }
+        // Simpan ulang menulis tier_version 2.
+        let mut prefs = load_prefs(&dir);
+        prefs.tier = "medium".to_string();
+        save_prefs(&dir, &prefs).unwrap();
+        assert_eq!(load_prefs(&dir).tier, "medium");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1724,7 +1767,7 @@ mod tests {
         std::fs::write(&good, minimal_onnx()).unwrap();
         let err = register_custom(&config, &models, "segmenter", &good, false).unwrap_err();
         assert!(err.to_string().contains("explicit confirmation"), "{err}");
-        assert_eq!(load_prefs(&config).tier, "medium");
+        assert_eq!(load_prefs(&config).tier, "low");
         // Dengan konfirmasi: tersalin ke data/models/custom, hash
         // tercatat, tier jadi custom, signature + warning info ada.
         let result = register_custom(&config, &models, "segmenter", &good, true).unwrap();
@@ -1739,10 +1782,10 @@ mod tests {
         select(&config, Some("medium"), None).unwrap();
         assert_eq!(load_prefs(&config).tier, "medium");
         select(&config, Some("custom"), None).unwrap();
-        // Hapus kustom: file hilang, pilihan balik medium.
+        // Hapus kustom: file hilang, pilihan balik low (default).
         let deleted = delete("custom-segmenter", &config, &models).unwrap();
         assert_eq!(deleted["removed"], true);
-        assert_eq!(load_prefs(&config).tier, "medium");
+        assert_eq!(load_prefs(&config).tier, "low");
         assert!(!custom_dir(&models).join(&custom.file).exists());
         // Pilih custom tanpa file terdaftar: error jelas.
         assert!(select(&config, Some("custom"), None).is_err());
@@ -1906,8 +1949,18 @@ mod tests {
                 "pp-humanseg.onnx",
                 20,
             ),
-            ("medium-u2netp", SegmenterKind::U2NetP, "u2netp.onnx", 20),
-            ("high-modnet", SegmenterKind::ModNet, "modnet.onnx", 10),
+            (
+                "medium-modnet320",
+                SegmenterKind::ModNetMedium,
+                "modnet.onnx",
+                20,
+            ),
+            (
+                "high-modnet512",
+                SegmenterKind::ModNetHigh,
+                "modnet.onnx",
+                10,
+            ),
         ] {
             let path = dir.join(file);
             let mask = segment(&rgb, width, height, kind, &path, None).unwrap();
@@ -1952,9 +2005,17 @@ mod tests {
             }
         }
         // RSS plateau: 30 inferensi lagi tier medium.
-        let path = dir.join("u2netp.onnx");
+        let path = dir.join("modnet.onnx");
         for run in 0..30 {
-            segment(&rgb, width, height, SegmenterKind::U2NetP, &path, None).unwrap();
+            segment(
+                &rgb,
+                width,
+                height,
+                SegmenterKind::ModNetMedium,
+                &path,
+                None,
+            )
+            .unwrap();
             if run % 10 == 9 {
                 println!("RSS plateau run {}: {} KB", run + 1, rss());
             }
@@ -1973,8 +2034,9 @@ mod tests {
         let mask = resize_mask(&[0.0, 1.0, 1.0, 0.0], 2, 2, 8, 8);
         assert_eq!(mask.len(), 64);
         assert!(mask.iter().all(|v| (0.0..=1.0).contains(v)));
-        assert_eq!(modnet_size(720, 1280), (512, 896));
-        assert_eq!(modnet_size(1280, 720), (896, 512));
+        assert_eq!(modnet_size(720, 1280, 512), (512, 896));
+        assert_eq!(modnet_size(720, 1280, 320), (320, 576));
+        assert_eq!(modnet_size(1280, 720, 512), (896, 512));
         assert!(crop_rect(Some(&json!({"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5}))).is_ok());
         assert!(crop_rect(Some(&json!({"x": 0.9, "y": 0.1, "w": 0.5, "h": 0.5}))).is_err());
         assert!(crop_rect(Some(&json!({"x": 0.1}))).is_err());

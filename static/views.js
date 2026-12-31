@@ -2632,10 +2632,10 @@ VIEWS.models = async (root, ctx) => {
 
 
   // Vision model manager (tier Low/Medium/High + custom .onnx DWYOR, ADR-022)
-  let visState = null, visTier = "medium", visJob = "";
+  let visState = null, visTier = "low", visJob = "";
   const drawVision = () => {
     if (!visState) return;
-    visTier = visState.tier || "medium";
+    visTier = visState.tier || "low";
     const label = { low: "Low / Standard", medium: "Medium", high: "High", custom: "Kustom .onnx" }[visTier] || visTier;
     els.visNow.textContent = "Aktif: " + label + (visState.face_source === "custom" ? " · wajah kustom" : " · wajah YuNet");
     els.visCards.querySelectorAll("[data-vision-tier]").forEach((btn) => {
