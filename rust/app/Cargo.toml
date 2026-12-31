@@ -20,6 +20,7 @@ description = "Cliepp Rust wave 1 core: axum server lokal + CLI, frontend lama u
 #   blocking cocok pipeline thread, pool koneksi di Agent, tanpa runtime async baru
 [dependencies]
 axum = "0.8"
+http-body = "1" # trait HttpBody untuk stream file media + upload (sudah transitif axum)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 # preserve_order: urutan key JSON sama handler asli; float_roundtrip: parse float persis Python
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

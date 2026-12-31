@@ -2035,7 +2035,7 @@ pub fn timeline_graph(
     Ok((chains.join(";") + ";", inputs))
 }
 
-type ProbeCache = HashMap<String, (f64, bool)>;
+pub type ProbeCache = HashMap<String, (f64, bool)>;
 
 fn probe_cached(
     cache: &mut ProbeCache,

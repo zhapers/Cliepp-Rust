@@ -124,7 +124,7 @@ Cliepp supports **Windows 10 (64-bit) and newer** (Windows 10 version 1809+ and 
 | Component | Minimum | Recommended |
 |---|---|---|
 | **OS** | **Windows 10 64-bit** (version 1809 / build 17763 or newer) | **Windows 10 22H2** or **Windows 11 64-bit** |
-| **CPU** | x64 **4-Core** with **AVX2** support *(Intel Core i3 6th Gen+ / AMD Ryzen 3+)* | x64 **6–8 Core+** *(Intel Core i5/i7 10th Gen+ / AMD Ryzen 5 3600+)* |
+| **CPU** | x64 **x86-64-v3** baseline *(Intel Haswell 2013+ / AMD Ryzen+; 4 cores recommended)* — older CPUs may crash AI features with an illegal-instruction error | x64 **6–8 Core+** *(Intel Core i5/i7 10th Gen+ / AMD Ryzen 5 3600+)* |
 | **Memory (RAM)** | **8 GB RAM** *(sufficient for Whisper `Low / small` & 720p/1080p exports)* | **16 GB RAM+** *(recommended for `Medium` / `Best Large-v3 Turbo` & long videos)* |
 | **GPU** | Integrated GPU (Intel UHD / Radeon) or GTX 10-series *(CPU `libx264` fallback included)* | Hardware-encoding GPU (**NVIDIA NVENC** GTX 1650/RTX+, **Intel QSV**, or **AMD AMF**) |
 | **Storage** | Free space for the portable app, the `small` Whisper model (~500 MB first download), and exports | **15 GB+ SSD** *(for larger Whisper models & exports)* |

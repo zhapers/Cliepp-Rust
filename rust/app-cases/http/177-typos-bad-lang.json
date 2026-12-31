@@ -1,0 +1,26 @@
+{
+  "name": "typos-bad-lang",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips/clip01/typos",
+  "request_body": {
+    "lang": "!!"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "string_pattern_mismatch",
+        "loc": [
+          "body",
+          "lang"
+        ],
+        "msg": "String should match pattern '^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$'",
+        "input": "!!",
+        "ctx": {
+          "pattern": "^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$"
+        }
+      }
+    ]
+  }
+}

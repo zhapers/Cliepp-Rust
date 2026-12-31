@@ -28,6 +28,7 @@ mod hook;
 #[allow(dead_code)] // suggest/hook/typo/translate dipakai pipeline wave 7
 mod llm;
 mod media;
+mod pipeline;
 #[allow(dead_code)]
 mod posts;
 mod presets;
@@ -343,7 +344,13 @@ fn cmd_app(args: &[String]) -> u8 {
         let bound = listener.local_addr().unwrap_or(addr);
         println!("cliepp {VERSION} (rust wave0, git {GIT_HASH})");
         println!("listening http://{bound}");
-        match axum::serve(listener, router()).await {
+        let (app, jobs) = router_with_jobs();
+        let shutdown_jobs = jobs.clone();
+        let serve = axum::serve(listener, app).with_graceful_shutdown(async move {
+            let _ = tokio::signal::ctrl_c().await;
+            shutdown_jobs.cancel_all();
+        });
+        match serve.await {
             Ok(()) => 0,
             Err(error) => {
                 eprintln!("error: server berhenti: {error}");
@@ -360,13 +367,14 @@ struct AppState {
     jobs: Arc<Jobs>,
 }
 
-fn router() -> Router {
+fn router_with_jobs() -> (Router, Arc<Jobs>) {
+    let jobs = Arc::new(Jobs::default());
     let state = AppState {
         static_dir: static_dir(),
         storage: Storage::from_env(),
-        jobs: Arc::new(Jobs::default()),
+        jobs: jobs.clone(),
     };
-    Router::new()
+    let router = Router::new()
         .route("/", get(index))
         .route("/static/{*path}", get(static_file))
         .route("/api/config", get(api_config))
@@ -462,10 +470,61 @@ fn router() -> Router {
             "/api/projects/{pid}/clips/{cid}/subtitles",
             post(api_clip_subtitles),
         )
+        .route("/api/projects/file", post(api_import_file))
+        .route("/api/projects/upload", post(api_upload))
+        .route("/api/projects/url", post(api_import_url))
+        .route(
+            "/api/projects/{pid}/branding",
+            put(api_put_project_branding),
+        )
+        .route("/media/branding/{kind}", get(api_branding_media))
+        .route("/api/projects/{pid}/posts/apply", post(api_posts_apply))
+        .route("/api/projects/{pid}/clips", post(api_add_clip))
+        .route(
+            "/api/projects/{pid}/clips/{cid}",
+            patch(api_patch_clip).delete(api_delete_clip),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/template",
+            post(api_clip_template),
+        )
+        .route("/api/projects/{pid}/template", post(api_project_template))
+        .route(
+            "/api/projects/{pid}/clips/{cid}/fill-subtitles",
+            post(api_fill_subtitles),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/duplicate",
+            post(api_duplicate_clip),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/track",
+            post(api_clip_track),
+        )
+        .route("/api/projects/{pid}/translate", post(api_translate))
+        .route(
+            "/api/projects/{pid}/clips/{cid}/typos",
+            post(api_clip_typos),
+        )
+        .route("/api/projects/{pid}/render", post(api_render))
+        .route("/api/projects/{pid}/transcript/srt", post(api_import_srt))
+        .route(
+            "/api/projects/{pid}/renders/{rid}",
+            delete(api_delete_render),
+        )
+        .route("/media/{pid}/source", get(api_media_source))
+        .route("/media/{pid}/thumb.jpg", get(api_media_thumb))
+        .route("/media/{pid}/clips/{cid}/thumb.jpg", get(api_clip_thumb))
+        .route("/media/{pid}/render-thumbs/{rid}", get(api_render_thumb))
+        .route("/media/{pid}/clips/{cid}/strip.jpg", get(api_clip_strip))
+        .route("/api/projects/{pid}/clips/{cid}/wave", get(api_clip_wave))
+        .route("/media/{pid}/renders/{file}", get(api_rendered_file))
         .fallback(not_ported)
         .method_not_allowed_fallback(method_not_allowed)
+        .layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024))
         .layer(middleware::from_fn(local_only_and_label))
-        .with_state(state)
+        .with_state(state);
+    (router, jobs)
 }
 
 /// Padanan `_local_only` web.py + header label build di semua respons.
@@ -507,37 +566,12 @@ async fn local_only_and_label(request: Request, next: Next) -> Response {
 
 /// Pola route asli belum terport (ROUTES.md); {x} = satu segmen.
 const UNPORTED_ROUTES: &[&str] = &[
+    // Wave 8 shell/updater saja (7 route).
     "/api/updater",
     "/api/updater/settings",
     "/api/updater/check",
     "/api/updater/install",
     "/api/updater/apply",
-    "/api/projects/file",
-    "/api/projects/upload",
-    "/api/projects/url",
-    "/api/projects/{x}/branding",
-    "/media/branding/watermark",
-    "/media/branding/bottom-banner",
-    "/api/projects/{x}/posts/apply",
-    "/api/projects/{x}/clips",
-    "/api/projects/{x}/clips/{x}",
-    "/api/projects/{x}/clips/{x}/template",
-    "/api/projects/{x}/template",
-    "/api/projects/{x}/clips/{x}/fill-subtitles",
-    "/api/projects/{x}/clips/{x}/duplicate",
-    "/api/projects/{x}/clips/{x}/track",
-    "/api/projects/{x}/translate",
-    "/api/projects/{x}/clips/{x}/typos",
-    "/api/projects/{x}/render",
-    "/api/projects/{x}/transcript/srt",
-    "/api/projects/{x}/renders/{x}",
-    "/media/{x}/source",
-    "/media/{x}/thumb.jpg",
-    "/media/{x}/clips/{x}/thumb.jpg",
-    "/media/{x}/render-thumbs/{x}",
-    "/media/{x}/clips/{x}/strip.jpg",
-    "/api/projects/{x}/clips/{x}/wave",
-    "/media/{x}/renders/{x}",
     "/api/dialog/open",
     "/api/reveal",
 ];
@@ -1617,6 +1651,9 @@ async fn api_delete_project(
     if let Err(response) = load_project(&state, &pid) {
         return response;
     }
+    if let Err(response) = state.jobs.idle(&pid) {
+        return response;
+    }
     match project::delete(&state.storage, &pid) {
         Ok(()) => Json(json!({"ok": true})).into_response(),
         Err(error) => error_response(error),
@@ -1690,9 +1727,11 @@ async fn api_cancel_job(State(state): State<AppState>, UrlPath(jid): UrlPath<Str
 }
 
 // ---------------------------------------------------------------- Jobs
-// Registry job pola asli (web.py Job/_submit/_event/_prune): bentuk
-// publik sama persis, antrian dibatasi, job selesai di-prune (ADR-016).
-// Wave 4 memakai untuk unduh model; pipeline wave 7 memakai pola sama.
+// Registry + antrian job pola asli (web.py Job/_submit/_consume/_prune):
+// 2 worker FIFO (utama + track), tiap antrian maks 100 queued, job
+// selesai di-prune (50 terakhir + TTL 1 jam, ADR-016), cancel queued
+// langsung cancelled, cancel running membunuh proses anak lewat
+// AtomicBool yang dicek pipeline/ffmpeg/yt-dlp.
 
 #[derive(Clone)]
 struct Job {
@@ -1708,6 +1747,7 @@ struct Job {
     model: String,
     source_url: String,
     cancel: Arc<AtomicBool>,
+    finished_at: Option<std::time::Instant>,
 }
 
 impl Job {
@@ -1728,14 +1768,52 @@ impl Job {
     }
 }
 
+/// Konteks kerja job: cancel + progress + mutasi project_id/model
+/// (import/analyze-url mengisi project_id sesudah unduh, pola asli).
+struct JobCtx {
+    id: String,
+    cancel: Arc<AtomicBool>,
+    registry: Arc<Jobs>,
+}
+
+impl JobCtx {
+    fn progress(&self, stage: &str, fraction: f64, message: &str) {
+        self.registry.event(&self.id, stage, message, fraction);
+    }
+    fn emit(&self) -> impl Fn(&str, f64, &str) + Sync + '_ {
+        move |stage, fraction, message| self.progress(stage, fraction, message)
+    }
+    fn set_project_id(&self, pid: &str) {
+        let mut jobs = self.registry.lock();
+        if let Some(job) = jobs.iter_mut().find(|job| job.id == self.id) {
+            job.project_id = Some(pid.to_string());
+        }
+    }
+}
+
+type JobWork = Box<dyn FnOnce(&JobCtx) -> config::Result<Value> + Send>;
+type JobSender = std::sync::mpsc::SyncSender<(String, JobWork)>;
+type SettingsCheck = fn(Option<&Value>) -> config::Result<Value>;
+
 #[derive(Default)]
 struct Jobs {
     inner: Mutex<Vec<Job>>,
+    queues: Mutex<Option<(JobSender, JobSender)>>,
+    stopping: AtomicBool,
 }
 
 impl Jobs {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Job>> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn prune(jobs: &mut Vec<Job>) {
-        // Simpan 50 job selesai terakhir, seperti _prune asli.
+        // TTL 1 jam untuk job selesai + simpan 50 selesai terakhir.
+        let now = std::time::Instant::now();
+        jobs.retain(|job| {
+            job.finished_at
+                .is_none_or(|at| now.duration_since(at) < std::time::Duration::from_secs(3600))
+        });
         let finished: Vec<usize> = jobs
             .iter()
             .enumerate()
@@ -1755,7 +1833,8 @@ impl Jobs {
     }
 
     fn list(&self, active: bool) -> Vec<Value> {
-        let jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut jobs = self.lock();
+        Self::prune(&mut jobs);
         jobs.iter()
             .filter(|job| !active || matches!(job.status.as_str(), "queued" | "running"))
             .map(Job::public)
@@ -1763,25 +1842,42 @@ impl Jobs {
     }
 
     fn get(&self, jid: &str) -> Option<Value> {
-        let jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut jobs = self.lock();
+        Self::prune(&mut jobs);
         jobs.iter().find(|job| job.id == jid).map(Job::public)
     }
 
     fn cancel(&self, jid: &str) -> Option<Value> {
-        let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut jobs = self.lock();
         let job = jobs.iter_mut().find(|job| job.id == jid)?;
         job.cancel.store(true, Ordering::Relaxed);
         if job.status == "queued" {
             job.status = "cancelled".to_string();
             job.stage = "cancelled".to_string();
+            job.finished_at = Some(std::time::Instant::now());
         }
         let public = job.public();
         Self::prune(&mut jobs);
         Some(public)
     }
 
+    fn cancel_all(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        let mut jobs = self.lock();
+        for job in jobs.iter_mut() {
+            if matches!(job.status.as_str(), "queued" | "running") {
+                job.cancel.store(true, Ordering::Relaxed);
+                if job.status == "queued" {
+                    job.status = "cancelled".to_string();
+                    job.stage = "cancelled".to_string();
+                    job.finished_at = Some(std::time::Instant::now());
+                }
+            }
+        }
+    }
+
     fn event(&self, jid: &str, stage: &str, message: &str, progress: f64) {
-        let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut jobs = self.lock();
         if let Some(job) = jobs.iter_mut().find(|job| job.id == jid) {
             job.stage = stage.to_string();
             job.message = message.chars().take(2000).collect();
@@ -1789,8 +1885,125 @@ impl Jobs {
         }
     }
 
-    /// Padanan `_submit`: balas `{job}` status queued, kerja di thread.
-    /// `work(cancel, progress)` mengembalikan result dict job.
+    /// `_idle` asli: project dengan job queued/running -> 409.
+    fn idle(&self, pid: &str) -> std::result::Result<(), Response> {
+        let jobs = self.lock();
+        if jobs.iter().any(|job| {
+            job.project_id.as_deref() == Some(pid)
+                && matches!(job.status.as_str(), "queued" | "running")
+        }) {
+            Err(detail(StatusCode::CONFLICT, "project has an active job"))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn find_active_import(&self, url: &str) -> Option<Value> {
+        let jobs = self.lock();
+        jobs.iter()
+            .find(|job| {
+                job.kind == "import"
+                    && job.source_url == url
+                    && matches!(job.status.as_str(), "queued" | "running")
+                    && !job.cancel.load(Ordering::Relaxed)
+            })
+            .map(Job::public)
+    }
+
+    fn cancel_of(&self, jid: &str) -> Option<Arc<AtomicBool>> {
+        let jobs = self.lock();
+        jobs.iter()
+            .find(|job| job.id == jid)
+            .map(|job| job.cancel.clone())
+    }
+
+    fn ensure_workers(self: &Arc<Self>) {
+        let mut queues = self.queues.lock().unwrap_or_else(|e| e.into_inner());
+        if queues.is_some() {
+            return;
+        }
+        let (main_tx, main_rx) = std::sync::mpsc::sync_channel::<(String, JobWork)>(100);
+        let (track_tx, track_rx) = std::sync::mpsc::sync_channel::<(String, JobWork)>(100);
+        for rx in [main_rx, track_rx] {
+            let registry = self.clone();
+            std::thread::spawn(move || {
+                while let Ok((id, work)) = rx.recv() {
+                    registry.run_one(&id, work);
+                }
+            });
+        }
+        *queues = Some((main_tx, track_tx));
+    }
+
+    fn run_one(self: &Arc<Self>, id: &str, work: JobWork) {
+        let cancel = {
+            let mut jobs = self.lock();
+            let Some(job) = jobs.iter_mut().find(|job| job.id == id) else {
+                return;
+            };
+            if job.status == "cancelled" || job.cancel.load(Ordering::Relaxed) {
+                job.status = "cancelled".to_string();
+                job.stage = "cancelled".to_string();
+                job.finished_at = Some(std::time::Instant::now());
+                return;
+            }
+            job.status = "running".to_string();
+            job.cancel.clone()
+        };
+        let ctx = JobCtx {
+            id: id.to_string(),
+            cancel: cancel.clone(),
+            registry: self.clone(),
+        };
+        let outcome = work(&ctx);
+        let mut jobs = self.lock();
+        if let Some(job) = jobs.iter_mut().find(|job| job.id == id) {
+            match outcome {
+                Ok(result) => {
+                    // _consume asli: result mulai {project_id} (+model),
+                    // lalu field kind-spesifik dari closure kerja.
+                    let mut merged = json!({"project_id": job.project_id});
+                    if !job.model.is_empty() {
+                        merged["model"] = json!(job.model);
+                    }
+                    if let (Some(target), Some(source)) =
+                        (merged.as_object_mut(), result.as_object())
+                    {
+                        for (key, value) in source {
+                            target.insert(key.clone(), value.clone());
+                        }
+                    }
+                    job.result = Some(merged);
+                    job.status = if cancel.load(Ordering::Relaxed) {
+                        "cancelled".to_string()
+                    } else {
+                        "done".to_string()
+                    };
+                    job.stage = job.status.clone();
+                    if job.status == "done" {
+                        job.progress = 1.0;
+                    }
+                }
+                Err(error) => {
+                    job.status = if cancel.load(Ordering::Relaxed)
+                        || error.to_string() == "cancelled"
+                        || error.to_string() == "operation cancelled"
+                    {
+                        "cancelled".to_string()
+                    } else {
+                        "error".to_string()
+                    };
+                    job.stage = job.status.clone();
+                    job.error = error.to_string();
+                    job.message = error.to_string();
+                }
+            }
+            job.finished_at = Some(std::time::Instant::now());
+        }
+        Self::prune(&mut jobs);
+    }
+
+    /// Padanan `_submit`: balas `{job}` queued, kerja di worker FIFO.
     fn submit<F>(self: &Arc<Self>, kind: &str, work: F) -> std::result::Result<Value, Response>
     where
         F: FnOnce(&AtomicBool, &(dyn Fn(f64, &str) + Sync)) -> config::Result<Value>
@@ -1802,7 +2015,6 @@ impl Jobs {
         })
     }
 
-    /// `_submit` dengan project_id (cek idle 409) + stage progress.
     fn submit_full<F>(
         self: &Arc<Self>,
         kind: &str,
@@ -1814,19 +2026,35 @@ impl Jobs {
             + Send
             + 'static,
     {
-        let id = {
-            let mut bytes = [0u8; 6];
-            // Id acak 12 hex seperti uuid4().hex[:12] asli.
-            if getrandom::fill(&mut bytes).is_err() {
-                let nanos = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
-                bytes.copy_from_slice(&nanos.to_le_bytes()[..6]);
-            }
-            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        };
-        let cancel = Arc::new(AtomicBool::new(false));
+        self.submit_ctx(kind, project_id, "", None, move |ctx| {
+            work(&ctx.cancel, &|stage, frac, message| {
+                ctx.progress(stage, frac, message)
+            })
+        })
+    }
+
+    /// `_submit` penuh: idle 409 bila project_id ada, antrian 429,
+    /// source_url untuk dedupe import, cancel bersama (analyze-url).
+    fn submit_ctx<F>(
+        self: &Arc<Self>,
+        kind: &str,
+        project_id: Option<String>,
+        source_url: &str,
+        shared_cancel: Option<Arc<AtomicBool>>,
+        work: F,
+    ) -> std::result::Result<Value, Response>
+    where
+        F: FnOnce(&JobCtx) -> config::Result<Value> + Send + 'static,
+    {
+        if self.stopping.load(Ordering::Relaxed) {
+            return Err(detail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "worker is shutting down",
+            ));
+        }
+        self.ensure_workers();
+        let id = pipeline::random_hex(6);
+        let cancel = shared_cancel.unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
         let job = Job {
             id: id.clone(),
             kind: kind.to_string(),
@@ -1838,88 +2066,46 @@ impl Jobs {
             error: String::new(),
             result: None,
             model: String::new(),
-            source_url: String::new(),
-            cancel: cancel.clone(),
+            source_url: source_url.to_string(),
+            cancel,
+            finished_at: None,
         };
         let public = {
-            let mut jobs = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if project_id.is_some()
-                && jobs.iter().any(|job| {
-                    job.project_id == project_id
+            let mut jobs = self.lock();
+            Self::prune(&mut jobs);
+            if let Some(pid) = &project_id {
+                if jobs.iter().any(|job| {
+                    job.project_id.as_ref() == Some(pid)
                         && matches!(job.status.as_str(), "queued" | "running")
-                })
-            {
-                return Err(detail(StatusCode::CONFLICT, "project has an active job"));
+                }) {
+                    return Err(detail(StatusCode::CONFLICT, "project has an active job"));
+                }
             }
-            let active = jobs
+            let track_queue = kind == "track";
+            let queued = jobs
                 .iter()
-                .filter(|job| matches!(job.status.as_str(), "queued" | "running"))
+                .filter(|job| job.status == "queued" && (job.kind == "track") == track_queue)
                 .count();
-            if active >= 100 {
+            if queued >= 100 {
                 return Err(detail(StatusCode::TOO_MANY_REQUESTS, "job queue is full"));
             }
             let public = job.public();
             jobs.push(job);
             public
         };
-        let registry = self.clone();
-        std::thread::spawn(move || {
-            {
-                let mut jobs = registry.inner.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(job) = jobs.iter_mut().find(|job| job.id == id) {
-                    if job.status != "cancelled" {
-                        job.status = "running".to_string();
-                    }
-                }
-            }
-            let progress_registry = registry.clone();
-            let progress_id = id.clone();
-            let progress = move |stage: &str, frac: f64, message: &str| {
-                progress_registry.event(&progress_id, stage, message, frac);
-            };
-            let outcome = if cancel.load(Ordering::Relaxed) {
-                Err(Error::Runtime("cancelled".to_string()))
-            } else {
-                work(&cancel, &progress)
-            };
-            let mut jobs = registry.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(job) = jobs.iter_mut().find(|job| job.id == id) {
-                match outcome {
-                    Ok(result) => {
-                        // _consume asli: result mulai {project_id} lalu update.
-                        let mut merged = json!({"project_id": job.project_id});
-                        if let (Some(target), Some(source)) =
-                            (merged.as_object_mut(), result.as_object())
-                        {
-                            for (key, value) in source {
-                                target.insert(key.clone(), value.clone());
-                            }
-                        }
-                        job.result = Some(merged);
-                        job.status = if cancel.load(Ordering::Relaxed) {
-                            "cancelled".to_string()
-                        } else {
-                            "done".to_string()
-                        };
-                        job.stage = job.status.clone();
-                        if job.status == "done" {
-                            job.progress = 1.0;
-                        }
-                    }
-                    Err(error) => {
-                        job.status = if cancel.load(Ordering::Relaxed) {
-                            "cancelled".to_string()
-                        } else {
-                            "error".to_string()
-                        };
-                        job.stage = job.status.clone();
-                        job.error = error.to_string();
-                        job.message = error.to_string();
-                    }
-                }
-            }
-            Jobs::prune(&mut jobs);
-        });
+        let queues = self.queues.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((main_tx, track_tx)) = queues.as_ref() else {
+            return Err(detail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "worker is shutting down",
+            ));
+        };
+        let sender = if kind == "track" { track_tx } else { main_tx };
+        if sender.try_send((id.clone(), Box::new(work))).is_err() {
+            let mut jobs = self.lock();
+            jobs.retain(|job| job.id != id);
+            return Err(detail(StatusCode::TOO_MANY_REQUESTS, "job queue is full"));
+        }
         Ok(json!({"job": public}))
     }
 }
@@ -2415,7 +2601,12 @@ async fn api_clip_faces(
         // Pemetaan error sama asli: Cancelled 499, Timeout 504,
         // OSError/Runtime/Value 400.
         Ok(Err(error)) => {
-            let message = error.to_string();
+            // Asli: detail stderr ffmpeg mentah tanpa prefix path binary.
+            let raw = error.to_string();
+            let message = raw
+                .split_once(" failed: ")
+                .map_or(raw.as_str(), |(_, rest)| rest)
+                .to_string();
             if message.contains("timed out") {
                 detail(StatusCode::GATEWAY_TIMEOUT, "face sampling timed out")
             } else if message.contains("cancelled") {
@@ -2867,7 +3058,12 @@ async fn api_clip_track_face(
     match outcome {
         Ok(Ok(keys)) => Json(json!({"keys": keys})).into_response(),
         Ok(Err(error)) => {
-            let message = error.to_string();
+            // Asli: detail stderr ffmpeg mentah tanpa prefix path binary.
+            let raw = error.to_string();
+            let message = raw
+                .split_once(" failed: ")
+                .map_or(raw.as_str(), |(_, rest)| rest)
+                .to_string();
             if message.contains("timed out") || message.contains("cancelled") {
                 detail(
                     StatusCode::GATEWAY_TIMEOUT,
@@ -3489,18 +3685,6 @@ async fn api_words(
     }
 }
 
-/// Hook/speakers/subtitles: validasi + load sama asli; eksekusi pipeline
-/// wave 7, jadi project yang ada menjawab 501 jujur (bukan pura sukses).
-async fn clip_pipeline_stub(state: &AppState, pid: &str, route: &str) -> Response {
-    if let Err(response) = load_project(state, pid) {
-        return response;
-    }
-    detail(
-        StatusCode::NOT_IMPLEMENTED,
-        &format!("route belum diport ke Rust: POST {route}"),
-    )
-}
-
 /// Validasi AnalyzeInput web.py (error-path sama; eksekusi pipeline
 /// wave 7, jadi sesudah valid lolos jawab 501 jujur).
 fn validate_analyze_body(
@@ -3615,6 +3799,565 @@ fn validate_analyze_body(
     Ok(())
 }
 
+// ---------------------------------------------------------------- Wave 7
+// Pipeline + web sisa (ROUTES.md 32/34/40-42/44/46-49/51-53/61-69/
+// 81-82/87-92/94 + import 32-34). Sisa 501 wave 8: updater x5,
+// dialog, reveal (shell Tauri).
+
+fn post_settings(map: &Map<String, Value>) -> std::result::Result<Map<String, Value>, Response> {
+    let mut values = Map::new();
+    if let Some(raw) = map.get("post_tags").filter(|v| !v.is_null()) {
+        let text = match raw {
+            Value::String(text) => text.clone(),
+            Value::Array(items) => {
+                let mut parts = Vec::new();
+                for item in items {
+                    match item.as_str() {
+                        Some(part) => parts.push(part.to_string()),
+                        None => {
+                            return Err(validation_error(
+                                "post_tags",
+                                "Input should be a valid string",
+                                "string_type",
+                            ))
+                        }
+                    }
+                }
+                parts.join(" ")
+            }
+            _ => {
+                return Err(validation_error(
+                    "post_tags",
+                    "Input should be a valid string",
+                    "string_type",
+                ))
+            }
+        };
+        match posts::parse_tags(&text) {
+            Ok(tags) => {
+                values.insert("post_tags".to_string(), json!(tags));
+            }
+            Err(error) => return Err(bad_request(&error.to_string())),
+        }
+    }
+    if let Some(raw) = map.get("post_source").filter(|v| !v.is_null()) {
+        let parsed = match raw {
+            Value::String(text) => posts::parse_sources(posts::SourceInput::Text(text)),
+            Value::Array(items) => {
+                let lines: Vec<String> = items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_string))
+                    .collect();
+                if lines.len() != items.len() {
+                    return Err(validation_error(
+                        "post_source",
+                        "Input should be a valid string",
+                        "string_type",
+                    ));
+                }
+                posts::parse_sources(posts::SourceInput::List(&lines))
+            }
+            _ => {
+                return Err(validation_error(
+                    "post_source",
+                    "Input should be a valid string",
+                    "string_type",
+                ))
+            }
+        };
+        match parsed {
+            Ok(sources) => {
+                values.insert("post_source".to_string(), json!(sources));
+            }
+            Err(error) => return Err(bad_request(&error.to_string())),
+        }
+    }
+    let tags: Vec<String> = values
+        .get("post_tags")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let sources: Vec<String> = values
+        .get("post_source")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Err(error) = posts::compose_description("", &tags, posts::SourceInput::List(&sources)) {
+        return Err(bad_request(&error.to_string()));
+    }
+    Ok(values)
+}
+
+fn inside_project(
+    state: &AppState,
+    pid: &str,
+    name: &str,
+) -> std::result::Result<PathBuf, Response> {
+    valid_id(pid)?;
+    let directory = project::project_dir(&state.storage, pid).map_err(error_response)?;
+    let directory = config::resolve_path(&directory);
+    let path = config::resolve_path(&directory.join(name));
+    if !path.starts_with(&directory) {
+        return Err(bad_request("path escapes project directory"));
+    }
+    Ok(path)
+}
+
+fn find_item<'a>(
+    items: Option<&'a Vec<Value>>,
+    key: &str,
+) -> std::result::Result<&'a Value, Response> {
+    valid_id(key)?;
+    items
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|item| item.get("id").and_then(Value::as_str) == Some(key))
+        })
+        .ok_or_else(|| detail(StatusCode::NOT_FOUND, "item not found"))
+}
+
+// ------------------------------------------------------------ Import
+
+async fn api_import_file(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let Some(path_text) = map.get("path").and_then(Value::as_str) else {
+        return validation_error("path", "Field required", "missing");
+    };
+    let path = Path::new(path_text);
+    if !path.is_absolute() || !path.is_file() {
+        return bad_request("path must be an existing absolute file");
+    }
+    let storage = state.storage.clone();
+    let resolved = config::resolve_path(path);
+    let original = path_text.to_string();
+    match tokio::task::spawn_blocking(move || {
+        project::create(&storage, &resolved, &original, None, false)
+    })
+    .await
+    {
+        Ok(Ok(data)) => Json(data).into_response(),
+        Ok(Err(error)) => error_response(error),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("import failed: {error}"),
+        ),
+    }
+}
+
+/// Upload multipart streaming (tanpa dep multer): satu part file
+/// `video`, ditulis stream ke temp imports, RAM terbatas buffer.
+async fn api_upload(State(state): State<AppState>, request: Request) -> Response {
+    let boundary = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split("boundary=").nth(1))
+        .map(|v| v.trim().trim_matches('"').to_string());
+    let Some(boundary) = boundary.filter(|b| !b.is_empty() && b.len() <= 200) else {
+        return validation_error("video", "Field required", "missing");
+    };
+    let directory = match state.storage.temp_subdir("imports") {
+        Ok(dir) => dir.join(pipeline::random_hex(16)),
+        Err(error) => return error_response(error),
+    };
+    if let Err(error) = std::fs::create_dir_all(&directory) {
+        return error_response(Error::io(&directory, &error));
+    }
+    let outcome = upload_stream(&directory, &boundary, request).await;
+    let response = match outcome {
+        Ok((path, filename)) => {
+            if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) == 0 {
+                bad_request("empty upload")
+            } else {
+                let storage = state.storage.clone();
+                match tokio::task::spawn_blocking(move || {
+                    project::create(&storage, &path, &filename, None, true)
+                })
+                .await
+                {
+                    Ok(Ok(data)) => Json(data).into_response(),
+                    Ok(Err(error)) => error_response(error),
+                    Err(error) => detail(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        &format!("upload failed: {error}"),
+                    ),
+                }
+            }
+        }
+        Err(response) => response,
+    };
+    let _ = std::fs::remove_dir_all(&directory);
+    response
+}
+
+async fn upload_stream(
+    directory: &Path,
+    boundary: &str,
+    request: Request,
+) -> std::result::Result<(PathBuf, String), Response> {
+    use axum::body::HttpBody as _;
+    use std::io::Write as _;
+    let mut body = request.into_body();
+    let delimiter = format!("\r\n--{boundary}").into_bytes();
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut header_done = false;
+    let mut filename = "source.mp4".to_string();
+    let mut out: Option<std::fs::File> = None;
+    let mut out_path = directory.join("source.mp4");
+    loop {
+        let frame = std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx)).await;
+        let chunk: Vec<u8> = match frame {
+            None => Vec::new(),
+            Some(Ok(frame)) => match frame.into_data() {
+                Ok(data) => data.to_vec(),
+                Err(_) => Vec::new(),
+            },
+            Some(Err(error)) => {
+                return Err(detail(
+                    StatusCode::BAD_REQUEST,
+                    &format!("upload stream failed: {error}"),
+                ))
+            }
+        };
+        let last = chunk.is_empty();
+        buffer.extend_from_slice(&chunk);
+        if !header_done {
+            let Some(pos) = find_subslice(&buffer, b"\r\n\r\n") else {
+                if buffer.len() > 64 * 1024 || last {
+                    return Err(validation_error("video", "Field required", "missing"));
+                }
+                continue;
+            };
+            let head = String::from_utf8_lossy(&buffer[..pos]).into_owned();
+            if let Some(name) = head
+                .split("filename=")
+                .nth(1)
+                .map(|rest| rest.trim_start_matches('"'))
+                .and_then(|rest| rest.split('"').next())
+                .filter(|name| !name.is_empty())
+            {
+                filename = name.to_string();
+            }
+            let suffix = Path::new(&filename)
+                .extension()
+                .map(|e| format!(".{}", e.to_string_lossy()))
+                .filter(|s| {
+                    s.len() >= 2
+                        && s.len() <= 11
+                        && s[1..].chars().all(|c| c.is_ascii_alphanumeric())
+                })
+                .unwrap_or_else(|| ".mp4".to_string());
+            out_path = directory.join(format!("source{suffix}"));
+            out = Some(
+                std::fs::File::create(&out_path)
+                    .map_err(|e| error_response(Error::io(&out_path, &e)))?,
+            );
+            buffer.drain(..pos + 4);
+            header_done = true;
+        }
+        // Tulis semua kecuali ekor yang mungkin awal delimiter.
+        if let Some(pos) = find_subslice(&buffer, &delimiter) {
+            if let Some(file) = out.as_mut() {
+                file.write_all(&buffer[..pos])
+                    .map_err(|e| error_response(Error::io(&out_path, &e)))?;
+                file.sync_all()
+                    .map_err(|e| error_response(Error::io(&out_path, &e)))?;
+            }
+            return Ok((out_path, filename));
+        }
+        let keep = delimiter.len() + 2;
+        if buffer.len() > keep {
+            let write_len = buffer.len() - keep;
+            if let Some(file) = out.as_mut() {
+                file.write_all(&buffer[..write_len])
+                    .map_err(|e| error_response(Error::io(&out_path, &e)))?;
+            }
+            buffer.drain(..write_len);
+        }
+        if last {
+            return Err(bad_request("empty upload"));
+        }
+    }
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+fn valid_http_url(url: &str) -> bool {
+    (url.starts_with("http://") || url.starts_with("https://"))
+        && hostname_of(url).is_some_and(|host| !host.is_empty())
+}
+
+/// Padanan `_import_url`: dedupe job aktif + project lama, else job.
+fn import_url(state: &AppState, url: &str, cookies: Option<&str>) -> Response {
+    if !valid_http_url(url) {
+        return bad_request("URL must use http or https");
+    }
+    if let Some(cookies) = cookies.filter(|c| !c.is_empty()) {
+        if !Path::new(cookies).is_file() {
+            return bad_request("cookies file not found");
+        }
+    }
+    if let Some(job) = state.jobs.find_active_import(url) {
+        return Json(json!({"job": job})).into_response();
+    }
+    for data in project::list_all(&state.storage) {
+        if data.pointer("/source/original").and_then(Value::as_str) == Some(url)
+            && data
+                .pointer("/source/path")
+                .and_then(Value::as_str)
+                .is_some_and(|path| Path::new(path).is_file())
+        {
+            return Json(json!({"project_id": data["id"]})).into_response();
+        }
+    }
+    let storage = state.storage.clone();
+    let url_owned = url.to_string();
+    let cookies_owned = cookies.map(str::to_string);
+    match state
+        .jobs
+        .submit_ctx("import", None, url, None, move |ctx| {
+            let directory = storage.temp_subdir("imports")?.join(ctx.id.clone());
+            let outcome = (|| -> config::Result<Value> {
+                let path = fetch::download(
+                    &url_owned,
+                    &directory,
+                    cookies_owned.as_deref().map(Path::new),
+                    Some(&|event: Value| {
+                        ctx.progress(
+                            event
+                                .get("stage")
+                                .and_then(Value::as_str)
+                                .unwrap_or("download"),
+                            event.get("progress").and_then(Value::as_f64).unwrap_or(0.0),
+                            event.get("message").and_then(Value::as_str).unwrap_or(""),
+                        );
+                    }),
+                    Some(&ctx.cancel),
+                )?;
+                pipeline::check_cancel(Some(&ctx.cancel))?;
+                let result = project::create(&storage, &path, &url_owned, None, true)?;
+                if let Some(pid) = result.get("id").and_then(Value::as_str) {
+                    ctx.set_project_id(pid);
+                }
+                Ok(json!({}))
+            })();
+            let _ = std::fs::remove_dir_all(&directory);
+            outcome
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
+}
+
+async fn api_import_url(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let Some(url) = map.get("url").and_then(Value::as_str) else {
+        return validation_error("url", "Field required", "missing");
+    };
+    import_url(&state, url, map.get("cookies").and_then(Value::as_str))
+}
+
+// ------------------------------------------------------------ Branding/media
+
+async fn api_put_project_branding(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let data = Value::Object(map);
+    if let Err(error) = config::validate_branding(
+        &data,
+        Some(&config::load_branding(state.storage.config_dir())),
+    ) {
+        return bad_request(&error.to_string());
+    }
+    let stored = data.clone();
+    match project::update(&state.storage, &pid, move |p| {
+        p["branding"] = stored;
+        Ok(())
+    }) {
+        Ok(_) => Json(json!({
+            "override": data,
+            "effective": config::effective_branding(state.storage.config_dir(), Some(&data)),
+        }))
+        .into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_branding_media(
+    State(state): State<AppState>,
+    UrlPath(kind): UrlPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let branding = match query.get("pid") {
+        Some(pid) => match load_project(&state, pid) {
+            Ok(data) => {
+                config::effective_branding(state.storage.config_dir(), data.get("branding"))
+            }
+            Err(response) => return response,
+        },
+        None => config::load_branding(state.storage.config_dir()),
+    };
+    let (section, label) = if kind == "watermark" {
+        ("watermark", "watermark not found")
+    } else {
+        ("bottom_banner", "bottom_banner not found")
+    };
+    let item = branding.get(section).cloned().unwrap_or_else(|| json!({}));
+    let configured = item.get("path").and_then(Value::as_str).unwrap_or("");
+    let path = Path::new(configured);
+    let suffix = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
+        .unwrap_or_default();
+    let suffix_ok = if kind == "watermark" {
+        matches!(suffix.as_str(), ".png" | ".jpg" | ".jpeg" | ".webp")
+    } else {
+        suffix == ".png"
+    };
+    if item.get("enabled").and_then(Value::as_bool) != Some(true)
+        || configured.is_empty()
+        || !suffix_ok
+        || !path.is_file()
+    {
+        return detail(StatusCode::NOT_FOUND, label);
+    }
+    serve_media_file(path, &headers, None, true)
+}
+
+async fn api_posts_apply(State(state): State<AppState>, UrlPath(pid): UrlPath<String>) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    match project::update(&state.storage, &pid, |p| {
+        let tags: Vec<String> = p
+            .get("post_tags")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let sources: Vec<String> = match p.get("post_source") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect(),
+            Some(Value::String(text)) if !text.is_empty() => vec![text.clone()],
+            _ => Vec::new(),
+        };
+        if let Some(clips) = p.get_mut("clips").and_then(Value::as_array_mut) {
+            for clip in clips.iter_mut() {
+                let body = posts::strip_footer(
+                    clip.get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or(""),
+                );
+                clip["description"] = json!(posts::compose_description(
+                    &body,
+                    &tags,
+                    posts::SourceInput::List(&sources),
+                )?);
+            }
+        }
+        Ok(())
+    }) {
+        Ok(updated) => Json(updated).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+// ------------------------------------------------------------ Analyze
+
+struct AnalyzeBody {
+    post: Map<String, Value>,
+    options: Map<String, Value>,
+}
+
+fn analyze_body(map: &Map<String, Value>) -> std::result::Result<AnalyzeBody, Response> {
+    validate_analyze_body(map, false)?;
+    let post = post_settings(map)?;
+    validate_analyze_body(map, true)?;
+    let mut options = Map::new();
+    options.insert(
+        "direction".to_string(),
+        map.get("direction").cloned().unwrap_or_else(|| json!("")),
+    );
+    options.insert(
+        "count".to_string(),
+        map.get("count").cloned().unwrap_or_else(|| json!(3)),
+    );
+    options.insert(
+        "min_seconds".to_string(),
+        map.get("min_seconds").cloned().unwrap_or_else(|| json!(20)),
+    );
+    options.insert(
+        "max_seconds".to_string(),
+        map.get("max_seconds").cloned().unwrap_or_else(|| json!(60)),
+    );
+    options.insert(
+        "title_language".to_string(),
+        map.get("title_language")
+            .cloned()
+            .unwrap_or_else(|| json!("")),
+    );
+    Ok(AnalyzeBody { post, options })
+}
+
+fn apply_analyze_options(
+    storage: &Storage,
+    pid: &str,
+    post: &Map<String, Value>,
+    options: &Map<String, Value>,
+) -> config::Result<Value> {
+    let post = post.clone();
+    let options = options.clone();
+    project::update(storage, pid, move |p| {
+        for (key, value) in &post {
+            p[key] = value.clone();
+        }
+        if p.get("options").is_none_or(|o| !o.is_object()) {
+            p["options"] = json!({});
+        }
+        for (key, value) in &options {
+            p["options"][key] = value.clone();
+        }
+        Ok(())
+    })
+}
+
 async fn api_project_analyze(
     State(state): State<AppState>,
     UrlPath(pid): UrlPath<String>,
@@ -3634,44 +4377,1637 @@ async fn api_project_analyze(
     if let Err(response) = load_project(&state, &pid) {
         return response;
     }
-    if let Err(response) = validate_analyze_body(&map, true) {
+    let parsed = match analyze_body(&map) {
+        Ok(parsed) => parsed,
+        Err(response) => return response,
+    };
+    if let Err(response) = state.jobs.idle(&pid) {
         return response;
     }
-    detail(
-        StatusCode::NOT_IMPLEMENTED,
-        &format!("route belum diport ke Rust: POST /api/projects/{pid}/analyze"),
-    )
+    if let Err(error) = apply_analyze_options(&state.storage, &pid, &parsed.post, &parsed.options) {
+        return error_response(error);
+    }
+    let storage = state.storage.clone();
+    let pid_job = pid.clone();
+    match state
+        .jobs
+        .submit_ctx("analyze", Some(pid), "", None, move |ctx| {
+            let settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+            let result = pipeline::analyze(
+                &storage,
+                &pid_job,
+                &settings,
+                &ctx.emit(),
+                Some(&ctx.cancel),
+                false,
+            )?;
+            let count = result
+                .get("clips")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            Ok(json!({"count": count}))
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
 }
 
-async fn api_project_url_analyze(State(_state): State<AppState>, body: Bytes) -> Response {
+async fn api_project_url_analyze(State(state): State<AppState>, body: Bytes) -> Response {
     let map = match body_object(&body) {
         Ok(map) => map,
         Err(response) => return response,
     };
-    let url = map.get("url").and_then(Value::as_str).unwrap_or("");
-    if url.is_empty() {
+    let Some(url) = map.get("url").and_then(Value::as_str).map(str::to_string) else {
         return validation_error("url", "Field required", "missing");
-    }
-    if let Err(response) = validate_analyze_body(&map, true) {
+    };
+    if let Err(response) = validate_analyze_body(&map, false) {
         return response;
     }
-    let scheme_ok =
-        (url.starts_with("http://") || url.starts_with("https://")) && hostname_of(url).is_some();
-    if !scheme_ok {
-        return bad_request("URL must use http or https");
+    let parsed = match analyze_body(&map) {
+        Ok(parsed) => parsed,
+        Err(response) => return response,
+    };
+    // SRTInput opsional divalidasi bentuknya di sini, isi di job.
+    let transcript_input = map.get("transcript").cloned().filter(|v| !v.is_null());
+    if let Some(input) = &transcript_input {
+        if let Err(response) = validate_srt_input(input) {
+            return response;
+        }
     }
-    detail(
-        StatusCode::NOT_IMPLEMENTED,
-        "route belum diport ke Rust: POST /api/projects/url/analyze",
-    )
+    let imported = import_url(&state, &url, map.get("cookies").and_then(Value::as_str));
+    if imported.status() != StatusCode::OK {
+        return imported;
+    }
+    // Baca ulang hasil import dari registry/project list (tanpa body).
+    let (dependency_id, existing_pid) = if let Some(job) = state.jobs.find_active_import(&url) {
+        (
+            job.get("id").and_then(Value::as_str).map(str::to_string),
+            None,
+        )
+    } else {
+        let pid = project::list_all(&state.storage)
+            .into_iter()
+            .find(|data| {
+                data.pointer("/source/original").and_then(Value::as_str) == Some(url.as_str())
+            })
+            .and_then(|data| data.get("id").and_then(Value::as_str).map(str::to_string));
+        (None, pid)
+    };
+    let shared_cancel = dependency_id
+        .as_deref()
+        .and_then(|jid| state.jobs.cancel_of(jid));
+    // Dedupe analyze yang berbagi cancel import (pola asli).
+    if let Some(cancel) = &shared_cancel {
+        let jobs = state.jobs.list(true);
+        for job in jobs {
+            if job.get("kind").and_then(Value::as_str) == Some("analyze") {
+                if let Some(jid) = job.get("id").and_then(Value::as_str) {
+                    if state
+                        .jobs
+                        .cancel_of(jid)
+                        .is_some_and(|other| Arc::ptr_eq(&other, cancel))
+                    {
+                        return Json(json!({"job": job})).into_response();
+                    }
+                }
+            }
+        }
+    }
+    let storage = state.storage.clone();
+    let dependency = dependency_id.clone();
+    let result = state.jobs.submit_ctx(
+        "analyze",
+        existing_pid.clone(),
+        "",
+        shared_cancel,
+        move |ctx| {
+            pipeline::check_cancel(Some(&ctx.cancel))?;
+            let pid = if let Some(dependency_id) = &dependency {
+                // Worker FIFO: import selesai sebelum analyze jalan.
+                let job = ctx.registry.get(dependency_id).unwrap_or_else(|| json!({}));
+                if job.get("status").and_then(Value::as_str) != Some("done") {
+                    let error = job
+                        .get("error")
+                        .and_then(Value::as_str)
+                        .filter(|e| !e.is_empty())
+                        .unwrap_or("Import did not finish");
+                    return Err(Error::Runtime(error.to_string()));
+                }
+                job.get("project_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .ok_or_else(|| Error::Runtime("Import did not finish".to_string()))?
+            } else {
+                existing_pid
+                    .clone()
+                    .ok_or_else(|| Error::Runtime("Import did not finish".to_string()))?
+            };
+            ctx.set_project_id(&pid);
+            if let Some(input) = &transcript_input {
+                let data = project::load(&storage, &pid)?;
+                save_srt(&storage, &data, input)?;
+            }
+            apply_analyze_options(&storage, &pid, &parsed.post, &parsed.options)?;
+            let settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+            let result = pipeline::analyze(
+                &storage,
+                &pid,
+                &settings,
+                &ctx.emit(),
+                Some(&ctx.cancel),
+                false,
+            )?;
+            let count = result
+                .get("clips")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            Ok(json!({"count": count}))
+        },
+    );
+    match result {
+        Ok(mut value) => {
+            if dependency_id.is_some() {
+                if let Some(jid) = value
+                    .pointer("/job/id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                {
+                    // Pesan tunggu import sama asli.
+                    let jobs = state.jobs.list(false);
+                    if let Some(job) = jobs
+                        .iter()
+                        .find(|job| job.get("id").and_then(Value::as_str) == Some(jid.as_str()))
+                    {
+                        let mut job = job.clone();
+                        if job.get("status").and_then(Value::as_str) == Some("queued") {
+                            job["message"] = json!("Downloading... waiting for import");
+                        }
+                        value = json!({"job": job});
+                    }
+                }
+            }
+            Json(value).into_response()
+        }
+        Err(response) => response,
+    }
+}
+
+// ------------------------------------------------------------ Clips CRUD
+
+fn clip_times(clip: &Value, project_data: &Value) -> std::result::Result<(), Response> {
+    let start = clip.get("start").and_then(Value::as_f64);
+    let end = clip.get("end").and_then(Value::as_f64);
+    let (Some(start), Some(end)) = (start, end) else {
+        return Err(bad_request("invalid clip times"));
+    };
+    if !start.is_finite() || !end.is_finite() || !(0.0 <= start && start < end) {
+        return Err(bad_request("invalid clip times"));
+    }
+    let duration = project_data
+        .pointer("/source/duration")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if duration != 0.0 && end > duration {
+        return Err(bad_request("clip ends after source"));
+    }
+    Ok(())
+}
+
+async fn api_add_clip(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let start = map.get("start").and_then(Value::as_f64);
+    let end = map.get("end").and_then(Value::as_f64);
+    if start.is_none_or(|v| !v.is_finite() || v < 0.0) {
+        return validation_error(
+            "start",
+            "Input should be greater than or equal to 0",
+            "range",
+        );
+    }
+    if end.is_none_or(|v| !v.is_finite() || v <= 0.0) {
+        return validation_error("end", "Input should be greater than 0", "range");
+    }
+    let title = map
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("Untitled");
+    if title.chars().count() > 200 {
+        return validation_error(
+            "title",
+            "String should have at most 200 characters",
+            "string_too_long",
+        );
+    }
+    let clip = json!({
+        "start": map["start"], "end": map["end"], "title": title,
+        "id": pipeline::random_hex(6), "reason": "Manual clip", "score": 0,
+        "hook": "", "description": "", "selected": true,
+        "crop": config::default_clip_crop(), "style": null,
+    });
+    let stored = clip.clone();
+    match project::update(&state.storage, &pid, move |p| {
+        clip_times(&stored, p).map_err(|_| Error::value("invalid clip times"))?;
+        if p.get("clips").is_none_or(|c| !c.is_array()) {
+            p["clips"] = json!([]);
+        }
+        p["clips"].as_array_mut().unwrap().push(stored.clone());
+        Ok(())
+    }) {
+        Ok(_) => Json(clip).into_response(),
+        Err(error) => {
+            // _times asli: pesan spesifik dipertahankan bila bisa.
+            // Asli: detail stderr ffmpeg mentah tanpa prefix path binary.
+            let raw = error.to_string();
+            let message = raw
+                .split_once(" failed: ")
+                .map_or(raw.as_str(), |(_, rest)| rest)
+                .to_string();
+            if message.contains("invalid clip times") {
+                if let Ok(data) = load_project(&state, &pid) {
+                    if let Err(response) = clip_times(&clip, &data) {
+                        return response;
+                    }
+                }
+            }
+            error_response(error)
+        }
+    }
+}
+
+async fn api_patch_clip(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let project_data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    if let Err(response) = valid_id(&cid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    // Validasi pydantic ClipPatch seperlunya (tipe + batas).
+    for (field, max_len) in [("hook", 120usize), ("description", 2200), ("title", 200)] {
+        if let Some(value) = map.get(field).filter(|v| !v.is_null()) {
+            match value.as_str() {
+                Some(text) if text.chars().count() <= max_len => {}
+                Some(_) => {
+                    return validation_error(
+                        field,
+                        &format!("String should have at most {max_len} characters"),
+                        "string_too_long",
+                    )
+                }
+                None => {
+                    return validation_error(field, "Input should be a valid string", "string_type")
+                }
+            }
+        }
+    }
+    if let Some(value) = map.get("start").filter(|v| !v.is_null()) {
+        if value.as_f64().is_none_or(|v| !v.is_finite() || v < 0.0) {
+            return validation_error(
+                "start",
+                "Input should be greater than or equal to 0",
+                "range",
+            );
+        }
+    }
+    if let Some(value) = map.get("end").filter(|v| !v.is_null()) {
+        if value.as_f64().is_none_or(|v| !v.is_finite() || v <= 0.0) {
+            return validation_error("end", "Input should be greater than 0", "range");
+        }
+    }
+    if let Some(value) = map.get("selected").filter(|v| !v.is_null()) {
+        if !value.is_boolean() {
+            return validation_error("selected", "Input should be a valid boolean", "bool_type");
+        }
+    }
+    for (field, max_len) in [
+        ("cuts", 50usize),
+        ("splits", 500),
+        ("volume_keys", 200),
+        ("overlays", 30),
+    ] {
+        if let Some(value) = map.get(field).filter(|v| !v.is_null()) {
+            match value.as_array() {
+                Some(items) if items.len() <= max_len => {}
+                Some(_) => {
+                    return validation_error(field, "List should have at most items", "too_long")
+                }
+                None => {
+                    return validation_error(field, "Input should be a valid list", "list_type")
+                }
+            }
+        }
+    }
+    if let Some(splits) = map.get("splits").and_then(Value::as_array) {
+        let points: Vec<f64> = splits.iter().filter_map(Value::as_f64).collect();
+        if points.len() != splits.len()
+            || points.iter().any(|t| !t.is_finite() || *t < 0.0)
+            || points.windows(2).any(|pair| pair[1] - pair[0] < 0.1 - 1e-9)
+        {
+            return validation_error(
+                "splits",
+                "splits need sorted finite source seconds, at least 0.1s apart",
+                "value_error",
+            );
+        }
+    }
+    let delete_timeline = map.get("timeline").is_some_and(Value::is_null);
+    let mut data = Map::new();
+    for (key, value) in &map {
+        if !value.is_null() {
+            data.insert(key.clone(), value.clone());
+        }
+    }
+    if let Some(volume_keys) = data.get("volume_keys").cloned() {
+        match reframe::volume_keys_settings(Some(&volume_keys)) {
+            Ok(normalized) => {
+                data.insert("volume_keys".to_string(), normalized);
+            }
+            Err(error) => {
+                return validation_error("volume_keys", &error.to_string(), "value_error")
+            }
+        }
+    }
+    // Crop validasi + normalisasi sama patch_clip asli.
+    if let Some(crop_value) = data.get("crop").cloned() {
+        let Some(mut crop) = crop_value.as_object().cloned() else {
+            return validation_error("crop", "Input should be a valid dictionary", "dict_type");
+        };
+        if let Some(template) = crop.get("template").filter(|v| !v.is_null()) {
+            let Some(tid) = template.as_str() else {
+                return bad_request("unknown layout template");
+            };
+            if let Err(error) = config::resolve_layout_template(tid) {
+                return error_response(error);
+            }
+        }
+        let mode = crop
+            .get("mode")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let mode = mode.as_str();
+        if !matches!(
+            mode,
+            "blur" | "center" | "face" | "manual" | "split" | "free" | "layout" | "transform"
+        ) {
+            return bad_request("invalid crop mode");
+        }
+        let checks: [(&str, &str, SettingsCheck); 4] = [
+            (
+                "transform",
+                "transform needs an object",
+                reframe::transform_settings,
+            ),
+            ("layout", "layout needs an object", reframe::layout_settings),
+            (
+                "split",
+                "split settings need an object",
+                reframe::split_settings,
+            ),
+            ("rect", "crop rectangle needs an object", reframe::crop_rect),
+        ];
+        for (key, message, validator) in checks {
+            let mode_match = (key == "rect" && mode == "free") || mode == key;
+            if crop.contains_key(key) || mode_match {
+                if crop.get(key).is_some_and(Value::is_null) {
+                    return bad_request(message);
+                }
+                match validator(crop.get(key)) {
+                    Ok(normalized) => {
+                        crop.insert(key.to_string(), normalized);
+                    }
+                    Err(error) => return bad_request(&error.to_string()),
+                }
+            }
+        }
+        match face::crop_keyframes(crop.get("keyframes")) {
+            Ok(keys) => {
+                crop.insert("keyframes".to_string(), json!(keys));
+            }
+            Err(error) => return bad_request(&error.to_string()),
+        }
+        if let Some(motion) = crop.get("motion").cloned() {
+            let Some(motion_map) = motion.as_object() else {
+                return bad_request("unknown crop motion mode");
+            };
+            if motion_map
+                .keys()
+                .any(|k| !matches!(k.as_str(), "manual" | "face" | "center" | "blur"))
+            {
+                return bad_request("unknown crop motion mode");
+            }
+            let mut normalized = Map::new();
+            for (motion_mode, keys) in motion_map {
+                match face::crop_keyframes(Some(keys)) {
+                    Ok(keys) => {
+                        normalized.insert(motion_mode.clone(), json!(keys));
+                    }
+                    Err(error) => return bad_request(&error.to_string()),
+                }
+            }
+            if matches!(mode, "manual" | "face" | "center" | "blur") {
+                normalized.insert(
+                    mode.to_string(),
+                    crop.get("keyframes").cloned().unwrap_or_else(|| json!([])),
+                );
+            }
+            crop.insert("motion".to_string(), Value::Object(normalized));
+        }
+        for (key, low, high, default) in [("zoom", 1.0, 4.0, 1.0), ("y", 0.0, 1.0, 0.5)] {
+            let value = crop.get(key).cloned().unwrap_or_else(|| json!(default));
+            match value.as_f64() {
+                Some(v) if v.is_finite() && (low..=high).contains(&v) => {
+                    crop.insert(key.to_string(), value);
+                }
+                _ => return bad_request(&format!("crop {key} needs {low}..{high}")),
+            }
+        }
+        let kept: Map<String, Value> = crop
+            .into_iter()
+            .filter(|(key, _)| {
+                matches!(
+                    key.as_str(),
+                    "mode"
+                        | "keyframes"
+                        | "motion"
+                        | "zoom"
+                        | "y"
+                        | "split"
+                        | "rect"
+                        | "layout"
+                        | "transform"
+                        | "template"
+                )
+            })
+            .collect();
+        data.insert("crop".to_string(), Value::Object(kept));
+    }
+    if let Some(words) = data.get("words").cloned() {
+        let Some(words_map) = words.as_object() else {
+            return validation_error("words", "Input should be a valid dictionary", "dict_type");
+        };
+        let mut normalized = Map::new();
+        for (lang, items) in words_map {
+            let Some(items) = items.as_array() else {
+                return bad_request("invalid word list");
+            };
+            if !lang_valid(lang) || items.len() > 5000 {
+                return bad_request("invalid word list");
+            }
+            let mut list: Vec<Value> = Vec::new();
+            for item in items {
+                let text = item.get("w").and_then(Value::as_str).unwrap_or("");
+                let s = item.get("s").and_then(Value::as_f64);
+                let e = item.get("e").and_then(Value::as_f64);
+                let i = item.get("i").and_then(Value::as_i64);
+                if text.is_empty()
+                    || text.chars().count() > 80
+                    || s.is_none_or(|v| !v.is_finite() || v < 0.0)
+                    || e.is_none_or(|v| !v.is_finite() || v <= 0.0)
+                    || i.is_none_or(|v| !(0..=10_000_000).contains(&v))
+                {
+                    return validation_error("words", "invalid word", "value_error");
+                }
+                if text.trim().is_empty() || e.unwrap() <= s.unwrap() {
+                    return bad_request("each word needs text and end after start");
+                }
+                list.push(json!({"w": text, "s": item["s"], "e": item["e"], "i": item["i"]}));
+            }
+            list.sort_by(|a, b| {
+                a["s"]
+                    .as_f64()
+                    .unwrap_or(0.0)
+                    .partial_cmp(&b["s"].as_f64().unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            normalized.insert(lang.clone(), Value::Array(list));
+        }
+        data.insert("words".to_string(), Value::Object(normalized));
+    }
+    for key in ["words_covered", "words_deleted"] {
+        if let Some(value) = data.get(key).cloned() {
+            let Some(map_value) = value.as_object() else {
+                return bad_request("invalid word coverage or deletion intervals");
+            };
+            for (lang, intervals_value) in map_value {
+                let intervals: Vec<Value> = if key == "words_covered" {
+                    vec![intervals_value.clone()]
+                } else {
+                    intervals_value.as_array().cloned().unwrap_or_default()
+                };
+                let invalid = !lang_valid(lang)
+                    || intervals.len() > 5000
+                    || intervals.iter().any(|pair| {
+                        let Some(pair) = pair.as_array() else {
+                            return true;
+                        };
+                        pair.len() != 2
+                            || pair
+                                .iter()
+                                .any(|v| v.as_f64().is_none_or(|n| !n.is_finite() || n < 0.0))
+                            || pair[1].as_f64().unwrap_or(0.0) <= pair[0].as_f64().unwrap_or(0.0)
+                    });
+                if invalid {
+                    return bad_request("invalid word coverage or deletion intervals");
+                }
+            }
+        }
+    }
+    let fill_active = state.jobs.list(true).iter().any(|job| {
+        job.get("project_id").and_then(Value::as_str) == Some(pid.as_str())
+            && job.get("kind").and_then(Value::as_str) == Some("fill-subtitles")
+    });
+    let cid_owned = cid.clone();
+    let result = project::update(&state.storage, &pid, move |p| {
+        let index = p
+            .get("clips")
+            .and_then(Value::as_array)
+            .and_then(|clips| {
+                clips
+                    .iter()
+                    .position(|c| c.get("id").and_then(Value::as_str) == Some(cid_owned.as_str()))
+            })
+            .ok_or_else(|| Error::value("item not found"))?;
+        if fill_active
+            && data.keys().any(|k| {
+                matches!(
+                    k.as_str(),
+                    "words" | "words_covered" | "words_deleted" | "style"
+                )
+            })
+        {
+            return Err(Error::value("Wait for subtitle filling to finish."));
+        }
+        let clip = p["clips"][index].clone();
+        if data.contains_key("words") && !data.contains_key("words_covered") {
+            let mut covered = Map::new();
+            if let Some(words_map) = data.get("words").and_then(Value::as_object) {
+                for lang in words_map.keys() {
+                    covered.insert(
+                        lang.clone(),
+                        clip.get("words_covered")
+                            .and_then(|w| w.get(lang))
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                json!([
+                                    clip.get("start").cloned().unwrap_or(json!(0)),
+                                    clip.get("end").cloned().unwrap_or(json!(0))
+                                ])
+                            }),
+                    );
+                }
+            }
+            data.insert("words_covered".to_string(), Value::Object(covered));
+        } else if data.contains_key("start") || data.contains_key("end") {
+            let mut covered = Map::new();
+            if let Some(words_map) = clip.get("words").and_then(Value::as_object) {
+                for lang in words_map.keys() {
+                    covered.insert(
+                        lang.clone(),
+                        clip.get("words_covered")
+                            .and_then(|w| w.get(lang))
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                json!([
+                                    clip.get("start").cloned().unwrap_or(json!(0)),
+                                    clip.get("end").cloned().unwrap_or(json!(0))
+                                ])
+                            }),
+                    );
+                }
+            }
+            data.entry("words_covered".to_string())
+                .or_insert(Value::Object(covered));
+        }
+        let mut updated = clip.clone();
+        for (key, value) in &data {
+            updated[key] = value.clone();
+        }
+        if delete_timeline {
+            if let Some(map) = updated.as_object_mut() {
+                map.remove("timeline");
+            }
+        }
+        if data.contains_key("style") {
+            let mut merged = p.get("style").cloned().unwrap_or_else(|| json!({}));
+            if let (Some(merged_map), Some(style_map)) = (
+                merged.as_object_mut(),
+                updated.get("style").and_then(Value::as_object),
+            ) {
+                for (key, value) in style_map {
+                    merged_map.insert(key.clone(), value.clone());
+                }
+            }
+            captions::normalize_style(Some(&merged))?;
+        }
+        clip_times(&updated, p).map_err(|_| Error::value("invalid clip times"))?;
+        if updated.get("timeline").is_some_and(|t| !t.is_null()) {
+            if updated
+                .get("cuts")
+                .is_some_and(|c| c.as_array().is_some_and(|items| !items.is_empty()))
+                || updated
+                    .get("splits")
+                    .is_some_and(|s| s.as_array().is_some_and(|items| !items.is_empty()))
+            {
+                return Err(Error::value("timeline replaces cuts and splits"));
+            }
+            let normalized =
+                timeline::settings(&updated["timeline"], &updated["start"], &updated["end"])?;
+            data.insert("timeline".to_string(), normalized.clone());
+            updated["timeline"] = normalized;
+        }
+        if updated
+            .get("overlays")
+            .is_some_and(|o| o.as_array().is_some_and(|items| !items.is_empty()))
+        {
+            let kept = timeline::length(&updated, 30.0)?.as_f64().unwrap_or(0.0);
+            let normalized = reframe::overlay_settings(updated.get("overlays"), kept, true)?;
+            data.insert("overlays".to_string(), normalized);
+        }
+        if updated.get("timeline").is_some_and(|t| !t.is_null()) {
+            let overlays = data
+                .get("overlays")
+                .cloned()
+                .or_else(|| updated.get("overlays").cloned())
+                .unwrap_or_else(|| json!([]));
+            timeline::layer_order(&updated["timeline"], &overlays)?;
+        }
+        if updated
+            .get("cuts")
+            .is_some_and(|c| c.as_array().is_some_and(|items| !items.is_empty()))
+        {
+            let cuts = captions::validate_cuts(
+                updated.get("cuts"),
+                updated["start"].as_f64().unwrap_or(0.0),
+                updated["end"].as_f64().unwrap_or(0.0),
+            )?;
+            data.insert(
+                "cuts".to_string(),
+                Value::Array(cuts.iter().map(|c| json!([c[0], c[1]])).collect()),
+            );
+        }
+        if data.contains_key("splits")
+            || data.contains_key("start")
+            || data.contains_key("end")
+            || data.contains_key("cuts")
+        {
+            let start = updated["start"].as_f64().unwrap_or(0.0);
+            let end = updated["end"].as_f64().unwrap_or(0.0);
+            let points: Vec<f64> = updated
+                .get("splits")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_f64).collect())
+                .unwrap_or_default();
+            let cuts: Vec<(f64, f64)> = updated
+                .get("cuts")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|pair| {
+                            let pair = pair.as_array()?;
+                            Some((pair.first()?.as_f64()?, pair.get(1)?.as_f64()?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let valid: Vec<f64> = points
+                .iter()
+                .copied()
+                .filter(|t| {
+                    start + 0.1 - 1e-9 <= *t
+                        && *t <= end - 0.1 + 1e-9
+                        && !cuts.iter().any(|(a, b)| a < t && t < b)
+                })
+                .collect();
+            if data.contains_key("splits") && valid != points {
+                return Err(Error::value(
+                    "splits must stay inside kept clip ranges, 0.1s from clip edges",
+                ));
+            }
+            data.insert("splits".to_string(), json!(valid));
+        }
+        let live = &mut p["clips"][index];
+        for (key, value) in &data {
+            live[key] = value.clone();
+        }
+        if delete_timeline {
+            if let Some(map) = live.as_object_mut() {
+                map.remove("timeline");
+            }
+        }
+        if data.contains_key("hook") {
+            let text = live
+                .get("hook")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if text.trim().is_empty() {
+                if let Some(map) = live.as_object_mut() {
+                    map.remove("hook_score");
+                }
+            } else {
+                live["hook_score"] = hook::score(&text);
+            }
+        }
+        Ok(())
+    });
+    match result {
+        Ok(updated) => match find_clip(&updated, &cid) {
+            Ok(clip) => Json(clip.clone()).into_response(),
+            Err(response) => response,
+        },
+        Err(Error::Value(message)) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(Error::Value(message)) if message == "Wait for subtitle filling to finish." => {
+            detail(StatusCode::CONFLICT, &message)
+        }
+        Err(error) => {
+            let _ = project_data;
+            error_response(error)
+        }
+    }
+}
+
+async fn api_delete_clip(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    if let Err(response) = state.jobs.idle(&pid) {
+        return response;
+    }
+    let cid_owned = cid.clone();
+    let result = project::update(&state.storage, &pid, move |p| {
+        let clips = p
+            .get_mut("clips")
+            .and_then(Value::as_array_mut)
+            .ok_or_else(|| Error::value("item not found"))?;
+        let index = clips
+            .iter()
+            .position(|c| c.get("id").and_then(Value::as_str) == Some(cid_owned.as_str()))
+            .ok_or_else(|| Error::value("item not found"))?;
+        clips.remove(index);
+        Ok(())
+    });
+    match result {
+        Ok(_) => {
+            project::remove_clip_media(&state.storage, &pid, &[cid]);
+            Json(json!({"ok": true})).into_response()
+        }
+        Err(Error::Value(message)) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_duplicate_clip(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    if let Err(response) = valid_id(&cid) {
+        return response;
+    }
+    let mut duplicated = json!({});
+    let result = project::update(&state.storage, &pid, |p| {
+        let clips = p
+            .get_mut("clips")
+            .and_then(Value::as_array_mut)
+            .ok_or_else(|| Error::value("item not found"))?;
+        let index = clips
+            .iter()
+            .position(|c| c.get("id").and_then(Value::as_str) == Some(cid.as_str()))
+            .ok_or_else(|| Error::value("item not found"))?;
+        duplicated = clips[index].clone();
+        if duplicated.get("hook").is_none() {
+            duplicated["hook"] = json!("");
+        }
+        if duplicated.get("description").is_none() {
+            duplicated["description"] = json!("");
+        }
+        let title: String = duplicated
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .chars()
+            .take(193)
+            .collect();
+        duplicated["id"] = json!(pipeline::random_hex(6));
+        duplicated["title"] = json!(format!("{title} (copy)"));
+        clips.insert(index + 1, duplicated.clone());
+        Ok(())
+    });
+    match result {
+        Ok(_) => Json(duplicated).into_response(),
+        Err(Error::Value(message)) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+// ------------------------------------------------------------ Template
+
+fn apply_templates(
+    state: &AppState,
+    pid: &str,
+    ids: &[String],
+    template_id: &str,
+    detect_faces: bool,
+    cancel: Option<&AtomicBool>,
+    emit: Option<pipeline::Emit<'_>>,
+) -> config::Result<Value> {
+    let data = load_project(state, pid).map_err(|_| Error::NotFound)?;
+    let source = data.get("source").cloned().unwrap_or_else(|| json!({}));
+    let video = PathBuf::from(source.get("path").and_then(Value::as_str).unwrap_or(""));
+    let width = source.get("width").and_then(Value::as_i64).unwrap_or(0);
+    let height = source.get("height").and_then(Value::as_i64).unwrap_or(0);
+    let mut patches: Vec<(String, Value)> = Vec::new();
+    let mut snapshots: Vec<(String, Value, f64, f64)> = Vec::new();
+    for (index, cid) in ids.iter().enumerate() {
+        pipeline::check_cancel(cancel)?;
+        let clip = data
+            .get("clips")
+            .and_then(Value::as_array)
+            .and_then(|clips| {
+                clips
+                    .iter()
+                    .find(|c| c.get("id").and_then(Value::as_str) == Some(cid.as_str()))
+            })
+            .cloned()
+            .ok_or_else(|| Error::value("item not found"))?;
+        snapshots.push((
+            cid.clone(),
+            clip.get("crop").cloned().unwrap_or(Value::Null),
+            clip.get("start").and_then(Value::as_f64).unwrap_or(0.0),
+            clip.get("end").and_then(Value::as_f64).unwrap_or(0.0),
+        ));
+        let mut crop = config::resolve_layout_template(template_id)?["crop"].clone();
+        let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+        let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+        let mut faces: Vec<Value> = Vec::new();
+        if detect_faces {
+            let prefs = background::load_prefs(state.storage.config_dir());
+            if let Ok(model_path) = background::resolve_face(&prefs, &state.storage.models_dir()) {
+                match face::layout_faces(
+                    &video,
+                    width,
+                    height,
+                    start,
+                    end,
+                    &model_path,
+                    std::time::Duration::from_secs(20),
+                    cancel,
+                ) {
+                    Ok(found) => faces = found,
+                    Err(error) if pipeline::check_cancel(cancel).is_err() => return Err(error),
+                    Err(error) => eprintln!("template face fallback: {error}"),
+                }
+            }
+        }
+        if !faces.is_empty() {
+            let mode = crop
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let mode = mode.as_str();
+            if mode == "layout" {
+                let non_face = [
+                    "gameplay", "broll", "mv", "cinema", "stage1", "stage2", "stage3", "p1", "p2",
+                    "p3", "p4",
+                ];
+                let prefs = background::load_prefs(state.storage.config_dir());
+                let model_path = background::resolve_face(&prefs, &state.storage.models_dir()).ok();
+                if let Some(panes) = crop
+                    .pointer_mut("/layout/panes")
+                    .and_then(Value::as_array_mut)
+                {
+                    let mut face_index = 0usize;
+                    for pane in panes.iter_mut() {
+                        let label = pane.get("label").and_then(Value::as_str).unwrap_or("");
+                        if non_face.contains(&label) || face_index >= faces.len() {
+                            continue;
+                        }
+                        pane["src"] = faces[face_index].clone();
+                        if let Some(model_path) = &model_path {
+                            match face::track_box(
+                                &video,
+                                width,
+                                height,
+                                start,
+                                end,
+                                &faces[face_index],
+                                model_path,
+                                cancel,
+                                std::time::Duration::from_secs(20),
+                                None,
+                                true,
+                            ) {
+                                Ok(keys) if !keys.is_empty() => {
+                                    pane["track"] = json!({"keys": keys});
+                                }
+                                Ok(_) => {}
+                                Err(error) if pipeline::check_cancel(cancel).is_err() => {
+                                    return Err(error)
+                                }
+                                Err(error) => {
+                                    eprintln!("template track fallback: {error}")
+                                }
+                            }
+                        }
+                        face_index += 1;
+                    }
+                }
+            } else if mode == "split" {
+                crop["split"]["a"] = faces[0].clone();
+            }
+        }
+        if crop.get("mode").and_then(Value::as_str) == Some("face") {
+            if detect_faces && !faces.is_empty() {
+                let prefs = background::load_prefs(state.storage.config_dir());
+                let tracked = background::resolve_face(&prefs, &state.storage.models_dir())
+                    .and_then(|model_path| {
+                        let info = media::VideoInfo {
+                            path: video.clone(),
+                            duration: source
+                                .get("duration")
+                                .and_then(Value::as_f64)
+                                .unwrap_or(0.0),
+                            width,
+                            height,
+                        };
+                        face::track(&video, &info, start, end - start, &model_path, cancel)
+                    });
+                match tracked {
+                    Ok(keys) if !keys.is_empty() => crop["keyframes"] = json!(keys),
+                    Ok(_) => crop["keyframes"] = json!([[0, 0.5]]),
+                    Err(error) if pipeline::check_cancel(cancel).is_err() => return Err(error),
+                    Err(error) => {
+                        eprintln!("template follow fallback: {error}");
+                        crop["keyframes"] = json!([[0, 0.5]]);
+                    }
+                }
+            } else if detect_faces {
+                crop["keyframes"] = json!([[0, 0.5]]);
+            }
+        }
+        if crop.get("mode").and_then(Value::as_str) == Some("layout") {
+            crop["layout"] = reframe::layout_settings(crop.get("layout"))?;
+        }
+        patches.push((cid.clone(), crop));
+        if let Some(emit) = emit {
+            emit(
+                "template",
+                (index + 1) as f64 / ids.len().max(1) as f64,
+                &format!("Template {}/{}", index + 1, ids.len()),
+            );
+        }
+    }
+    let result = project::update(&state.storage, pid, |current| {
+        for (cid, crop_snapshot, start, end) in &snapshots {
+            let clip = current
+                .get("clips")
+                .and_then(Value::as_array)
+                .and_then(|clips| {
+                    clips
+                        .iter()
+                        .find(|c| c.get("id").and_then(Value::as_str) == Some(cid.as_str()))
+                })
+                .ok_or_else(|| Error::value("item not found"))?;
+            if clip.get("crop").cloned().unwrap_or(Value::Null) != *crop_snapshot
+                || clip.get("start").and_then(Value::as_f64).unwrap_or(0.0) != *start
+                || clip.get("end").and_then(Value::as_f64).unwrap_or(0.0) != *end
+            {
+                return Err(Error::value("clip changed while applying template"));
+            }
+        }
+        pipeline::check_cancel(cancel)?;
+        for (cid, crop) in &patches {
+            if let Some(clip) = current
+                .get_mut("clips")
+                .and_then(Value::as_array_mut)
+                .and_then(|clips| {
+                    clips
+                        .iter_mut()
+                        .find(|c| c.get("id").and_then(Value::as_str) == Some(cid.as_str()))
+                })
+            {
+                clip["crop"] = crop.clone();
+            }
+        }
+        Ok(())
+    })?;
+    let branding = config::effective_branding(state.storage.config_dir(), result.get("branding"));
+    let mut clips: Vec<Value> = Vec::new();
+    for cid in ids {
+        let mut clip = result
+            .get("clips")
+            .and_then(Value::as_array)
+            .and_then(|items| {
+                items
+                    .iter()
+                    .find(|c| c.get("id").and_then(Value::as_str) == Some(cid.as_str()))
+            })
+            .cloned()
+            .ok_or_else(|| Error::value("item not found"))?;
+        let mut style = result.get("style").cloned().unwrap_or_else(|| json!({}));
+        if let (Some(style_map), Some(clip_style)) = (
+            style.as_object_mut(),
+            clip.get("style").and_then(Value::as_object),
+        ) {
+            for (key, value) in clip_style {
+                style_map.insert(key.clone(), value.clone());
+            }
+        }
+        clip["caption_anchor"] = config::caption_anchor(&clip, &style, &branding);
+        clips.push(clip);
+    }
+    Ok(json!({"clips": clips, "clip_ids": ids, "template": template_id}))
+}
+
+fn template_body(
+    body: &Bytes,
+) -> std::result::Result<(String, bool, Option<Vec<String>>), Response> {
+    let map = body_object(body)?;
+    let Some(id) = map.get("id").and_then(Value::as_str) else {
+        return Err(validation_error("id", "Field required", "missing"));
+    };
+    if id.is_empty() || id.chars().count() > 80 {
+        return Err(validation_error(
+            "id",
+            "String should have 1 to 80 characters",
+            "string_length",
+        ));
+    }
+    let detect_faces = map
+        .get("detect_faces")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let clip_ids = match map.get("clip_ids") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(items)) => {
+            if items.len() > 1000 {
+                return Err(validation_error(
+                    "clip_ids",
+                    "List should have at most 1000 items",
+                    "too_long",
+                ));
+            }
+            let mut ids = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(id) => ids.push(id.to_string()),
+                    None => {
+                        return Err(validation_error(
+                            "clip_ids",
+                            "Input should be a valid string",
+                            "string_type",
+                        ))
+                    }
+                }
+            }
+            Some(ids)
+        }
+        Some(_) => {
+            return Err(validation_error(
+                "clip_ids",
+                "Input should be a valid list",
+                "list_type",
+            ))
+        }
+    };
+    Ok((id.to_string(), detect_faces, clip_ids))
+}
+
+async fn api_clip_template(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let (template_id, detect_faces, _) = match template_body(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    if let Err(error) = config::resolve_layout_template(&template_id) {
+        return error_response(error);
+    }
+    if let Err(response) = state.jobs.idle(&pid) {
+        return response;
+    }
+    let state_clone = state.clone();
+    match tokio::task::spawn_blocking(move || {
+        apply_templates(
+            &state_clone,
+            &pid,
+            &[cid],
+            &template_id,
+            detect_faces,
+            None,
+            None,
+        )
+    })
+    .await
+    {
+        Ok(Ok(result)) => {
+            let clip = result["clips"][0].clone();
+            Json(json!({
+                "clip": clip,
+                "caption_anchor": clip.get("caption_anchor").cloned().unwrap_or(Value::Null),
+            }))
+            .into_response()
+        }
+        Ok(Err(Error::Value(message))) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Ok(Err(Error::Value(message))) if message == "clip changed while applying template" => {
+            detail(StatusCode::CONFLICT, &message)
+        }
+        Ok(Err(error)) => error_response(error),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("template failed: {error}"),
+        ),
+    }
+}
+
+async fn api_project_template(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let (template_id, detect_faces, clip_ids) = match template_body(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    if let Err(error) = config::resolve_layout_template(&template_id) {
+        return error_response(error);
+    }
+    if let Err(response) = state.jobs.idle(&pid) {
+        return response;
+    }
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let ids: Vec<String> = match clip_ids {
+        Some(ids) => {
+            let mut unique: Vec<String> = Vec::new();
+            for id in ids {
+                if !unique.contains(&id) {
+                    unique.push(id);
+                }
+            }
+            unique
+        }
+        None => data
+            .get("clips")
+            .and_then(Value::as_array)
+            .map(|clips| {
+                clips
+                    .iter()
+                    .filter(|c| c.get("selected").and_then(Value::as_bool).unwrap_or(false))
+                    .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    for cid in &ids {
+        if let Err(response) = find_clip(&data, cid) {
+            return response;
+        }
+    }
+    if detect_faces {
+        let state_job = state.clone();
+        let pid_job = pid.clone();
+        return match state
+            .jobs
+            .submit_ctx("template", Some(pid), "", None, move |ctx| {
+                apply_templates(
+                    &state_job,
+                    &pid_job,
+                    &ids,
+                    &template_id,
+                    true,
+                    Some(&ctx.cancel),
+                    Some(&ctx.emit()),
+                )
+            }) {
+            Ok(value) => Json(value).into_response(),
+            Err(response) => response,
+        };
+    }
+    let state_clone = state.clone();
+    match tokio::task::spawn_blocking(move || {
+        apply_templates(&state_clone, &pid, &ids, &template_id, false, None, None)
+    })
+    .await
+    {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(Error::Value(message))) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Ok(Err(Error::Value(message))) if message == "clip changed while applying template" => {
+            detail(StatusCode::CONFLICT, &message)
+        }
+        Ok(Err(error)) => error_response(error),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("template failed: {error}"),
+        ),
+    }
+}
+
+// ------------------------------------------------------------ Pipeline routes
+
+async fn api_fill_subtitles(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    if let Err(response) = find_clip(&data, &cid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let Some(lang) = map.get("lang").and_then(Value::as_str) else {
+        return validation_error("lang", "Field required", "missing");
+    };
+    if !(2..=12).contains(&lang.chars().count()) {
+        return validation_error(
+            "lang",
+            "String should have 2 to 12 characters",
+            "string_length",
+        );
+    }
+    if Some(lang) != data.get("language").and_then(Value::as_str) {
+        return bad_request("Only the source language can be filled.");
+    }
+    let storage = state.storage.clone();
+    let lang_owned = lang.to_string();
+    match state
+        .jobs
+        .submit_ctx("fill-subtitles", Some(pid.clone()), "", None, move |ctx| {
+            let settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+            pipeline::fill_subtitles(
+                &storage,
+                &pid,
+                &cid,
+                &lang_owned,
+                &settings,
+                &ctx.emit(),
+                Some(&ctx.cancel),
+            )
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
+}
+
+static HOOK_BUSY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct HookSlot;
+impl HookSlot {
+    fn acquire() -> Option<HookSlot> {
+        let mut current = HOOK_BUSY.load(Ordering::Relaxed);
+        loop {
+            if current >= 2 {
+                return None;
+            }
+            match HOOK_BUSY.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Some(HookSlot),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+impl Drop for HookSlot {
+    fn drop(&mut self) {
+        HOOK_BUSY.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 async fn api_clip_hook(
     State(state): State<AppState>,
     UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
 ) -> Response {
-    let route = format!("/api/projects/{pid}/clips/{cid}/hook");
-    clip_pipeline_stub(&state, &pid, &route).await
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&data, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    let fields: Vec<String> = if body.is_empty() {
+        vec!["hook".to_string(), "description".to_string()]
+    } else {
+        let map = match body_object(&body) {
+            Ok(map) => map,
+            Err(response) => return response,
+        };
+        match map.get("fields") {
+            None => vec!["hook".to_string(), "description".to_string()],
+            Some(Value::Array(items)) => {
+                if items.is_empty() || items.len() > 2 {
+                    return validation_error("fields", "List should have 1 to 2 items", "too_long");
+                }
+                let mut fields = Vec::new();
+                for item in items {
+                    match item.as_str() {
+                        Some(field) => fields.push(field.to_string()),
+                        None => {
+                            return validation_error(
+                                "fields",
+                                "Input should be a valid string",
+                                "string_type",
+                            )
+                        }
+                    }
+                }
+                fields
+            }
+            Some(_) => {
+                return validation_error("fields", "Input should be a valid list", "list_type")
+            }
+        }
+    };
+    if fields.iter().any(|f| f != "hook" && f != "description") {
+        return bad_request("unknown hook field");
+    }
+    let language = data
+        .get("language")
+        .and_then(Value::as_str)
+        .filter(|l| !l.is_empty())
+        .unwrap_or("und")
+        .to_string();
+    let words: Vec<Value> = match clip.get("words").and_then(|w| w.get(&language)) {
+        Some(Value::Array(items)) => items.clone(),
+        _ => {
+            let path = match inside_project(&state, &pid, "transcript.json") {
+                Ok(path) => path,
+                Err(response) => return response,
+            };
+            if path.is_file() {
+                match config::read_json_file(&path) {
+                    Ok(transcript) => captions::flatten_words(&transcript),
+                    Err(error) => return error_response(error),
+                }
+            } else {
+                Vec::new()
+            }
+        }
+    };
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let text = words
+        .iter()
+        .filter(|w| {
+            w.get("e").and_then(Value::as_f64).unwrap_or(0.0) > start
+                && w.get("s").and_then(Value::as_f64).unwrap_or(0.0) < end
+        })
+        .filter_map(|w| w.get("w").and_then(Value::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let Some(_slot) = HookSlot::acquire() else {
+        return detail(StatusCode::TOO_MANY_REQUESTS, "busy");
+    };
+    let storage = state.storage.clone();
+    let title = clip
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let current_hook = clip
+        .get("hook")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let post_tags = data
+        .get("post_tags")
+        .and_then(Value::as_array)
+        .is_some_and(|items| !items.is_empty());
+    let title_language = data
+        .pointer("/options/title_language")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let optimize = fields.iter().any(|f| f == "hook");
+    let generated = tokio::task::spawn_blocking(move || {
+        let mut settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+        if let Some(lang) = title_language {
+            settings.title_language = lang;
+        }
+        llm::write_hook(
+            storage.config_dir(),
+            &text,
+            &title,
+            &settings,
+            &language,
+            None,
+            "",
+            post_tags,
+            &current_hook,
+            optimize,
+            None,
+        )
+    })
+    .await;
+    let generated = match generated {
+        Ok(Ok(generated)) => generated,
+        Ok(Err(error)) => return detail(StatusCode::BAD_GATEWAY, &error.to_string()),
+        Err(error) => return detail(StatusCode::BAD_GATEWAY, &format!("hook failed: {error}")),
+    };
+    let cid_clone = cid.clone();
+    let fields_clone = fields.clone();
+    let generated_clone = generated.clone();
+    let result = project::update(&state.storage, &pid, move |current| {
+        let tags: Vec<String> = current
+            .get("post_tags")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let sources: Vec<String> = match current.get("post_source") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect(),
+            Some(Value::String(text)) if !text.is_empty() => vec![text.clone()],
+            _ => Vec::new(),
+        };
+        let target = current
+            .get_mut("clips")
+            .and_then(Value::as_array_mut)
+            .and_then(|clips| {
+                clips
+                    .iter_mut()
+                    .find(|c| c.get("id").and_then(Value::as_str) == Some(cid_clone.as_str()))
+            })
+            .ok_or_else(|| Error::value("item not found"))?;
+        for field in &fields_clone {
+            target[field] = generated_clone
+                .get(field)
+                .cloned()
+                .unwrap_or_else(|| json!(""));
+        }
+        if fields_clone.iter().any(|f| f == "description") {
+            let body = target
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            target["description"] = json!(posts::compose_description(
+                &body,
+                &tags,
+                posts::SourceInput::List(&sources),
+            )?);
+        }
+        let hook_text = target
+            .get("hook")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        target["hook_score"] = hook::score(&hook_text);
+        Ok(())
+    });
+    match result {
+        Ok(updated) => match find_clip(&updated, &cid) {
+            Ok(clip) => {
+                let mut result = clip.clone();
+                if result.get("hook").is_none() {
+                    result["hook"] = json!("");
+                }
+                if result.get("description").is_none() {
+                    result["description"] = json!("");
+                }
+                result["hook_candidates"] = generated
+                    .get("hook_candidates")
+                    .cloned()
+                    .unwrap_or_else(|| json!([]));
+                result["hook_retained"] = generated
+                    .get("hook_retained")
+                    .cloned()
+                    .unwrap_or_else(|| json!(false));
+                Json(result).into_response()
+            }
+            Err(response) => response,
+        },
+        Err(Error::Value(message)) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_clip_track(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    if let Err(response) = find_clip(&data, &cid) {
+        return response;
+    }
+    let storage = state.storage.clone();
+    match state
+        .jobs
+        .submit_ctx("track", Some(pid.clone()), "", None, move |ctx| {
+            let keyframes = pipeline::track(&storage, &pid, &cid, &ctx.emit(), Some(&ctx.cancel))?;
+            let count = keyframes.as_array().map_or(0, Vec::len);
+            Ok(json!({"count": count}))
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
+}
+
+fn language_body(body: &Bytes) -> std::result::Result<Map<String, Value>, Response> {
+    let map = body_object(body)?;
+    match map.get("lang") {
+        None => Err(validation_error("lang", "Field required", "missing")),
+        Some(Value::String(lang)) if lang_valid(lang) => Ok(map),
+        Some(Value::String(lang)) => Err(validation_ctx(
+            "lang",
+            "string_pattern_mismatch",
+            "String should match pattern '^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$'",
+            json!(lang),
+            json!({"pattern": "^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$"}),
+        )),
+        Some(_) => Err(validation_error(
+            "lang",
+            "Input should be a valid string",
+            "string_type",
+        )),
+    }
+}
+
+fn transcript_words(
+    state: &AppState,
+    data: &Value,
+    lang: &str,
+) -> std::result::Result<Vec<Value>, Response> {
+    let path = pipeline::transcript_path(&state.storage, data, lang).map_err(error_response)?;
+    let transcript = transcribe::load_transcript(&path).map_err(error_response)?;
+    Ok(captions::flatten_words(&transcript))
+}
+
+fn effective_clip_words(clip: &Value, transcript: &[Value], lang: &str) -> Vec<Value> {
+    let manual = clip.get("words").and_then(|w| w.get(lang));
+    let covered = clip
+        .get("words_covered")
+        .and_then(|w| w.get(lang))
+        .cloned()
+        .unwrap_or_else(|| {
+            json!([
+                clip.get("start").cloned().unwrap_or(json!(0)),
+                clip.get("end").cloned().unwrap_or(json!(0))
+            ])
+        });
+    let deleted = clip.get("words_deleted").and_then(|w| w.get(lang));
+    captions::effective_words(transcript, manual, Some(&covered), deleted)
 }
 
 async fn api_clip_speakers(
@@ -3679,21 +6015,216 @@ async fn api_clip_speakers(
     UrlPath((pid, cid)): UrlPath<(String, String)>,
     body: Bytes,
 ) -> Response {
-    if let Ok(map) = body_object(&body) {
-        if let Some(lang) = map.get("lang").and_then(Value::as_str) {
-            if !lang.is_empty() && !lang_valid(lang) {
-                return validation_ctx(
-                    "lang",
-                    "string_pattern_mismatch",
-                    "String should match pattern '^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$'",
-                    json!(lang),
-                    json!({"pattern": "^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$"}),
-                );
+    let map = match language_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let lang = map["lang"].as_str().unwrap_or("").to_string();
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&data, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    let transcript = match transcript_words(&state, &data, &lang) {
+        Ok(words) => words,
+        Err(response) => return response,
+    };
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let words: Vec<Value> = effective_clip_words(&clip, &transcript, &lang)
+        .into_iter()
+        .filter(|w| {
+            w.get("e").and_then(Value::as_f64).unwrap_or(0.0) > start
+                && w.get("s").and_then(Value::as_f64).unwrap_or(0.0) < end
+        })
+        .collect();
+    if end - start > speakers::MAX_SECONDS as f64 || words.len() > 5000 {
+        return bad_request("Speaker split needs at most 5000 words and a 30 minute clip");
+    }
+    let mut style = data.get("style").cloned().unwrap_or_else(|| json!({}));
+    if let (Some(style_map), Some(clip_style)) = (
+        style.as_object_mut(),
+        clip.get("style").and_then(Value::as_object),
+    ) {
+        for (key, value) in clip_style {
+            style_map.insert(key.clone(), value.clone());
+        }
+    }
+    let video = PathBuf::from(
+        data.pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
+    match state
+        .jobs
+        .submit_ctx("speakers", Some(pid), "", None, move |ctx| {
+            speakers::detect(Some(&video), &clip, &words, Some(&style), Some(&ctx.cancel))
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
+}
+
+async fn api_translate(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let map = match language_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    let lang = map["lang"].as_str().unwrap_or("").to_string();
+    let storage = state.storage.clone();
+    match state
+        .jobs
+        .submit_ctx("translate", Some(pid.clone()), "", None, move |ctx| {
+            let settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+            let transcript = pipeline::translate(
+                &storage,
+                &pid,
+                &lang,
+                &settings,
+                &ctx.emit(),
+                Some(&ctx.cancel),
+            )?;
+            Ok(json!({
+                "lang": transcript.get("language").cloned().unwrap_or_else(|| json!(""))
+            }))
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
+}
+
+async fn api_clip_typos(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let map = match language_body(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let lang = map["lang"].as_str().unwrap_or("").to_string();
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&data, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    if let Err(error) = pipeline::language(&lang) {
+        return bad_request(&error.to_string());
+    }
+    let transcript = match transcript_words(&state, &data, &lang) {
+        Ok(words) => words,
+        Err(response) => return response,
+    };
+    // Manual tanpa i: beri index (pola asli).
+    let mut clip = clip;
+    if let Some(manual) = clip
+        .pointer_mut(&format!("/words/{lang}"))
+        .and_then(Value::as_array_mut)
+    {
+        for (index, word) in manual.iter_mut().enumerate() {
+            if word.get("i").is_none() {
+                word["i"] = json!(index);
             }
         }
     }
-    let route = format!("/api/projects/{pid}/clips/{cid}/speakers");
-    clip_pipeline_stub(&state, &pid, &route).await
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let mut words: Vec<Value> = effective_clip_words(&clip, &transcript, &lang)
+        .into_iter()
+        .filter(|w| {
+            w.get("e").and_then(Value::as_f64).unwrap_or(0.0) > start
+                && w.get("s").and_then(Value::as_f64).unwrap_or(0.0) < end
+        })
+        .collect();
+    if let Some(ids_value) = map.get("ids").filter(|v| !v.is_null()) {
+        let Some(ids) = ids_value.as_array() else {
+            return validation_error("ids", "Input should be a valid list", "list_type");
+        };
+        if ids.len() > 2000 {
+            return validation_error("ids", "List should have at most 2000 items", "too_long");
+        }
+        let wanted: Vec<String> = ids
+            .iter()
+            .filter_map(|i| i.as_str().map(str::to_string))
+            .collect();
+        if wanted.len() != ids.len() {
+            return validation_error("ids", "Input should be a valid string", "string_type");
+        }
+        let known: Vec<String> = words
+            .iter()
+            .map(|w| match w.get("i") {
+                Some(Value::String(text)) => text.clone(),
+                Some(value) => value.to_string(),
+                None => String::new(),
+            })
+            .collect();
+        if wanted.iter().any(|id| !known.contains(id)) {
+            return bad_request("unknown subtitle word id");
+        }
+        words.retain(|w| {
+            let id = match w.get("i") {
+                Some(Value::String(text)) => text.clone(),
+                Some(value) => value.to_string(),
+                None => String::new(),
+            };
+            wanted.contains(&id)
+        });
+    }
+    if words.iter().any(|w| {
+        w.get("e").and_then(Value::as_f64).unwrap_or(0.0)
+            <= w.get("s").and_then(Value::as_f64).unwrap_or(0.0)
+    }) {
+        return bad_request(
+            "Adjust zero-length word timing before checking typos. Typo fixes never change timing.",
+        );
+    }
+    if words.len() > 5000
+        || words.iter().any(|w| {
+            w.get("w")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .chars()
+                .count()
+                > 80
+        })
+    {
+        return bad_request(
+            "Subtitle words exceed editor limits. Shorten the clip or edit long words first.",
+        );
+    }
+    let storage = state.storage.clone();
+    match state
+        .jobs
+        .submit_ctx("typos", Some(pid), "", None, move |ctx| {
+            let settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+            let corrections = llm::typo_corrections(
+                storage.config_dir(),
+                &words,
+                &lang,
+                &settings,
+                Some(&ctx.cancel),
+                Some(&|progress| {
+                    ctx.progress("typos", progress, "Checking subtitle typos");
+                }),
+            )?;
+            Ok(json!({"corrections": corrections}))
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
 }
 
 async fn api_clip_subtitles(
@@ -3701,21 +6232,1281 @@ async fn api_clip_subtitles(
     UrlPath((pid, cid)): UrlPath<(String, String)>,
     body: Bytes,
 ) -> Response {
-    if let Ok(map) = body_object(&body) {
-        if let Some(fmt) = map.get("fmt").and_then(Value::as_str) {
-            if !matches!(fmt, "srt" | "ass") {
-                return validation_ctx(
-                    "fmt",
-                    "literal_error",
-                    "Input should be 'srt' or 'ass'",
-                    json!(fmt),
-                    json!({"expected": "'srt' or 'ass'"}),
-                );
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let fmt = match map.get("fmt") {
+        None => return validation_error("fmt", "Field required", "missing"),
+        Some(Value::String(fmt)) if fmt == "srt" || fmt == "ass" => fmt.clone(),
+        Some(Value::String(fmt)) => {
+            return validation_ctx(
+                "fmt",
+                "literal_error",
+                "Input should be 'srt' or 'ass'",
+                json!(fmt),
+                json!({"expected": "'srt' or 'ass'"}),
+            )
+        }
+        Some(_) => return validation_error("fmt", "Input should be a valid string", "string_type"),
+    };
+    let lang_input = map.get("lang").and_then(Value::as_str).unwrap_or("");
+    if !lang_input.is_empty() && !lang_valid(lang_input) {
+        return validation_ctx(
+            "lang",
+            "string_pattern_mismatch",
+            "String should match pattern '^(?:[a-z]{2,3}(?:-[A-Za-z]{2,8})?)?$'",
+            json!(lang_input),
+            json!({"pattern": "^(?:[a-z]{2,3}(?:-[A-Za-z]{2,8})?)?$"}),
+        );
+    }
+    let format = map
+        .get("format")
+        .and_then(Value::as_str)
+        .unwrap_or("9:16")
+        .to_string();
+    if !matches!(format.as_str(), "9:16" | "1:1" | "16:9") {
+        return validation_ctx(
+            "format",
+            "literal_error",
+            "Input should be '9:16', '1:1' or '16:9'",
+            json!(format),
+            json!({"expected": "'9:16', '1:1' or '16:9'"}),
+        );
+    }
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&data, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    let project_lang = data
+        .get("language")
+        .and_then(Value::as_str)
+        .filter(|l| !l.is_empty())
+        .unwrap_or("und");
+    let lang = match pipeline::language(if lang_input.is_empty() {
+        project_lang
+    } else {
+        lang_input
+    }) {
+        Ok(lang) => lang.to_string(),
+        Err(error) => return bad_request(&error.to_string()),
+    };
+    let mut words: Vec<Value> = match clip.get("words").and_then(|w| w.get(&lang)) {
+        Some(Value::Array(items)) => items.clone(),
+        _ => match transcript_words(&state, &data, &lang) {
+            Ok(words) => words,
+            Err(response) => return response,
+        },
+    };
+    let clip_start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let clip_end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let kept = timeline::length(&clip, 30.0)
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(clip_end - clip_start);
+    let (mut start, mut end) = (clip_start, clip_start + kept);
+    let tl = clip.get("timeline").cloned().filter(|t| !t.is_null());
+    let folded = match &tl {
+        Some(tl) => timeline::foldable(tl, clip.get("start"), clip.get("end")),
+        None => clip.get("cuts").cloned(),
+    };
+    let mut active_tl: Option<Value> = None;
+    if let (Some(tl_value), None) = (&tl, &folded) {
+        let plan = match timeline::plan(tl_value, timeline::PLAN_FPS as f64) {
+            Ok(plan) => plan,
+            Err(error) => return bad_request(&error.to_string()),
+        };
+        let remapped = timeline::remap_words(
+            &Value::Array(words),
+            &plan,
+            tl_value.get("speakers").unwrap_or(&json!([])),
+            tl_value.get("breaks").unwrap_or(&json!([])),
+            tl_value.get("segments").unwrap_or(&json!([])),
+            tl_value.get("captions"),
+        );
+        words = remapped.as_array().cloned().unwrap_or_default();
+        start = 0.0;
+        end = kept;
+        if tl_value.get("captions").is_none_or(Value::is_null) {
+            let enabled: Vec<Value> = tl_value
+                .get("tracks")
+                .and_then(Value::as_array)
+                .map(|tracks| {
+                    tracks
+                        .iter()
+                        .filter(|t| {
+                            t.get("type").and_then(Value::as_str) == Some("text")
+                                && !t.get("muted").and_then(Value::as_bool).unwrap_or(false)
+                        })
+                        .filter_map(|t| t.get("speaker").cloned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            words.retain(|w| enabled.contains(w.get("sp").unwrap_or(&Value::Null)));
+        }
+        active_tl = Some(tl_value.clone());
+    } else {
+        let cuts = if tl.is_some() {
+            folded
+                .as_ref()
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|pair| {
+                            let pair = pair.as_array()?;
+                            Some([pair.first()?.as_f64()?, pair.get(1)?.as_f64()?])
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        } else {
+            match captions::validate_cuts(folded.as_ref(), clip_start, clip_end) {
+                Ok(cuts) => cuts,
+                Err(error) => return bad_request(&error.to_string()),
+            }
+        };
+        words = captions::remap_cuts(&words, &cuts);
+    }
+    let mut style = data.get("style").cloned().unwrap_or_else(|| json!({}));
+    if let (Some(style_map), Some(clip_style)) = (
+        style.as_object_mut(),
+        clip.get("style").and_then(Value::as_object),
+    ) {
+        for (key, value) in clip_style {
+            style_map.insert(key.clone(), value.clone());
+        }
+    }
+    let name = if fmt == "ass" {
+        format!("{cid}-{lang}-{}", format.replace(':', "x"))
+    } else {
+        format!("{cid}-{lang}")
+    };
+    let target = match inside_project(
+        &state,
+        &pid,
+        &format!("renders/{name}-{}.{fmt}", pipeline::random_hex(4)),
+    ) {
+        Ok(path) => path,
+        Err(response) => return response,
+    };
+    if let Some(parent) = target.parent() {
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            return error_response(Error::io(parent, &error));
+        }
+    }
+    let occurrences = active_tl.as_ref().and_then(|tl| tl.get("captions"));
+    let tracks = active_tl.as_ref().and_then(|tl| tl.get("tracks"));
+    let outcome = if fmt == "srt" {
+        captions::build_srt(&words, start, end, Some(&style), occurrences, tracks)
+            .and_then(|text| config::write_text_atomic(&target, &text))
+    } else {
+        let branding = config::effective_branding(state.storage.config_dir(), data.get("branding"));
+        let anchor = config::caption_anchor(&clip, &style, &branding);
+        if anchor
+            .get("derived")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            style["position"] = anchor["position"].clone();
+        }
+        let seam = captions::seam_handle_settings(&clip, &branding);
+        let options = captions::BuildAssOptions {
+            style: Some(&style),
+            size: reframe::format_size(&format).unwrap_or((1080, 1920)),
+            hook: "",
+            hook_style: None,
+            overlays: None,
+            seam_handle: Some(&seam),
+            tracks,
+            occurrences,
+            hook_range: None,
+        };
+        captions::build_ass(&words, &target, start, end, &options).map(|_| ())
+    };
+    match outcome {
+        Ok(()) => Json(json!({"path": config::path_str(&target)})).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_render(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let clip_ids: Vec<String> = match map.get("clip_ids") {
+        None => return validation_error("clip_ids", "Field required", "missing"),
+        Some(Value::Array(items)) => {
+            if items.is_empty() || items.len() > 100 {
+                return validation_error("clip_ids", "List should have 1 to 100 items", "too_long");
+            }
+            let mut ids = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(id) => ids.push(id.to_string()),
+                    None => {
+                        return validation_error(
+                            "clip_ids",
+                            "Input should be a valid string",
+                            "string_type",
+                        )
+                    }
+                }
+            }
+            ids
+        }
+        Some(_) => {
+            return validation_error("clip_ids", "Input should be a valid list", "list_type")
+        }
+    };
+    let formats: Vec<String> = match map.get("formats") {
+        None => return validation_error("formats", "Field required", "missing"),
+        Some(Value::Array(items)) => {
+            if items.is_empty() || items.len() > 3 {
+                return validation_error("formats", "List should have 1 to 3 items", "too_long");
+            }
+            let mut formats = Vec::new();
+            for item in items {
+                match item.as_str() {
+                    Some(format) => formats.push(format.to_string()),
+                    None => {
+                        return validation_error(
+                            "formats",
+                            "Input should be a valid string",
+                            "string_type",
+                        )
+                    }
+                }
+            }
+            formats
+        }
+        Some(_) => return validation_error("formats", "Input should be a valid list", "list_type"),
+    };
+    let plain = map.get("plain").and_then(Value::as_bool).unwrap_or(false);
+    if map.get("plain").is_some_and(|v| !v.is_boolean()) {
+        return validation_error("plain", "Input should be a valid boolean", "bool_type");
+    }
+    let container = map.get("container").cloned().filter(|v| !v.is_null());
+    if let Some(container) = &container {
+        if !matches!(container.as_str(), Some("mp4" | "webm" | "mov")) {
+            return validation_error(
+                "container",
+                "Input should be 'mp4', 'webm' or 'mov'",
+                "literal_error",
+            );
+        }
+    }
+    let lang = map.get("lang").and_then(Value::as_str).unwrap_or("");
+    if !lang.is_empty() && !lang_valid(lang) {
+        return validation_ctx(
+            "lang",
+            "string_pattern_mismatch",
+            "String should match pattern '^(?:[a-z]{2,3}(?:-[A-Za-z]{2,8})?)?$'",
+            json!(lang),
+            json!({"pattern": "^(?:[a-z]{2,3}(?:-[A-Za-z]{2,8})?)?$"}),
+        );
+    }
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    for cid in &clip_ids {
+        if let Err(response) = find_clip(&data, cid) {
+            return response;
+        }
+    }
+    if formats.iter().any(|f| reframe::format_size(f).is_none()) {
+        return bad_request("invalid format");
+    }
+    let output_dir = map
+        .get("output_dir")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    if let Some(dir) = &output_dir {
+        if !Path::new(dir).is_absolute() || !Path::new(dir).is_dir() {
+            return bad_request("output directory must be an absolute existing directory");
+        }
+    }
+    let export_input = map.get("export").cloned().filter(|v| !v.is_null());
+    let export_value = match &export_input {
+        Some(value) => export::settings(Some(value)),
+        None => match data.get("export") {
+            Some(value) if !value.is_null() => export::settings(Some(value)),
+            _ => export::settings(Some(&export::legacy(
+                container
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .or_else(|| data.get("container").and_then(Value::as_str))
+                    .unwrap_or("mp4"),
+            ))),
+        },
+    };
+    let export_value = match export_value {
+        Ok(value) => value,
+        Err(error) => return bad_request(&error.to_string()),
+    };
+    let storage = state.storage.clone();
+    let lang_owned = lang.to_string();
+    match state
+        .jobs
+        .submit_ctx("render", Some(pid.clone()), "", None, move |ctx| {
+            let settings = config::load_settings_at(storage.config_dir(), None, None, None, None);
+            let args = pipeline::RenderArgs {
+                clip_ids: &clip_ids,
+                formats: &formats,
+                lang: &lang_owned,
+                output_dir: output_dir.as_deref(),
+                container: None,
+                export: Some(&export_value),
+                plain,
+            };
+            let results = pipeline::render(
+                &storage,
+                &pid,
+                &args,
+                &settings,
+                &ctx.emit(),
+                Some(&ctx.cancel),
+            )?;
+            Ok(json!({"count": results.len()}))
+        }) {
+        Ok(value) => Json(value).into_response(),
+        Err(response) => response,
+    }
+}
+
+// ------------------------------------------------------------ SRT/renders
+
+fn validate_srt_input(input: &Value) -> std::result::Result<(), Response> {
+    let Some(map) = input.as_object() else {
+        return Err(validation_error(
+            "transcript",
+            "Input should be a valid dictionary",
+            "dict_type",
+        ));
+    };
+    if let Some(content) = map.get("content").filter(|v| !v.is_null()) {
+        match content.as_str() {
+            Some(text) if text.chars().count() <= 5 * 1024 * 1024 => {}
+            Some(_) => {
+                return Err(validation_error(
+                    "content",
+                    "String should have at most 5242880 characters",
+                    "string_too_long",
+                ))
+            }
+            None => {
+                return Err(validation_error(
+                    "content",
+                    "Input should be a valid string",
+                    "string_type",
+                ))
             }
         }
     }
-    let route = format!("/api/projects/{pid}/clips/{cid}/subtitles");
-    clip_pipeline_stub(&state, &pid, &route).await
+    if let Some(language) = map.get("language").filter(|v| !v.is_null()) {
+        match language.as_str() {
+            Some(lang) if lang_valid(lang) => {}
+            Some(lang) => {
+                return Err(validation_ctx(
+                    "language",
+                    "string_pattern_mismatch",
+                    "String should match pattern '^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$'",
+                    json!(lang),
+                    json!({"pattern": "^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$"}),
+                ))
+            }
+            None => {
+                return Err(validation_error(
+                    "language",
+                    "Input should be a valid string",
+                    "string_type",
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
+fn save_srt(storage: &Storage, data: &Value, input: &Value) -> config::Result<Value> {
+    let pid = data.get("id").and_then(Value::as_str).unwrap_or("");
+    let language = input
+        .get("language")
+        .and_then(Value::as_str)
+        .filter(|l| !l.is_empty())
+        .or_else(|| data.get("language").and_then(Value::as_str))
+        .filter(|l| !l.is_empty())
+        .unwrap_or("und")
+        .to_string();
+    let limit = 5 * 1024 * 1024usize;
+    let raw: Vec<u8> = if let Some(content) = input.get("content").and_then(Value::as_str) {
+        content.as_bytes().to_vec()
+    } else if let Some(path_text) = input.get("path").and_then(Value::as_str) {
+        let path = Path::new(path_text);
+        if !path.is_absolute()
+            || !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("srt"))
+        {
+            return Err(Error::value("SRT path must be an absolute .srt file"));
+        }
+        use std::io::Read as _;
+        let mut file = std::fs::File::open(path).map_err(|e| Error::io(path, &e))?;
+        let mut buffer = vec![0u8; limit + 1];
+        let mut read_total = 0usize;
+        loop {
+            let read = file
+                .read(&mut buffer[read_total..])
+                .map_err(|e| Error::io(path, &e))?;
+            if read == 0 {
+                break;
+            }
+            read_total += read;
+            if read_total > limit {
+                break;
+            }
+        }
+        buffer.truncate(read_total);
+        buffer
+    } else {
+        return Err(Error::value("provide SRT path or content"));
+    };
+    if raw.len() > limit {
+        return Err(Error::value("SRT exceeds 5 MB"));
+    }
+    let text = String::from_utf8_lossy(&raw).into_owned();
+    let transcript = transcribe::parse_srt(&text, &language)?;
+    let directory = project::project_dir(storage, pid)?;
+    config::write_text_atomic(
+        &directory.join("transcript.json"),
+        &transcribe::transcript_json_text(&transcript),
+    )?;
+    if let Ok(entries) = std::fs::read_dir(&directory) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("transcript.")
+                && name.ends_with(".json")
+                && name != "transcript.json"
+            {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    project::update(storage, pid, move |p| {
+        let mut languages: Vec<String> = p
+            .get("languages")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !languages.contains(&language) {
+            languages.push(language.clone());
+        }
+        p["language"] = json!(language);
+        p["languages"] = json!(languages);
+        Ok(())
+    })
+}
+
+async fn api_import_srt(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    if let Err(response) = state.jobs.idle(&pid) {
+        return response;
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let input = Value::Object(map);
+    if let Err(response) = validate_srt_input(&input) {
+        return response;
+    }
+    match save_srt(&state.storage, &data, &input) {
+        Ok(updated) => Json(updated).into_response(),
+        Err(error) => bad_request(&error.to_string()),
+    }
+}
+
+async fn api_delete_render(
+    State(state): State<AppState>,
+    UrlPath((pid, rid)): UrlPath<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(response) = valid_id(&rid) {
+        return response;
+    }
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    if let Err(response) = state.jobs.idle(&pid) {
+        return response;
+    }
+    let missing_only = query
+        .get("missing_only")
+        .is_some_and(|v| v != "0" && !v.is_empty());
+    let state_clone = state.clone();
+    let pid_owned = pid.clone();
+    let result = project::update(&state.storage, &pid, move |p| {
+        let renders = p
+            .get("renders")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let item = find_item(Some(&renders), &rid)
+            .map_err(|_| Error::value("item not found"))?
+            .clone();
+        let file = item.get("file").and_then(Value::as_str).unwrap_or("");
+        let path = inside_project(&state_clone, &pid_owned, file)
+            .map_err(|_| Error::value("path escapes project directory"))?;
+        let renders_dir = config::resolve_path(
+            &project::project_dir(&state_clone.storage, &pid_owned)?.join("renders"),
+        );
+        if !path.starts_with(&renders_dir) {
+            return Err(Error::value(
+                "path must be inside the project renders folder",
+            ));
+        }
+        if missing_only && path.exists() {
+            return Err(Error::value(
+                "render file exists; refresh the gallery before deleting",
+            ));
+        }
+        project::unlink(&path);
+        if let Some(items) = p.get_mut("renders").and_then(Value::as_array_mut) {
+            items.retain(|r| r.get("id").and_then(Value::as_str) != Some(rid.as_str()));
+        }
+        Ok(())
+    });
+    match result {
+        Ok(_) => Json(json!({"ok": true})).into_response(),
+        Err(Error::Value(message)) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        Err(Error::Value(message)) if message.starts_with("render file exists") => {
+            detail(StatusCode::CONFLICT, &message)
+        }
+        Err(error) => bad_request(&error.to_string()),
+    }
+}
+
+// ------------------------------------------------------------ Media files
+
+/// Body file streaming (chunk 64 KiB) + Range satu rentang, pola
+/// FileResponse Starlette untuk pemutar video frontend.
+struct FileBody {
+    file: std::fs::File,
+    remaining: u64,
+}
+
+impl http_body::Body for FileBody {
+    type Data = Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<std::result::Result<http_body::Frame<Self::Data>, Self::Error>>>
+    {
+        use std::io::Read as _;
+        if self.remaining == 0 {
+            return std::task::Poll::Ready(None);
+        }
+        let want = self.remaining.min(64 * 1024) as usize;
+        let mut buffer = vec![0u8; want];
+        match self.file.read(&mut buffer) {
+            Ok(0) => {
+                self.remaining = 0;
+                std::task::Poll::Ready(None)
+            }
+            Ok(read) => {
+                buffer.truncate(read);
+                self.remaining -= read as u64;
+                std::task::Poll::Ready(Some(Ok(http_body::Frame::data(Bytes::from(buffer)))))
+            }
+            Err(error) => std::task::Poll::Ready(Some(Err(error))),
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.remaining == 0
+    }
+
+    fn size_hint(&self) -> http_body::SizeHint {
+        http_body::SizeHint::with_exact(self.remaining)
+    }
+}
+
+fn media_content_type(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase()
+        .as_str()
+    {
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
+}
+
+fn serve_media_file(
+    path: &Path,
+    headers: &axum::http::HeaderMap,
+    download_name: Option<&str>,
+    no_store: bool,
+) -> Response {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return detail(StatusCode::NOT_FOUND, "Not Found");
+    };
+    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut start = 0u64;
+    let mut end = size.saturating_sub(1);
+    let mut partial = false;
+    if let Some(range) = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("bytes="))
+    {
+        let range = range.split(',').next().unwrap_or("");
+        let (first, last) = range.split_once('-').unwrap_or(("", ""));
+        if first.is_empty() {
+            if let Ok(suffix) = last.parse::<u64>() {
+                start = size.saturating_sub(suffix);
+                partial = suffix > 0 && size > 0;
+            }
+        } else if let Ok(first) = first.parse::<u64>() {
+            start = first;
+            end = last.parse::<u64>().unwrap_or(end).min(end);
+            partial = true;
+        }
+        if partial && (start > end || start >= size) {
+            let mut response = detail(StatusCode::RANGE_NOT_SATISFIABLE, "range not satisfiable");
+            response.headers_mut().insert(
+                header::CONTENT_RANGE,
+                HeaderValue::from_str(&format!("bytes */{size}"))
+                    .unwrap_or(HeaderValue::from_static("bytes */0")),
+            );
+            return response;
+        }
+    }
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return detail(StatusCode::INTERNAL_SERVER_ERROR, "seek failed");
+    }
+    let length = if size == 0 { 0 } else { end - start + 1 };
+    let body = axum::body::Body::new(FileBody {
+        file,
+        remaining: length,
+    });
+    let mut response = Response::new(body);
+    *response.status_mut() = if partial {
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
+    };
+    let headers_mut = response.headers_mut();
+    headers_mut.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(media_content_type(path)),
+    );
+    headers_mut.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Ok(value) = HeaderValue::from_str(&length.to_string()) {
+        headers_mut.insert(header::CONTENT_LENGTH, value);
+    }
+    if partial {
+        if let Ok(value) = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")) {
+            headers_mut.insert(header::CONTENT_RANGE, value);
+        }
+    }
+    if no_store {
+        headers_mut.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    if let Some(name) = download_name {
+        let safe: String = name
+            .chars()
+            .filter(|c| *c != '"' && (*c as u32) >= 0x20)
+            .collect();
+        if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{safe}\"")) {
+            headers_mut.insert(header::CONTENT_DISPOSITION, value);
+        }
+    }
+    response
+}
+
+async fn api_media_source(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let path = PathBuf::from(
+        data.pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
+    let path = config::resolve_path(&path);
+    if !path.is_file() {
+        return detail(StatusCode::NOT_FOUND, "source missing");
+    }
+    serve_media_file(&path, &headers, None, false)
+}
+
+async fn api_media_thumb(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    if let Err(response) = load_project(&state, &pid) {
+        return response;
+    }
+    let path = match inside_project(&state, &pid, "thumb.jpg") {
+        Ok(path) => path,
+        Err(response) => return response,
+    };
+    if !path.is_file() {
+        return detail(StatusCode::NOT_FOUND, "thumbnail unavailable");
+    }
+    serve_media_file(&path, &headers, None, false)
+}
+
+/// Padanan `_media_run`: ffmpeg timeout 60, slot media maks 3.
+fn media_run(args: &[String]) -> std::result::Result<(), Response> {
+    let Some(_slot) = MediaSlot::acquire() else {
+        // Asli menunggu slot; di sini tunggu singkat terbatas.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            if let Some(slot) = MediaSlot::acquire() {
+                return media_run_with_slot(args, slot);
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err(detail(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "preview workers busy",
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    media_run_with_slot(args, _slot)
+}
+
+fn media_run_with_slot(args: &[String], _slot: MediaSlot) -> std::result::Result<(), Response> {
+    let ffmpeg = config::ffmpeg().map_err(error_response)?;
+    let mut full: Vec<std::ffi::OsString> = vec![
+        ffmpeg.into_os_string(),
+        "-hide_banner".into(),
+        "-nostdin".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-y".into(),
+    ];
+    full.extend(args.iter().map(std::ffi::OsString::from));
+    // run_quiet timeout 60 sama _media_run; stdout dibuang kecuali
+    // pipe:1 wave yang ditangani pemanggil terpisah.
+    match media::run_quiet(&full) {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            if let Some(last) = args.last() {
+                if last.ends_with(".jpg") {
+                    project::unlink(Path::new(last));
+                }
+            }
+            // Asli: detail stderr ffmpeg mentah tanpa prefix path binary.
+            let raw = error.to_string();
+            let message = raw
+                .split_once(" failed: ")
+                .map_or(raw.as_str(), |(_, rest)| rest)
+                .to_string();
+            if message.contains("timed out") {
+                Err(detail(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "timeline media timed out after 60 seconds",
+                ))
+            } else {
+                Err(bad_request(&format!(
+                    "timeline media failed: {}",
+                    message.chars().take(400).collect::<String>()
+                )))
+            }
+        }
+    }
+}
+
+fn clip_media_range(
+    state: &AppState,
+    pid: &str,
+    cid: &str,
+) -> std::result::Result<(Value, Value, f64, f64), Response> {
+    let data = load_project(state, pid)?;
+    let clip = find_clip(&data, cid)?.clone();
+    let duration = data
+        .pointer("/source/duration")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let pad = duration.min(10.0);
+    let start = (clip.get("start").and_then(Value::as_f64).unwrap_or(0.0) - pad).max(0.0);
+    let end = (clip.get("end").and_then(Value::as_f64).unwrap_or(0.0) + pad).min(duration);
+    Ok((data, clip, start, end))
+}
+
+fn prune_media(path: &Path, cid: &str) {
+    if let Some(parent) = path.parent() {
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with(&format!("{cid}-")) && entry.path() != path {
+                    project::unlink(&entry.path());
+                }
+            }
+        }
+    }
+}
+
+async fn api_clip_thumb(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&data, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    let cache = match project::cache_dir(&state.storage, &pid) {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let clip_start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let path = cache.join("thumbs").join(format!(
+        "{cid}-{}.jpg",
+        (clip_start * 1000.0).round() as i64
+    ));
+    if !path.is_file() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let duration = data
+            .pointer("/source/duration")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let at = (clip_start + 0.05).min((duration - 0.04).max(0.0));
+        let source = data
+            .pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let path_clone = path.clone();
+        let cid_clone = cid.clone();
+        let outcome = tokio::task::spawn_blocking(move || {
+            media_run(&[
+                "-ss".to_string(),
+                format!("{at}"),
+                "-i".to_string(),
+                source,
+                "-frames:v".to_string(),
+                "1".to_string(),
+                "-vf".to_string(),
+                "scale=480:-2".to_string(),
+                config::path_str(&path_clone),
+            ])
+            .map(|_| prune_media(&path_clone, &cid_clone))
+        })
+        .await;
+        match outcome {
+            Ok(Ok(())) => {}
+            Ok(Err(response)) => return response,
+            Err(error) => {
+                return detail(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &format!("thumbnail failed: {error}"),
+                )
+            }
+        }
+    }
+    serve_media_file(&path, &headers, None, false)
+}
+
+async fn api_render_thumb(
+    State(state): State<AppState>,
+    UrlPath((pid, rid)): UrlPath<(String, String)>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    // Route asli /media/{pid}/render-thumbs/{rid}.jpg; rid tanpa .jpg.
+    let rid = rid.strip_suffix(".jpg").unwrap_or(&rid).to_string();
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let renders = data
+        .get("renders")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let item = match find_item(Some(&renders), &rid) {
+        Ok(item) => item.clone(),
+        Err(response) => return response,
+    };
+    let file = item.get("file").and_then(Value::as_str).unwrap_or("");
+    let source = match inside_project(&state, &pid, file) {
+        Ok(path) => path,
+        Err(response) => return response,
+    };
+    let renders_dir = match project::project_dir(&state.storage, &pid) {
+        Ok(dir) => config::resolve_path(&dir.join("renders")),
+        Err(error) => return error_response(error),
+    };
+    if !source.starts_with(&renders_dir) || !source.is_file() {
+        return detail(StatusCode::NOT_FOUND, "render not found");
+    }
+    let metadata = match std::fs::metadata(&source) {
+        Ok(metadata) => metadata,
+        Err(_) => return detail(StatusCode::NOT_FOUND, "render not found"),
+    };
+    let mtime_ns = metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let key = &project::sha256_hex(
+        format!(
+            "{}:{mtime_ns}:{}",
+            config::path_str(&source),
+            metadata.len()
+        )
+        .as_bytes(),
+    )[..24];
+    let cache_root = match project::cache_dir(&state.storage, &pid) {
+        Ok(dir) => config::resolve_path(&dir),
+        Err(error) => return error_response(error),
+    };
+    let path = config::resolve_path(&cache_root.join("thumbs").join(format!("render-{key}.jpg")));
+    if !path.starts_with(&cache_root) {
+        return bad_request("path escapes project cache directory");
+    }
+    if !path.is_file() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let path_clone = path.clone();
+        let outcome = tokio::task::spawn_blocking(move || {
+            media_run(&[
+                "-i".to_string(),
+                config::path_str(&source),
+                "-frames:v".to_string(),
+                "1".to_string(),
+                "-vf".to_string(),
+                "scale=360:-2".to_string(),
+                config::path_str(&path_clone),
+            ])
+        })
+        .await;
+        match outcome {
+            Ok(Ok(())) => {}
+            Ok(Err(response)) => return response,
+            Err(error) => {
+                return detail(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &format!("thumbnail failed: {error}"),
+                )
+            }
+        }
+    }
+    serve_media_file(&path, &headers, None, false)
+}
+
+async fn api_clip_strip(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let n: i64 = query.get("n").and_then(|v| v.parse().ok()).unwrap_or(12);
+    let h: i64 = query.get("h").and_then(|v| v.parse().ok()).unwrap_or(72);
+    if !(1..=40).contains(&n) || !(16..=180).contains(&h) {
+        return bad_request("strip needs n 1..40 and h 16..180");
+    }
+    let (data, _clip, start, end) = match clip_media_range(&state, &pid, &cid) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let cache = match project::cache_dir(&state.storage, &pid) {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let path = cache.join("strips").join(format!(
+        "{cid}-{}-{}-{n}-{h}.jpg",
+        (start * 1000.0).round() as i64,
+        (end * 1000.0).round() as i64
+    ));
+    if !path.is_file() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let step = (end - start) / n as f64;
+        let source = data
+            .pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let path_clone = path.clone();
+        let cid_clone = cid.clone();
+        let outcome = tokio::task::spawn_blocking(move || {
+            media_run(&[
+                "-ss".to_string(),
+                format!("{start}"),
+                "-t".to_string(),
+                format!("{}", end - start),
+                "-i".to_string(),
+                source,
+                "-vf".to_string(),
+                format!(
+                    "fps={:.9}:start_time=0,scale=-2:{h},tile={n}x1:nb_frames={n}",
+                    1.0 / step
+                ),
+                "-frames:v".to_string(),
+                "1".to_string(),
+                config::path_str(&path_clone),
+            ])
+            .map(|_| prune_media(&path_clone, &cid_clone))
+        })
+        .await;
+        match outcome {
+            Ok(Ok(())) => {}
+            Ok(Err(response)) => return response,
+            Err(error) => {
+                return detail(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    &format!("strip failed: {error}"),
+                )
+            }
+        }
+    }
+    let mut response = serve_media_file(&path, &headers, None, false);
+    if let Ok(value) = HeaderValue::from_str(&format!("{start}")) {
+        response.headers_mut().insert("x-strip-start", value);
+    }
+    if let Ok(value) = HeaderValue::from_str(&format!("{end}")) {
+        response.headers_mut().insert("x-strip-end", value);
+    }
+    response
+}
+
+async fn api_clip_wave(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let n: i64 = query.get("n").and_then(|v| v.parse().ok()).unwrap_or(600);
+    if !(50..=2000).contains(&n) {
+        return bad_request("wave n needs 50..2000");
+    }
+    let (data, _clip, start, end) = match clip_media_range(&state, &pid, &cid) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let cache = match project::cache_dir(&state.storage, &pid) {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let path = cache.join("waves").join(format!(
+        "{cid}-{}-{}-{n}.json",
+        (start * 1000.0).round() as i64,
+        (end * 1000.0).round() as i64
+    ));
+    if path.is_file() {
+        if let Ok(cached) = config::read_json_file(&path) {
+            return Json(cached).into_response();
+        }
+    }
+    let source = PathBuf::from(
+        data.pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
+    let temp_dir = match state.storage.temp_subdir("media") {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let path_clone = path.clone();
+    let cid_clone = cid.clone();
+    let outcome = tokio::task::spawn_blocking(move || -> std::result::Result<Value, Response> {
+        // PCM ke file temp (stream), peaks dihitung per potong.
+        let pcm_path = temp_dir.join(format!("wave-{}.pcm", pipeline::random_hex(8)));
+        let has_audio = media::has_audio(&source).unwrap_or(false);
+        if has_audio {
+            let ffmpeg = config::ffmpeg().map_err(error_response)?;
+            let args: Vec<std::ffi::OsString> = vec![
+                ffmpeg.into_os_string(),
+                "-hide_banner".into(),
+                "-nostdin".into(),
+                "-loglevel".into(),
+                "error".into(),
+                "-y".into(),
+                "-ss".into(),
+                format!("{start}").into(),
+                "-t".into(),
+                format!("{}", end - start).into(),
+                "-i".into(),
+                source.clone().into_os_string(),
+                "-vn".into(),
+                "-ac".into(),
+                "1".into(),
+                "-ar".into(),
+                "4000".into(),
+                "-f".into(),
+                "s16le".into(),
+                pcm_path.clone().into_os_string(),
+            ];
+            let Some(_slot) = MediaSlot::acquire() else {
+                return Err(detail(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "preview workers busy",
+                ));
+            };
+            if let Err(error) = media::run_quiet(&args) {
+                let _ = std::fs::remove_file(&pcm_path);
+                return Err(bad_request(&format!(
+                    "timeline media failed: {}",
+                    error.to_string().chars().take(400).collect::<String>()
+                )));
+            }
+        }
+        let count = std::fs::metadata(&pcm_path)
+            .map(|m| (m.len() / 2) as i64)
+            .unwrap_or(0);
+        let mut peaks: Vec<f64> = Vec::with_capacity(n as usize);
+        if count > 0 {
+            use std::io::{Read as _, Seek, SeekFrom};
+            let mut file = std::fs::File::open(&pcm_path)
+                .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
+            for i in 0..n {
+                let from = i * count / n;
+                let to = (i + 1) * count / n;
+                let samples = (to - from).max(0) as usize;
+                let mut buffer = vec![0u8; samples * 2];
+                file.seek(SeekFrom::Start((from * 2) as u64))
+                    .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
+                file.read_exact(&mut buffer)
+                    .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
+                let mut peak = 0i32;
+                for pair in buffer.as_chunks::<2>().0 {
+                    let sample = i16::from_le_bytes([pair[0], pair[1]]) as i32;
+                    peak = peak.max(sample).max(-sample);
+                }
+                peaks.push(peak as f64 / 32768.0);
+            }
+        } else {
+            peaks = vec![0.0; n as usize];
+        }
+        let _ = std::fs::remove_file(&pcm_path);
+        let result = json!({"start": start, "end": end, "peaks": peaks});
+        if let Some(parent) = path_clone.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        config::write_json_atomic(&path_clone, &result).map_err(error_response)?;
+        prune_media(&path_clone, &cid_clone);
+        Ok(result)
+    })
+    .await;
+    match outcome {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(response)) => response,
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("wave failed: {error}"),
+        ),
+    }
+}
+
+async fn api_rendered_file(
+    State(state): State<AppState>,
+    UrlPath((pid, file)): UrlPath<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    if file.is_empty()
+        || file == "."
+        || file == ".."
+        || Path::new(&file)
+            .file_name()
+            .is_none_or(|name| name != file.as_str())
+        || file.chars().any(|c| matches!(c, '\\' | '/' | ':'))
+    {
+        return bad_request("invalid render filename");
+    }
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let path = match inside_project(&state, &pid, &format!("renders/{file}")) {
+        Ok(path) => path,
+        Err(response) => return response,
+    };
+    let known = data
+        .get("renders")
+        .and_then(Value::as_array)
+        .is_some_and(|renders| {
+            renders.iter().any(|render| {
+                render
+                    .get("file")
+                    .and_then(Value::as_str)
+                    .and_then(|f| inside_project(&state, &pid, f).ok())
+                    .is_some_and(|candidate| candidate == path)
+            })
+        });
+    if !known || !path.is_file() {
+        return detail(StatusCode::NOT_FOUND, "render not found");
+    }
+    let download = query
+        .get("download")
+        .is_some_and(|v| v != "0" && !v.is_empty());
+    let mut response = serve_media_file(
+        &path,
+        &headers,
+        if download { Some(&file) } else { None },
+        false,
+    );
+    // Asli media_type video/mp4 untuk semua container render.
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    response
 }
 
 // ---------------------------------------------------------------- PATCH project

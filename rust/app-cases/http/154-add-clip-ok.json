@@ -1,0 +1,44 @@
+{
+  "name": "add-clip-ok",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips",
+  "request_body": {
+    "start": 1,
+    "end": 4,
+    "title": "Baru"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "start": 1.0,
+    "end": 4.0,
+    "title": "Baru",
+    "id": "<clip-id>",
+    "reason": "Manual clip",
+    "score": 0,
+    "hook": "",
+    "description": "",
+    "selected": true,
+    "crop": {
+      "mode": "split",
+      "keyframes": [],
+      "split": {
+        "ratio": 0.35,
+        "swap": false,
+        "a": {
+          "x": 0.72,
+          "y": 0.69,
+          "w": 0.28,
+          "h": 0.31
+        },
+        "b": {
+          "x": 0.28,
+          "y": 0.0,
+          "w": 0.44,
+          "h": 1.0
+        }
+      }
+    },
+    "style": null
+  }
+}

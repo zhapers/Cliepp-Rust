@@ -24,14 +24,15 @@ Cliepp-Rust/
                             hook, posts, sfx, ai_meta, captions,
                             timeline, speakers, transcribe, face,
                             background, gpu, export, vfx, reframe,
-                            fetch
+                            fetch, pipeline
     app-cases/              rekaman perilaku asli: cli/, http/, replay.py
     research/               riset dependensi (whisper, ort, shell, font)
     obligations.py          hitung obligations rust-anything dari kasus
     MAP.md DECISIONS.md GLOSSARY.md ROUTES.md CLI-DESIGN.md
     HANDOFF.md obligations-source.toml
   packaging/                windows-portable.yml (salinan workflow,
-                            BELUM aktif), decode-assets.py, hooks/
+                            BELUM aktif), decode-assets.py, hooks/,
+                            release-notes-draft.md
 ```
 
 Root hanya README/AGENTS/CONTRIBUTING/.gitignore/.gitleaks.toml.
@@ -101,15 +102,23 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   protection** (Settings → Code security) dan masukkan workflow ke
   `.github/workflows/`; Muse tidak punya izin admin/workflows.
 
-## Known gaps (jujur, per wave 6)
+## Known gaps (jujur, per wave 7)
 
-- Route ter-wire penuh 57/96 (+5 error-path: hook/speakers/
-  subtitles/analyze/url-analyze, eksekusi wave 7). Render route
-  + import URL pipeline wave 7; modul render siap. Shell Tauri
-  belum. Vision tier ADR-023 (Low default, Medium/High MODNet
-  320/512, u2netp dibuang)+YuNet+kustom DWYOR jalan;
-  ort statis Windows + CDN pyke di CI belum terbukti, baseline CPU
-  x86-64-v3 (CPU tua bisa illegal instruction).
+- Route ter-wire penuh 89/96. Sisa 501 wave 8 saja: 5 updater
+  (`GET /api/updater`, `POST /api/updater/settings|check|install|apply`)
+  + `POST /api/dialog/open` + `POST /api/reveal`. Shell Tauri + CLI
+  penuh (`run`/`doctor`) belum; pipeline `run` sudah diport, belum
+  di-wire ke CLI.
+- Vision tier ADR-023 (Low PP-HumanSeg default, Medium/High MODNet
+  sisi pendek 320/512, u2netp dibuang) + YuNet + kustom .onnx DWYOR
+  gerbang format keras jalan; ort statis Windows + CDN pyke di CI
+  belum terbukti, baseline CPU x86-64-v3 diterima Sul (CPU
+  2013+/Haswell/Ryzen; CPU tua bisa illegal instruction fitur AI).
+- ffmpeg tetap essentials gyan.dev pin hash (ADR-024): BtbN
+  gpl-shared hash resmi ketemu + lengkap, tapi subset kirim
+  compressed 80.129.118 B > essentials 77.727.469 B; zip sumber
+  BtbN lebih kecil, folder terpasang lebih kecil, zip portable
+  tidak lebih ramping. Keputusan akhir Sul sebelum rilis.
 - Model custom HF/CT2 ditolak jujur; custom whisper = file `.bin`
   GGML lokal (ADR-021). Build Windows whisper-rs butuh CMake +
   libclang (`LIBCLANG_PATH` di workflow salinan, belum teruji CI).
@@ -118,4 +127,3 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   Windows di VM; verifikasi via GitHub Actions + tes PC Sul.
 - Teks UI kredensial sudah "terenkripsi di perangkat" EN+ID
   (ADR-020, izin Sul wave 3).
-- Exe unsigned: SmartScreen "More info → Run anyway".

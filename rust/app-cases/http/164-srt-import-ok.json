@@ -1,0 +1,106 @@
+{
+  "name": "srt-import-ok",
+  "method": "POST",
+  "path": "/api/projects/proj01/transcript/srt",
+  "request_body": {
+    "content": "1\n00:00:01,000 --> 00:00:03,000\nHalo dunia.\n",
+    "language": "id"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "id": "proj01",
+    "name": "Fixture",
+    "created": "2026-12-31T00:00:00",
+    "updated": "2026-12-31T12:25:44.760799+00:00",
+    "status": "ready",
+    "source": {
+      "path": "<CLIPX_HOME>/exports/source.mp4",
+      "width": 1920,
+      "height": 1080,
+      "duration": 10
+    },
+    "clips": [
+      {
+        "id": "clip01",
+        "start": 0,
+        "end": 5,
+        "hook": "",
+        "description": "",
+        "overlays": [
+          {
+            "id": "ovl001",
+            "kind": "image",
+            "path": "<CLIPX_HOME>/exports/overlay.png",
+            "start": 0,
+            "end": 5,
+            "x": 0.5,
+            "y": 0.5,
+            "w": 0.4
+          }
+        ],
+        "crop": {
+          "mode": "split",
+          "keyframes": [],
+          "zoom": 1,
+          "y": 0.5,
+          "template": "dual_split",
+          "split": {
+            "ratio": 0.5,
+            "swap": false,
+            "a": {
+              "x": 0.7,
+              "y": 0,
+              "w": 0.3,
+              "h": 0.3
+            },
+            "b": {
+              "x": 0,
+              "y": 0,
+              "w": 1,
+              "h": 1
+            }
+          }
+        }
+      },
+      {
+        "start": 1.0,
+        "end": 4.0,
+        "title": "Diganti",
+        "id": "<clip-id>",
+        "reason": "Manual clip",
+        "score": 0,
+        "hook": "",
+        "description": "",
+        "selected": false,
+        "crop": {
+          "mode": "split",
+          "keyframes": [],
+          "split": {
+            "ratio": 0.35,
+            "swap": false,
+            "a": {
+              "x": 0.72,
+              "y": 0.69,
+              "w": 0.28,
+              "h": 0.31
+            },
+            "b": {
+              "x": 0.28,
+              "y": 0.0,
+              "w": 0.44,
+              "h": 1.0
+            }
+          }
+        },
+        "style": null
+      }
+    ],
+    "renders": [],
+    "branding": {},
+    "language": "id",
+    "languages": [
+      "id"
+    ]
+  }
+}

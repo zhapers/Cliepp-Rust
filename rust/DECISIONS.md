@@ -362,3 +362,45 @@ mask 46,7%. Medium 2,5x lebih cepat dari High, mask nyaris sama.
 Tradeoff ffmpeg essentials static besar (zip 119.467.219 B)
 vs BtbN gpl-shared lebih kecil tapi hash pin belum diketahui;
 keputusan ukuran zip perlu Sul sebelum rilis.
+
+## ADR-024: Wave 7 pipeline+web, BtbN hash ketemu tapi essentials tetap, baseline CPU x86-64-v3
+Status: accepted + terimplementasi wave 7 (2026-12-31, keputusan Sul)
+Context: Sul minta cari pin hash resmi ffmpeg BtbN gpl-shared yang
+lebih ramping dari essentials 119 MB, kualitas sama, cek kelengkapan
+filter/encoder + render bukti. Baseline CPU x86-64-v3 diterima Sul.
+Decision: Hash resmi BtbN KETEMU: release
+`autobuild-2026-12-30-12-43`, asset
+`ffmpeg-n9.1-69-g8cae55430e-win64-gpl-shared-9.1.zip`
+94.266.003 B, SHA-256 resmi dari `checksums.sha256` release
+`e1f910f2fd1c3ab3ba4f78238c3bdc8bdcc8884cd39cdce51318e905df32aaea`
+(unduhan lokal cocok). Kelengkapan dari build Linux setara tag sama:
+filter 72/72, encoder 9/9, muxer 10/10, decoder 8/8 yang Cliepp
+pakai ada; render 9:16 bukti ulang jalan (1080x1920, 7,833 dtk,
+7.811.797 B). TAPI subset yang benar-benar dikirim (ffmpeg+ffprobe+
+7 DLL wajib, ffplay dibuang) compressed 80.129.118 B, LEBIH BESAR
+dari subset essentials (ffmpeg+ffprobe static) 77.727.469 B
+selisih +2.401.649 B; uncompressed BtbN 201.186.816 B lebih kecil
+dari essentials 220.965.888 B. Zip sumber BtbN lebih kecil
+25.201.216 B, zip portable akhir tidak lebih ramping. Maka
+packaging TETAP essentials gyan.dev pin hash lama + lisensi GPL;
+keputusan akhir ganti/tetap di Sul sebelum rilis (tradeoff: unduhan
+sumber vs zip portable vs folder terpasang). Binary Windows tidak
+bisa dieksekusi dari VM Linux: bukti = checksums resmi + isi zip +
+build Linux setara, bukan eksekusi Windows.
+Baseline CPU x86-64-v3 (2013+/Haswell/Ryzen, CPU tua bisa crash
+fitur AI illegal instruction) dicatat README EN/ID +
+`packaging/release-notes-draft.md`.
+Wave 7: pipeline.rs port penuh + 32 route web sisa hidup (89/96);
+sisa 501 hanya wave 8: 5 updater + dialog/open + reveal. Jobs queue
+dua worker FIFO (main+track), antre maks 100/queue (429), registry
+finished TTL 1 jam + simpan 50 terakhir, cancel AtomicBool +
+graceful shutdown cancel_all. Dep baru 1: http-body (trait stream
+file media/upload, sudah transitif axum).
+Consequences: E2E VM import->SRT->analyze mock LLM lokal->render
+9:16 caption+reframe 1080x1920 7,833 dtk 7.643.593 B h264+aac.
+Replay HTTP 167/177 (baru 148-177: 27/30; gagal baru: wave asli
+500 crash Linux, detail stderr ffmpeg beda, pesan hook-no-key
+sengaja beda ADR-014). Differential pipeline 21/21. RSS render 10x:
+20.060 -> plateau 48.468-48.588 KB. Obligations uncovered 1.131,
+blocker lift 1.137, route matched tool 32/96, 0 waived/attested/
+bound (angka tool tidak bergerak walau route hidup 89/96).

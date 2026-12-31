@@ -1,0 +1,13 @@
+{
+  "name": "url-analyze-bad-scheme",
+  "method": "POST",
+  "path": "/api/projects/url/analyze",
+  "request_body": {
+    "url": "ftp://x/y"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "URL must use http or https"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "template-unknown",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips/clip01/template",
+  "request_body": {
+    "id": "nope"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "unknown layout template"
+  }
+}

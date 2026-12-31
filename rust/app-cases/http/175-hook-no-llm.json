@@ -1,0 +1,15 @@
+{
+  "name": "hook-no-llm",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips/clip01/hook",
+  "request_body": {
+    "fields": [
+      "hook"
+    ]
+  },
+  "status": 502,
+  "content_type": "application/json",
+  "body": {
+    "detail": "No LLM API key. Put OPENAI_API_KEY (or LLM_API_KEY) in .env, or run with --segment START-END to skip the LLM."
+  }
+}

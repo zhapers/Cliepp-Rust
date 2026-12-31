@@ -124,7 +124,7 @@ Cliepp mendukung **Windows 10 (64-bit) ke atas** (Windows 10 versi 1809+ dan Win
 | Komponen | Minimum | Recommended |
 |---|---|---|
 | **Sistem Operasi** | **Windows 10 64-bit** (versi 1809 / build 17763 atau lebih baru) | **Windows 10 22H2** atau **Windows 11 64-bit** |
-| **Prosesor (CPU)** | x64 **4-Core** dengan dukungan **AVX2** *(Intel Core i3 Gen 6+ / AMD Ryzen 3+)* | x64 **6–8 Core+** *(Intel Core i5/i7 Gen 10+ / AMD Ryzen 5 3600+)* |
+| **Prosesor (CPU)** | x64 baseline **x86-64-v3** *(Intel Haswell 2013+ / AMD Ryzen+; 4 core direkomendasikan)* — CPU lebih tua bisa crash fitur AI (illegal instruction) | x64 **6–8 Core+** *(Intel Core i5/i7 Gen 10+ / AMD Ryzen 5 3600+)* |
 | **RAM** | **8 GB RAM** *(cukup untuk model Whisper `Low / small` & render 720p/1080p)* | **16 GB RAM+** *(nyaman untuk model `Medium` / `Best Large-v3 Turbo` & proyek panjang)* |
 | **GPU / Grafis** | Integrated GPU (Intel UHD / AMD Vega) atau GTX 10-series *(fallback CPU `libx264` otomatis aktif)* | GPU dengan hardware encoder (**NVIDIA NVENC** GTX 1650/RTX+, **Intel QSV**, atau **AMD AMF**) |
 | **Penyimpanan** | Ruang kosong untuk aplikasi portable, model Whisper `small` (~500 MB unduhan pertama), dan hasil render | **15 GB+ SSD** *(untuk model Whisper lebih besar & file export)* |

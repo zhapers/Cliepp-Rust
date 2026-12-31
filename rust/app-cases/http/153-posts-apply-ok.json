@@ -1,0 +1,44 @@
+{
+  "name": "posts-apply-ok",
+  "method": "POST",
+  "path": "/api/projects/proj01/posts/apply",
+  "request_body": {},
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "id": "proj01",
+    "name": "Fixture",
+    "created": "2026-12-31T00:00:00",
+    "updated": "2026-12-31T12:25:44.654578+00:00",
+    "status": "ready",
+    "source": {
+      "path": "<CLIPX_HOME>/exports/source.mp4",
+      "width": 1920,
+      "height": 1080,
+      "duration": 10
+    },
+    "clips": [
+      {
+        "id": "clip01",
+        "start": 0,
+        "end": 5,
+        "hook": "",
+        "description": "",
+        "overlays": [
+          {
+            "id": "ovl001",
+            "kind": "image",
+            "path": "<CLIPX_HOME>/exports/overlay.png",
+            "start": 0,
+            "end": 5,
+            "x": 0.5,
+            "y": 0.5,
+            "w": 0.4
+          }
+        ]
+      }
+    ],
+    "renders": [],
+    "branding": {}
+  }
+}

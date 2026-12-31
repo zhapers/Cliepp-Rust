@@ -1,0 +1,11 @@
+{
+  "name": "clip-thumb-missing-source",
+  "method": "GET",
+  "path": "/media/proj01/clips/clip01/thumb.jpg",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "timeline media failed: [in#0 @ 0x5f5b4bce0bc0] Error opening input: No such file or directory\nError opening input file <CLIPX_HOME>/exports/source.mp4.\nError opening input files: No such file or directory\n"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "name": "template-clip-ok",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips/clip01/template",
+  "request_body": {
+    "id": "dual_split"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "clip": {
+      "id": "clip01",
+      "start": 0,
+      "end": 5,
+      "hook": "",
+      "description": "",
+      "overlays": [
+        {
+          "id": "ovl001",
+          "kind": "image",
+          "path": "<CLIPX_HOME>/exports/overlay.png",
+          "start": 0,
+          "end": 5,
+          "x": 0.5,
+          "y": 0.5,
+          "w": 0.4
+        }
+      ],
+      "crop": {
+        "mode": "split",
+        "keyframes": [],
+        "zoom": 1,
+        "y": 0.5,
+        "template": "dual_split",
+        "split": {
+          "ratio": 0.5,
+          "swap": false,
+          "a": {
+            "x": 0.7,
+            "y": 0,
+            "w": 0.3,
+            "h": 0.3
+          },
+          "b": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          }
+        }
+      },
+      "caption_anchor": {
+        "position": 0.7,
+        "derived": true,
+        "explicit": false
+      }
+    },
+    "caption_anchor": {
+      "position": 0.7,
+      "derived": true,
+      "explicit": false
+    }
+  }
+}

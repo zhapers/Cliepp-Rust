@@ -1,0 +1,11 @@
+{
+  "name": "render-thumb-missing",
+  "method": "GET",
+  "path": "/media/proj01/render-thumbs/nope.jpg",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid id"
+  }
+}

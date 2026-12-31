@@ -1,0 +1,11 @@
+{
+  "name": "delete-clip-ok",
+  "method": "DELETE",
+  "path": "/api/projects/proj01/clips/<clip2-id>",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true
+  }
+}

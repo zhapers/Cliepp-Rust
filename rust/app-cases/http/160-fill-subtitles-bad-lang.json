@@ -1,0 +1,13 @@
+{
+  "name": "fill-subtitles-bad-lang",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips/clip01/fill-subtitles",
+  "request_body": {
+    "lang": "xx"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Only the source language can be filled."
+  }
+}

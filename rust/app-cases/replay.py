@@ -68,6 +68,8 @@ def normalize(value):
             value = value.replace(MOCK_BASE, "<MOCK>")
         for placeholder, real in learned.items():
             value = value.replace(real, placeholder)
+        value = re.sub(r"-([0-9a-f]{8})\.(srt|ass)", r"-<rand>.\2", value)
+        value = re.sub(r"0x[0-9a-f]+", "0x<ptr>", value)
         return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?",
                       "<timestamp>", value)
     if isinstance(value, list):
@@ -90,9 +92,10 @@ def learn(case, body):
     if not isinstance(body, dict):
         return
     for placeholder, key in (("<skill-id>", None), ("<layout-preset-id>", None),
-                             ("<split-preset-id>", None), ("<job-id>", None)):
+                             ("<split-preset-id>", None), ("<job-id>", None),
+                             ("<clip-id>", None), ("<clip2-id>", None)):
         expected = json.dumps(case.get("body"))
-        if placeholder not in expected:
+        if placeholder not in expected or placeholder in learned:
             continue
         real = None
         if isinstance(body.get("item"), dict):

@@ -1,0 +1,13 @@
+{
+  "name": "import-file-missing",
+  "method": "POST",
+  "path": "/api/projects/file",
+  "request_body": {
+    "path": "/nonexistent/x.mp4"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "path must be an existing absolute file"
+  }
+}

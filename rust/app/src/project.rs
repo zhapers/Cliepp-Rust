@@ -1,6 +1,6 @@
 //! Padanan `clipx/project.py` sejauh wave 1: validasi pid, load/save
 //! atomic project.json, list_all, list_renders, delete, update, sweep.
-//! create/import bukan wave ini.
+//! create/import wave 7.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -306,6 +306,119 @@ impl SweepCounts {
         self.removed_dirs += dirs;
         self.freed_bytes += bytes;
         self.skipped += skipped;
+    }
+}
+
+/// Padanan `create` project.py: probe, metadata, owned = pindah file
+/// ke folder project, thumb 10% best-effort.
+pub fn create(
+    storage: &Storage,
+    source_path: &Path,
+    original: &str,
+    name: Option<&str>,
+    owned: bool,
+) -> Result<Value> {
+    let source_path = config::resolve_path(source_path);
+    if !source_path.is_file() {
+        return Err(Error::NotFound);
+    }
+    let info = crate::media::probe(&source_path)?;
+    let now = config::now_iso();
+    let pid = crate::pipeline::random_hex(6);
+    let stem = source_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut data = json!({
+        "id": pid,
+        "name": name.unwrap_or(&stem),
+        "created": now,
+        "updated": now,
+        "status": "new",
+        "error": "",
+        "source": {
+            "path": config::path_str(&source_path),
+            "original": original,
+            "duration": info.duration,
+            "width": info.width,
+            "height": info.height,
+            "owned": owned,
+        },
+        "language": "",
+        "languages": [],
+        "options": {},
+        "style": {"max_words": 1, "case": "as"},
+        "clips": [],
+        "renders": [],
+        "post_tags": [],
+        "post_source": [],
+    });
+    let directory = {
+        let _guard = lock();
+        let directory = project_dir(storage, &pid)?;
+        std::fs::create_dir_all(directory.parent().unwrap_or(&directory))
+            .map_err(|e| Error::io(&directory, &e))?;
+        std::fs::create_dir(&directory).map_err(|e| Error::io(&directory, &e))?;
+        let suffix = source_path
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()))
+            .unwrap_or_default();
+        let destination = directory.join(format!("source{suffix}"));
+        let outcome = (|| -> Result<()> {
+            if owned {
+                move_file(&source_path, &destination)?;
+                data["source"]["path"] =
+                    json!(config::path_str(&config::resolve_path(&destination)));
+            }
+            save_unlocked(storage, &mut data)?;
+            Ok(())
+        })();
+        if let Err(error) = outcome {
+            if owned && destination.exists() && !source_path.exists() {
+                let _ = move_file(&destination, &source_path);
+            }
+            let _ = std::fs::remove_dir_all(&directory);
+            return Err(error);
+        }
+        directory
+    };
+    // Thumb best-effort sama asli (timeout 30, gagal diam).
+    if let Ok(ffmpeg) = config::ffmpeg() {
+        let thumb = directory.join("thumb.jpg");
+        let args: Vec<std::ffi::OsString> = vec![
+            ffmpeg.into_os_string(),
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-y".into(),
+            "-ss".into(),
+            format!("{}", info.duration * 0.1).into(),
+            "-i".into(),
+            data["source"]["path"].as_str().unwrap_or("").into(),
+            "-frames:v".into(),
+            "1".into(),
+            "-vf".into(),
+            "scale=480:-1".into(),
+            thumb.clone().into_os_string(),
+        ];
+        let _ = crate::media::run_quiet(&args);
+    }
+    Ok(data)
+}
+
+fn move_file(from: &Path, to: &Path) -> Result<()> {
+    match std::fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            // Beda filesystem: copy stream + hapus sumber.
+            let mut source = std::fs::File::open(from).map_err(|e| Error::io(from, &e))?;
+            let mut dest = std::fs::File::create(to).map_err(|e| Error::io(to, &e))?;
+            std::io::copy(&mut source, &mut dest).map_err(|e| Error::io(to, &e))?;
+            dest.sync_all().map_err(|e| Error::io(to, &e))?;
+            drop(dest);
+            drop(source);
+            std::fs::remove_file(from).map_err(|e| Error::io(from, &e))
+        }
     }
 }
 

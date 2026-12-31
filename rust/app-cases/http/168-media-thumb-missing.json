@@ -1,0 +1,11 @@
+{
+  "name": "media-thumb-missing",
+  "method": "GET",
+  "path": "/media/proj01/thumb.jpg",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "thumbnail unavailable"
+  }
+}

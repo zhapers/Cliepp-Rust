@@ -1,0 +1,14 @@
+{
+  "name": "subtitles-srt-ok",
+  "method": "POST",
+  "path": "/api/projects/proj01/clips/clip01/subtitles",
+  "request_body": {
+    "fmt": "srt",
+    "lang": "id"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "path": "<CLIPX_HOME>/projects/proj01/renders/clip01-id-9435bcc1.srt"
+  }
+}

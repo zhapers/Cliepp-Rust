@@ -1,0 +1,337 @@
+[
+  {
+    "kind": "slugify",
+    "title": "Harga Naik! (2026)",
+    "limit": 60,
+    "expected": "harga-naik-2026"
+  },
+  {
+    "kind": "slugify",
+    "title": "Café Über Straße",
+    "limit": 60,
+    "expected": "cafe-uber-strae"
+  },
+  {
+    "kind": "slugify",
+    "title": "Привет мир",
+    "limit": 60,
+    "expected": ""
+  },
+  {
+    "kind": "slugify",
+    "title": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "limit": 60,
+    "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "kind": "slugify",
+    "title": "  --Judul__Baru--  ",
+    "limit": 60,
+    "expected": "judul-baru"
+  },
+  {
+    "kind": "slugify",
+    "title": "naïve façade señor",
+    "limit": 20,
+    "expected": "naive-facade-senor"
+  },
+  {
+    "kind": "slugify",
+    "title": "Æther Œuvre Łódź",
+    "limit": 60,
+    "expected": "ther-uvre-odz"
+  },
+  {
+    "kind": "slugify",
+    "title": "İstanbul ğüşöçı",
+    "limit": 60,
+    "expected": "istanbul-gusoc"
+  },
+  {
+    "kind": "slugify",
+    "title": "",
+    "limit": 60,
+    "expected": ""
+  },
+  {
+    "kind": "slugify",
+    "title": "ﬀ ﬁ ﬂ",
+    "limit": 60,
+    "expected": "ff-fi-fl"
+  },
+  {
+    "kind": "export_name",
+    "title": "Judul: Bagus? *2026*",
+    "format": "9:16",
+    "lang": "id",
+    "source_lang": "id",
+    "plain": false,
+    "expected": "Judul Bagus 2026"
+  },
+  {
+    "kind": "export_name",
+    "title": "CON",
+    "format": "1:1",
+    "lang": "",
+    "source_lang": "",
+    "plain": true,
+    "expected": "_CON 1x1 (plain)"
+  },
+  {
+    "kind": "export_name",
+    "title": "Café Über",
+    "format": "16:9",
+    "lang": "en",
+    "source_lang": "id",
+    "plain": false,
+    "expected": "Café Über 16x9 (en)"
+  },
+  {
+    "kind": "export_name",
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "format": "9:16",
+    "lang": "id",
+    "source_lang": "id",
+    "plain": false,
+    "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+    "kind": "export_name",
+    "title": "",
+    "format": "9:16",
+    "lang": "",
+    "source_lang": "",
+    "plain": false,
+    "expected": "clip"
+  },
+  {
+    "kind": "export_name",
+    "title": "aux.txt",
+    "format": "source",
+    "lang": "en",
+    "source_lang": "en",
+    "plain": true,
+    "expected": "_aux.txt (plain)"
+  },
+  {
+    "kind": "export_name",
+    "title": "COM¹",
+    "format": "1:1",
+    "lang": "",
+    "source_lang": "",
+    "plain": false,
+    "expected": "_COM¹ 1x1"
+  },
+  {
+    "kind": "snap",
+    "words": [
+      {
+        "w": "Halo",
+        "s": 1.0,
+        "e": 1.4
+      },
+      {
+        "w": "dunia.",
+        "s": 1.5,
+        "e": 2.0
+      },
+      {
+        "w": "Ini",
+        "s": 2.6,
+        "e": 2.9
+      },
+      {
+        "w": "contoh",
+        "s": 3.0,
+        "e": 3.6
+      },
+      {
+        "w": "baru",
+        "s": 4.4,
+        "e": 4.8
+      },
+      {
+        "w": "sekali.",
+        "s": 4.9,
+        "e": 5.5
+      },
+      {
+        "w": "Lanjut",
+        "s": 6.2,
+        "e": 6.6
+      },
+      {
+        "w": "lagi",
+        "s": 6.7,
+        "e": 7.2
+      }
+    ],
+    "start": 1.2,
+    "end": 5.2,
+    "min": 3,
+    "max": 10,
+    "expected": [
+      0.85,
+      5.65
+    ]
+  },
+  {
+    "kind": "snap",
+    "words": [
+      {
+        "w": "Halo",
+        "s": 1.0,
+        "e": 1.4
+      },
+      {
+        "w": "dunia.",
+        "s": 1.5,
+        "e": 2.0
+      },
+      {
+        "w": "Ini",
+        "s": 2.6,
+        "e": 2.9
+      },
+      {
+        "w": "contoh",
+        "s": 3.0,
+        "e": 3.6
+      },
+      {
+        "w": "baru",
+        "s": 4.4,
+        "e": 4.8
+      },
+      {
+        "w": "sekali.",
+        "s": 4.9,
+        "e": 5.5
+      },
+      {
+        "w": "Lanjut",
+        "s": 6.2,
+        "e": 6.6
+      },
+      {
+        "w": "lagi",
+        "s": 6.7,
+        "e": 7.2
+      }
+    ],
+    "start": 0.9,
+    "end": 7.0,
+    "min": 5,
+    "max": 6,
+    "expected": [
+      0.9,
+      7.0
+    ]
+  },
+  {
+    "kind": "snap",
+    "words": [
+      {
+        "w": "Halo",
+        "s": 1.0,
+        "e": 1.4
+      },
+      {
+        "w": "dunia.",
+        "s": 1.5,
+        "e": 2.0
+      },
+      {
+        "w": "Ini",
+        "s": 2.6,
+        "e": 2.9
+      },
+      {
+        "w": "contoh",
+        "s": 3.0,
+        "e": 3.6
+      },
+      {
+        "w": "baru",
+        "s": 4.4,
+        "e": 4.8
+      },
+      {
+        "w": "sekali.",
+        "s": 4.9,
+        "e": 5.5
+      },
+      {
+        "w": "Lanjut",
+        "s": 6.2,
+        "e": 6.6
+      },
+      {
+        "w": "lagi",
+        "s": 6.7,
+        "e": 7.2
+      }
+    ],
+    "start": 2.7,
+    "end": 4.6,
+    "min": 1,
+    "max": 10,
+    "expected": [
+      2.45,
+      5.65
+    ]
+  },
+  {
+    "kind": "snap",
+    "words": [
+      {
+        "w": "Halo",
+        "s": 1.0,
+        "e": 1.4
+      },
+      {
+        "w": "dunia.",
+        "s": 1.5,
+        "e": 2.0
+      },
+      {
+        "w": "Ini",
+        "s": 2.6,
+        "e": 2.9
+      },
+      {
+        "w": "contoh",
+        "s": 3.0,
+        "e": 3.6
+      },
+      {
+        "w": "baru",
+        "s": 4.4,
+        "e": 4.8
+      },
+      {
+        "w": "sekali.",
+        "s": 4.9,
+        "e": 5.5
+      },
+      {
+        "w": "Lanjut",
+        "s": 6.2,
+        "e": 6.6
+      },
+      {
+        "w": "lagi",
+        "s": 6.7,
+        "e": 7.2
+      }
+    ],
+    "start": 1.0,
+    "end": 5.5,
+    "min": 4.5,
+    "max": 4.6,
+    "expected": [
+      1.0,
+      5.5
+    ]
+  }
+]

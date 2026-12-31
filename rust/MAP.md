@@ -37,6 +37,7 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-021 wave 4 GGML: preset/VAD manual/custom lokal, CT2 ditolak
 - ADR-022 wave 5 visual: tier PP-HumanSeg/u2netp/MODNet, YuNet, ONNX kustom DWYOR + gerbang format
 - ADR-023 wave 6 render + u2netp dibuang: Low PP-HumanSeg default, Medium MODNet 320, High MODNet 512
+- ADR-024 wave 7 pipeline+web 89/96, BtbN hash ketemu tapi essentials tetap, baseline CPU x86-64-v3
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -55,7 +56,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004/021) | done 2026-12-31, 48/96 route |
 | 5 vision | face 692, background 227 | face, background (ort, ADR-005/022) | done 2026-12-31, 51/96 route |
 | 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | done 2026-12-31, 57/96 route |
-| 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | open |
+| 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | done 2026-12-31, 89/96 route |
 | 8 shell | desktop 319, updater 551, cli 220 penuh | Tauri shell, updater, doctor/run penuh, portable+CI | open |
 
 Catatan dependensi: captions->vfx dan vfx->reframe->captions sirkular;
@@ -287,3 +288,44 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   119.467.219 B, tradeoff BtbN shared perlu keputusan Sul.
 - UI minimal tercatat EN+ID: kartu tier Low default/Medium
   MODNet menengah/High MODNet penuh (index/views/editor/i18n).
+
+## Cakupan wave 7 (terukur 2026-12-31)
+- Route ter-wire penuh 89/96 (+static), fallback 7/96 = 7,3%.
+  Baru penuh 32: import file/upload/url, branding project+media
+  (3), posts apply, analyze+url-analyze, add/patch/delete/duplicate
+  clip (4), template clip+project (2), fill-subtitles, hook, track,
+  speakers, translate, typos, subtitles, render, transcript SRT,
+  delete render, media source/thumb/clip-thumb/render-thumb/strip/
+  wave/rendered (7). Sisa 501 wave 8 saja: `GET /api/updater`,
+  `POST /api/updater/settings|check|install|apply`,
+  `POST /api/dialog/open`, `POST /api/reveal`.
+- Modul baru pipeline.rs 1.757 baris; total Rust 38.473 baris.
+  Jobs queue: 2 worker FIFO (main+track), antre maks 100/queue,
+  finished TTL 1 jam + 50 terakhir, cancel + graceful shutdown.
+  Dep baru 1: http-body (stream media/upload).
+- E2E nyata VM (evidence luar repo Cliepp-Rust-wave7-evidence/):
+  source sintetis 1280x720 12 dtk 4.637.374 B -> import file ->
+  SRT id -> analyze mock LLM lokal (key palsu, has_key+hint 0000)
+  -> clip 0,85-8,65 -> render 9:16 caption+reframe 1080x1920
+  7,833 dtk 7.643.593 B h264+aac, frame-out.png. Route
+  subtitles srt/ass, hook, translate en, typos, speakers, track
+  YuNet, template, upload multipart, media semua hidup di E2E.
+- Differential pipeline fixture app-cases/pipeline-differential.json
+  21/21 (slugify 10, export_name 7, snap_edges 4) lawan Python asli.
+- Rekaman HTTP 177 kasus (baru 148-177 dari server asli venv, home
+  kosong tanpa key). Replay Rust 167/177, baru 27/30. Gagal baru 3:
+  wave asli 500 crash Linux vs Rust 200, detail stderr ffmpeg beda,
+  pesan hook-no-key sengaja beda (ADR-014). Sisa lama 7: 4 asli
+  crash Linux, 1 updater wave 8, 2 body 422 lama.
+- BtbN (ADR-024): hash resmi ketemu tag autobuild-2026-12-30-12-43,
+  win64 gpl-shared 94.266.003 B SHA-256 e1f910f2...; kelengkapan
+  Linux setara filter 72/72 encoder 9/9 muxer 10/10 decoder 8/8;
+  render bukti BtbN 1080x1920 7,833 dtk 7.811.797 B. Subset kirim
+  compressed 80.129.118 B > essentials 77.727.469 B, jadi packaging
+  tetap essentials; keputusan akhir Sul sebelum rilis.
+- Baseline CPU x86-64-v3 diterima Sul, dicatat README EN/ID +
+  packaging/release-notes-draft.md.
+- cargo test 106/106 (+3 ignored spike), clippy -D warnings + fmt
+  bersih. RSS render 10x: 20.060 KB awal -> 48.468 run1 -> plateau
+  48.520-48.588 KB run2-10. Obligations uncovered 1.131, blocker
+  lift 1.137 (route matched tool 32/96), 0 waived/attested/bound.
