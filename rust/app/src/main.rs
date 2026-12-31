@@ -65,7 +65,7 @@ use serde_json::{json, Map, Value};
 use config::Error;
 use storage::Storage;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.9, sama __version__ asli
+const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.10, sama __version__ asli
 const GIT_HASH: &str = env!("CLIEPP_GIT_HASH");
 
 // Help teks asli persis (rekaman rust/app-cases/cli/), jangan regenerate.
@@ -716,6 +716,8 @@ fn cmd_app(args: &[String]) -> u8 {
         return code;
     }
     gpu::start_detection();
+    // Best-effort: bersihkan sisa updater yatim dari crash/proses lama.
+    let _ = updater::sweep_updates(&Storage::from_env());
     let port: u16 = std::env::var("CLIEPP_PORT")
         .ok()
         .and_then(|value| value.parse().ok())

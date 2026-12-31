@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::{self, Error, Result};
 use crate::credentials;
-use crate::storage::Storage;
+use crate::storage::{file_name, read_dir_paths, Storage};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const PREFS_FILE: &str = "updater.json";
@@ -294,6 +294,51 @@ fn read_staged(storage: &Storage) -> Option<Value> {
     let version = data.get("version").and_then(Value::as_str)?;
     let source = PathBuf::from(data.get("source_dir").and_then(Value::as_str)?);
     (staged_valid(&source) && is_newer(version, VERSION)).then_some(data)
+}
+
+/// Hapus sisa update yatim (versi lama, stage parsial, arsip stale).
+/// `staged.json` aktif dan versi yang diacunya tidak disentuh; tanpa
+/// staged aktif, `staged.json` ikut dibuang.
+pub fn sweep_updates(storage: &Storage) -> Vec<String> {
+    // Tanpa create_dir_all: hitung path persis, batal kalau folder belum ada.
+    let dir = if storage.config_dir() != config::default_app_dir() {
+        storage.config_dir().join("updates")
+    } else {
+        storage.temp_dir().join("updates")
+    };
+    if !dir.is_dir() {
+        return Vec::new();
+    }
+    let active = read_staged(storage)
+        .and_then(|s| s.get("version").and_then(Value::as_str).map(str::to_string));
+    let mut removed = Vec::new();
+    for path in read_dir_paths(&dir) {
+        let name = file_name(&path);
+        let version = name
+            .strip_prefix("Cliepp-")
+            .and_then(|rest| rest.strip_suffix(".zip.part"))
+            .or_else(|| {
+                name.strip_prefix("Cliepp-")
+                    .and_then(|rest| rest.strip_suffix(".zip"))
+            })
+            .or_else(|| name.strip_prefix("stage-"));
+        let stale = match version {
+            Some(version) => active.as_deref() != Some(version),
+            None => (name == "apply-error.txt" || name == STAGED_FILE) && active.is_none(),
+        };
+        if !stale {
+            continue;
+        }
+        let gone = if path.is_dir() {
+            std::fs::remove_dir_all(&path).is_ok()
+        } else {
+            std::fs::remove_file(&path).is_ok()
+        };
+        if gone {
+            removed.push(name);
+        }
+    }
+    removed
 }
 
 pub fn status(storage: &Storage) -> Value {
@@ -747,6 +792,7 @@ pub fn download_update(
     }
     let dir = updates_dir(storage)?;
     let _ = std::fs::remove_file(dir.join("apply-error.txt"));
+    let _ = sweep_updates(storage);
     let zip_part = dir.join(format!("Cliepp-{version}.zip.part"));
     let zip_path = dir.join(format!("Cliepp-{version}.zip"));
     let stage_dir = dir.join(format!("stage-{version}"));
@@ -838,9 +884,12 @@ pub fn download_update(
         std::fs::remove_dir_all(&stage_dir).map_err(|e| Error::io(&stage_dir, &e))?;
     }
     std::fs::create_dir_all(&stage_dir).map_err(|e| Error::io(&stage_dir, &e))?;
-    let extract = extract_zip(&zip_path, &stage_dir, cancel, emit, &version);
+    let extract_zip = extract_zip(&zip_path, &stage_dir, cancel, emit, &version);
     let _ = std::fs::remove_file(&zip_path);
-    extract?;
+    if let Err(e) = extract_zip {
+        let _ = std::fs::remove_dir_all(&stage_dir);
+        return Err(e);
+    }
     let Some(source) = find_staged_source(&config::resolve_path(&stage_dir), 3) else {
         let _ = std::fs::remove_dir_all(&stage_dir);
         return Err(Error::Runtime(
@@ -857,6 +906,8 @@ pub fn download_update(
             "staged_at": config::now_iso(),
         }),
     )?;
+    // Versi lama yang tadi aktif sudah digantikan staged.json baru.
+    let _ = sweep_updates(storage);
     if let Some(cached) = LAST_CHECK
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -963,6 +1014,7 @@ fn apply_windows(
          if ($ok) {{\n\
          Remove-Item -LiteralPath {staged_file} -Force -ErrorAction SilentlyContinue\n\
          Remove-Item -LiteralPath {stage} -Recurse -Force -ErrorAction SilentlyContinue\n\
+         Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue\n\
          }} else {{\n\
          if (-not $errMsg) {{ $errMsg = 'Pembaruan gagal disalin.' }}\n\
          [IO.File]::WriteAllText($errFile, $errMsg, [System.Text.UTF8Encoding]::new($false))\n\
@@ -1090,6 +1142,51 @@ mod tests {
         assert_eq!(public["has_token"], true);
         let prefs = std::fs::read_to_string(dir.join("updater.json")).unwrap();
         assert!(!prefs.contains("ghp_"), "plaintext tersisa: {prefs}");
+    }
+
+    #[test]
+    fn sweep_buang_yatim_simpan_aktif() {
+        let dir = config::temp_dir("updater-sweep");
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Storage::at(dir.clone());
+        let updates = dir.join("updates");
+        let stage_active = updates.join("stage-9.9.9");
+        std::fs::create_dir_all(stage_active.join("static")).unwrap();
+        std::fs::write(stage_active.join("Cliepp.exe"), b"exe").unwrap();
+        std::fs::write(stage_active.join("static").join("index.html"), b"idx").unwrap();
+        config::write_json_atomic(
+            &updates.join(STAGED_FILE),
+            &json!({"version": "9.9.9", "source_dir": config::path_str(&stage_active)}),
+        )
+        .unwrap();
+        let stale_stage = updates.join("stage-1.0.0");
+        std::fs::create_dir_all(&stale_stage).unwrap();
+        for name in [
+            "Cliepp-1.0.0.zip",
+            "Cliepp-1.0.0.zip.part",
+            "Cliepp-9.9.9.zip",
+            "apply-error.txt",
+            "apply.log",
+        ] {
+            std::fs::write(updates.join(name), b"x").unwrap();
+        }
+        let removed = sweep_updates(&storage);
+        assert!(!stale_stage.exists());
+        assert!(!updates.join("Cliepp-1.0.0.zip").exists());
+        assert!(!updates.join("Cliepp-1.0.0.zip.part").exists());
+        assert!(updates.join("Cliepp-9.9.9.zip").is_file());
+        assert!(updates.join(STAGED_FILE).is_file());
+        assert!(updates.join("apply-error.txt").is_file());
+        assert!(updates.join("apply.log").is_file());
+        assert_eq!(removed.len(), 3);
+        // Tanpa staged aktif: apply-error ikut dibuang.
+        std::fs::remove_file(updates.join(STAGED_FILE)).unwrap();
+        let removed = sweep_updates(&storage);
+        assert!(removed.contains(&"apply-error.txt".to_string()));
+        assert!(removed.contains(&"stage-9.9.9".to_string()));
+        assert!(removed.contains(&STAGED_FILE.to_string()));
+        assert!(!stage_active.exists());
+        assert!(!updates.join(STAGED_FILE).exists());
     }
 
     #[test]
