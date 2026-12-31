@@ -1,0 +1,13 @@
+{
+  "name": "dialog-headless",
+  "method": "POST",
+  "path": "/api/dialog/open",
+  "request_body": {
+    "kind": "video"
+  },
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "desktop dialog unavailable"
+  }
+}

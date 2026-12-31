@@ -50,3 +50,10 @@
   Rust 138/147, baru 10/10; sisa 9 lama. Fixture replay project
   proj01 di-seed sebelum kasus 138. `render-differential.json`:
   37 kasus Python asli filtergraph/export/gpu/vfx, unit test.
+
+- Wave 8 (2026-12-31): kasus HTTP 178-185 expected Rust
+  (updater settings/apply, dialog headless/kind invalid, reveal,
+  shell token) + 016 repo default zhapers/Cliepp-Rust intentional
+  ADR-025. Replay 176/185, baru 8/8; sisa 9 lama dikenal.
+  `cli-replay.py` baru: 10/10 persis, doctor + bad-segment
+  dikecualikan tercatat (pesan sama, tanpa crash/traceback asli).

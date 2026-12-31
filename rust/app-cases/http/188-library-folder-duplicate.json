@@ -1,0 +1,13 @@
+{
+  "name": "library-folder-duplicate",
+  "method": "POST",
+  "path": "/api/library/folders",
+  "request_body": {
+    "name": "boss"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "folder already exists: boss"
+  }
+}

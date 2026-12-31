@@ -1,0 +1,13 @@
+{
+  "name": "library-folder-delete",
+  "method": "DELETE",
+  "path": "/api/library/folders/<folder-id>",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true,
+    "id": "<folder-id>",
+    "unassigned": 1
+  }
+}

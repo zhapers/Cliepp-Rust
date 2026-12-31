@@ -1,0 +1,82 @@
+{
+  "name": "library-search-fixture",
+  "method": "GET",
+  "path": "/api/library/search?q=Fixture",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "projects": [
+      {
+        "id": "proj01",
+        "name": "Fixture",
+        "created": "<timestamp>",
+        "updated": "<timestamp>",
+        "status": "ready",
+        "duration": 10,
+        "clip_count": 2,
+        "render_count": 0,
+        "thumb": "/media/proj01/thumb.jpg",
+        "folder_id": "<folder-id>",
+        "favorite": false,
+        "trashed_at": null,
+        "matched_in": [
+          "name"
+        ],
+        "transcript_matches": []
+      }
+    ],
+    "clips": [
+      {
+        "id": "clip01",
+        "project_id": "proj01",
+        "project_name": "Fixture",
+        "title": "",
+        "hook": "",
+        "description": "",
+        "start": 0,
+        "end": 5,
+        "duration": 5,
+        "score": 0,
+        "selected": false,
+        "thumb": "/media/proj01/clips/clip01/thumb.jpg",
+        "folder_id": null,
+        "effective_folder_id": "<folder-id>",
+        "favorite": true,
+        "trashed_at": null,
+        "project_trashed": false,
+        "matched_in": [
+          "project_name"
+        ],
+        "transcript_matches": []
+      },
+      {
+        "id": "<clip-id>",
+        "project_id": "proj01",
+        "project_name": "Fixture",
+        "title": "Diganti",
+        "hook": "",
+        "description": "",
+        "start": 1,
+        "end": 4,
+        "duration": 3,
+        "score": 0,
+        "selected": false,
+        "thumb": "/media/proj01/clips/<clip-id>/thumb.jpg",
+        "folder_id": null,
+        "effective_folder_id": "<folder-id>",
+        "favorite": false,
+        "trashed_at": null,
+        "project_trashed": false,
+        "matched_in": [
+          "project_name"
+        ],
+        "transcript_matches": []
+      }
+    ],
+    "total_projects": 1,
+    "total_clips": 2,
+    "offset": 0,
+    "limit": 50
+  }
+}

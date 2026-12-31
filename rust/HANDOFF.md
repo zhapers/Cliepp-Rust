@@ -1,75 +1,80 @@
-# Handoff wave 7 -> wave 8 (2026-12-31)
+# Handoff wave 10 checkpoint terakhir (2027-01-01)
 
-Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..024),
+Baca dulu: AGENTS.md root, rust/MAP.md, DECISIONS.md (ADR-001..028),
 ROUTES.md. Skill: rust-app-development wajib pertama, rust-anything,
-ponytail, caveman. Taste/Impeccable tidak (UI utuh wave 7).
+ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
 
 ## Posisi
-- Wave 7 checkpoint, belum commit/push koordinator; parent publish
-  sesudah secret scan. Repo publik zhapers/Cliepp-Rust.
-- Route penuh 89/96, fallback 7/96 = 7,3%. Sisa 501 wave 8 saja:
-  `GET /api/updater`, `POST /api/updater/settings`,
-  `POST /api/updater/check`, `POST /api/updater/install`,
-  `POST /api/updater/apply`, `POST /api/dialog/open`,
-  `POST /api/reveal`. Route tambahan luar inventaris:
-  POST /api/models/select, /api/models/custom,
-  /api/models/{id}/delete.
-- Replay HTTP 167/177 persis (baru wave 7 148-177: 27/30; gagal
-  baru: wave asli 500 crash Linux, detail stderr ffmpeg beda,
-  pesan hook-no-key sengaja beda ADR-014; sisa lama 7: 4 asli crash
-  Linux, 1 updater wave 8, 2 body 422 lama).
-  Differential pipeline 21/21 app-cases/pipeline-differential.json.
-- cargo test 106/106 (+3 ignored spike), clippy -D warnings + fmt
-  bersih. Linux saja; Windows via Actions + PC Sul. Rust total
-  38.473 baris; modul baru pipeline 1.757, main 8.230.
-- E2E VM: import file -> SRT -> analyze mock LLM lokal (key palsu)
-  -> clip 0,85-8,65 -> render 9:16 1080x1920 7,833 dtk
-  7.643.593 B h264+aac caption+reframe, frame evidence luar repo
-  Cliepp-Rust-wave7-evidence/ (frame-out.png, out-9x16.mp4, e2e.log).
-  RSS render 10x plateau 48.520-48.588 KB run2-10.
-- Jobs queue: 2 worker FIFO main+track, antre maks 100/queue (429),
-  finished TTL 1 jam + 50 terakhir, cancel AtomicBool, graceful
-  shutdown cancel_all. Upload multipart streaming manual, media
-  file streaming + Range.
-- ADR-024 BtbN: hash resmi ketemu (tag autobuild-2026-12-30-12-43,
-  win64 gpl-shared 94.266.003 B, SHA-256 e1f910f2...), kelengkapan
-  filter 72/72 encoder 9/9 muxer 10/10, render bukti Linux setara
-  jalan; subset kirim compressed 80.129.118 B > essentials
-  77.727.469 B, packaging tetap essentials gyan.dev pin hash +
-  lisensi GPL. Keputusan akhir Sul sebelum rilis.
-- Baseline CPU x86-64-v3 diterima Sul: README EN/ID +
-  packaging/release-notes-draft.md (CPU 2013+/Haswell/Ryzen, CPU
-  tua bisa crash fitur AI).
-- Obligations uncovered 1.131, blocker lift 1.137 (route matched
-  tool 32/96), 0 waived/attested/bound.
-- Workflow+gitleaks belum aktif (Sul masukkan .github/workflows/ +
-  Secret scanning/Push protection di GitHub).
+- **Wave 10 instant clip SELESAI kode; publish rilis tetap
+  DITAHAN.** Jangan tag/release sebelum Sul bilang + CI Windows +
+  tes PC lolos. Distribusi installer NSIS saja (ADR-026).
+  Instant clip opt-in default mati, buffer 60 detik, F8, tray/
+  autostart opt-in eksplisit (ADR-028); capture Windows belum
+  terbukti, spike di research/instant-clip.md.
+- Wave 9: library folder manual/favorit/sampah/search nama+judul+
+  kata transkrip, transkrip kanan pilih kata tandai-dulu (PUT draft
+  cut-ranges) lalu terapkan (POST apply, undo sesi PATCH cuts lama),
+  timeline video/caption/waveform (`GET /api/projects/{pid}/waveform`).
+  Frontend `static/wave9.js`+`wave9.css` kontrak persis backend
+  aditif (`ROUTES.md`); fallback lokal hanya bila backend gagal,
+  status UI jujur. Folder manual tanpa sortir otomatis (ADR-027).
+- Route penuh 96/96, fallback 0/96 (+ `/api/_shell/window` token +
+  route aditif wave 9). Replay HTTP 176/185 (baru 178-185 8/8; sisa
+  9 lama: 5 asli crash Linux, 2 body 422, 1 stderr ffmpeg, 1 pesan
+  hook ADR-014). CLI replay 10/10 persis, 2 dikecualikan tercatat.
+- Shell Tauri 2 satu exe, updater repo zhapers/Cliepp-Rust token
+  enkripsi ganda, CLI doctor/run penuh + --json, `app --headless`.
+- Packaging: installer NSIS SAJA (ADR-026, portable dibatalkan
+  Sul) di salinan `packaging/windows-installer.yml` (BELUM aktif;
+  Sul masukkan ke `.github/workflows/` sendiri, jangan klaim CI
+  jalan) + update-manifest.json + label versi+hash artifact.
+  Zip Cliepp-windows-update.zip = payload update internal updater,
+  bukan distribusi. Ukuran installer baru terbukti CI pertama.
+- Obligations uncovered 1.129, blocker lift 1.135 (route matched
+  tool 34/96), 0 waived/attested/bound.
+- Secret scan: lihat laporan checkpoint (file + temuan fake
+  allowlist saja).
 
 ## Gap jujur
-- Shell Tauri + updater + dialog/reveal + CLI penuh belum (wave 8).
-  pipeline `run` sudah diport, belum di-wire `cmd_run`.
-- ort link statis download-binaries belum terkompilasi Windows;
-  CDN pyke 403 dari VM, dev VM ORT dinamis resmi Microsoft 1.31.0
-  lokal via ORT_LIB_PATH + ORT_PREFER_DYNAMIC_LINK=1 +
-  LD_LIBRARY_PATH. Cargo.toml tetap download-binaries CI.
-- DPAPI/font cfg(windows), whisper Windows CMake/libclang belum
-  terbukti CI/PC Sul. Exe unsigned, SmartScreen More info -> Run
-  anyway. WebView2 komponen sistem dinyatakan jujur.
-- MODNet URL Xenova/modnet HuggingFace (bobot ZHKKKe Apache-2.0)
-  hash terpin; PP-HumanSeg + YuNet opencv_zoo resmi. Kustom
-  segmenter asumsi normalisasi [-1,1]; kustom face YuNet-style.
-- slugify aproksimasi NFKD Latin umum (differential 21/21), aksara
-  di luar peta dibuang sama encode ascii ignore untuk yang diuji.
-- Cancel process tree: pipeline/ffmpeg/yt-dlp poll cancel + kill
-  child langsung; tree cucu (yt-dlp -> ffmpeg merge) belum diaudit
-  tuntas di Windows.
+- Windows/Tauri/NSIS/DPAPI/ort statis belum terbukti: frameless
+  snap/shadow, drag highlight DPI + drop path, start_dragging via
+  HTTP, dialog filter (video/sfx kehilangan "All files"), updater
+  apply robocopy, installer NSIS, WebView2 absen, instance kedua,
+  ffmpeg mati saat exe di-kill, whisper CMake/libclang CI, CDN
+  pyke ort di CI. Semua baru terbukti CI pertama + PC Sul.
+- Data installer `%LOCALAPPDATA%\clipx` (folder lama Python).
+  Exe unsigned, SmartScreen More info -> Run anyway.
+- ffmpeg essentials tetap (ADR-024, keputusan Sul). Baseline CPU x86-64-v3 diterima, dicatat README/release
+  notes. u2netp dibuang; tier Low PP-HumanSeg default/Medium
+  MODNet 320/High 512; kustom DWYOR gerbang format.
+- Cancel process tree cucu (yt-dlp -> ffmpeg merge) belum diaudit
+  tuntas di Windows; Job Object jaring pengaman exit/crash.
 
-## Wave 8 berikutnya (shell+updater+CLI)
-- Tauri shell (WebView2), updater 5 route, dialog/open, reveal,
-  CLI doctor/run penuh + --json, portable+CI aktif (Sul masukkan
-  workflow), installer NSIS terpisah sesudah portable terbukti.
-- Jaga: paritas frontend, enkripsi ganda tanpa pengecualian
-  localhost, portable sungguhan, RSS plateau, secret scan,
-  obligations 0 waive, 501 jujur menuju nol, error+path,
-  atomic write.
+## Langkah Sul berikutnya (persis)
+1. Putuskan publish sesudah CI Windows + spike instant clip PC
+   lolos; publish tetap ditahan sampai Sul bilang.
+2. Masukkan `packaging/windows-installer.yml` ke
+   `.github/workflows/windows-installer.yml` lewat browser GitHub;
+   aktifkan Secret scanning + Push protection.
+3. Push main -> Actions build -> unduh artifact installer
+   (label hash cocok commit).
+4. Tes PC Windows: install -> buka app -> label versi di
+   /api/config + header, import video copy, render, dialog, drop
+   file, updater check, tutup app (proses anak mati), shortcut/
+   autostart default mati, uninstall tanya data.
+5. Lolos + Sul bilang publish -> baru tag `v*` untuk Release.
 Checkpoint lagi, secret scan sebelum publish.
+
+## Wave 10 instant clip (2027-01-01)
+- Selesai kode: `instant.rs`, route `/api/instant/status|settings|start|stop|save`,
+  UI `static/wave10.js/css` panel setting + indikator REC selalu terlihat.
+- Default mati; buffer 60 dtk, F8, tray/autostart opt-in eksplisit.
+  Capture Windows ffmpeg ddagrab segment 2 dtk, encoder auto
+  nvenc/qsv/amf/libx264, ring cap durasi+byte, save ke library.
+- Bukti VM synthetic: buffered 6,0 dtk/3 segmen, dropped 1 saat cap
+  6 dtk, save MP4 6,048 dtk h264+aac 2.920.617 B masuk library.
+  cargo test 125/125, clippy/fmt bersih, replay 189/199 (index bytes
+  berubah wave10, sisa gagal lama).
+- Gap: audio sistem/mic belum ter-wire; Windows ddagrab/hotkey/
+  tray/autostart/GPU encode belum terbukti. Spike persis di
+  `rust/research/instant-clip.md`. Publish tetap DITAHAN.

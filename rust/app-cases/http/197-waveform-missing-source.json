@@ -1,0 +1,11 @@
+{
+  "name": "waveform-missing-source",
+  "method": "GET",
+  "path": "/api/projects/proj01/waveform?n=100",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "source file not found: <CLIPX_HOME>/exports/source.mp4"
+  }
+}

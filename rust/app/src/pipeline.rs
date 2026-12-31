@@ -1188,7 +1188,10 @@ fn render_inner(
                     container,
                     export: Some(export_value),
                     transform: crop.get("transform"),
-                    cuts: None,
+                    // Wave 9: cuts terapan (termasuk hasil apply
+                    // cut-ranges draft) diteruskan eksplisit; draft
+                    // yang belum diterapkan tidak ikut render.
+                    cuts: clip.get("cuts"),
                     overlays: clip.get("overlays"),
                     on_progress: Some(&progress),
                     face_model: face_model.as_deref(),
@@ -1213,6 +1216,7 @@ fn render_inner(
                 "duration": duration,
                 "container": container,
                 "export": export_value,
+                "cuts": clip.get("cuts").cloned().unwrap_or_else(|| json!([])),
             });
             let mut previous_export = String::new();
             {

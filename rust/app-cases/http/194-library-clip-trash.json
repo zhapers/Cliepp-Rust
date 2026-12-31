@@ -1,0 +1,16 @@
+{
+  "name": "library-clip-trash",
+  "method": "POST",
+  "path": "/api/library/projects/proj01/clips/clip01/trash",
+  "request_body": {},
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true,
+    "project_id": "proj01",
+    "clip_id": "clip01",
+    "folder_id": null,
+    "favorite": true,
+    "trashed_at": "<timestamp>"
+  }
+}

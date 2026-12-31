@@ -1,6 +1,6 @@
 //! Padanan `clipx/fetch.py`: unduh satu video HTTP(S) ke folder impor.
 //! Asli memakai library yt_dlp in-process; Rust memanggil binary
-//! eksternal `yt-dlp` subprocess (ADR-006, dibundel portable di
+//! eksternal `yt-dlp` subprocess (ADR-006, dibundel installer di
 //! `tools/yt-dlp.exe`, pin versi+SHA-256 di packaging). Opsi sama:
 //! format `bv*[height<=1080]+ba/b[height<=1080]`, merge mp4,
 //! noplaylist, socket_timeout 30, cookiefile opsional, progress
@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use crate::config::{self, Error, Result};
 
 /// Temukan binary yt-dlp: env `YT_DLP` -> `tools/` samping exe
-/// (layout portable) -> samping exe -> PATH.
+/// (layout terpasang) -> samping exe -> PATH.
 pub fn find_yt_dlp() -> Option<PathBuf> {
     if let Ok(env) = std::env::var("YT_DLP") {
         let path = PathBuf::from(&env);

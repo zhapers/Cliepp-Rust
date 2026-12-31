@@ -106,3 +106,53 @@ Semua route di belakang `_local_only`: host harus 127.0.0.1/localhost/[::1] dan 
 | 96 | POST | `/api/reveal` | `reveal` :2194 | project |
 
 Total: 96 route. Per method: DELETE 6, GET 33, PATCH 3, POST 47, PUT 7.
+
+## Route aditif wave 9 (backend library/cut-ranges/waveform)
+
+Di luar inventaris 96 route asli; API lama tidak berubah. Folder manual
+saja (tanpa sortir otomatis). Definisi folder di `<config>/library.json`
+(atomic, maks 200, nama 1..80 unik case-insensitive); metadata
+`folder_id`/`favorite`/`trashed_at`/`cut_ranges_draft` di `project.json`.
+Sampah = tanda `trashed_at`, bukan hapus; render project/clip sampah
+ditolak 400 sampai dipulihkan. Hapus folder melepas assignment, tidak
+menghapus project/clip.
+
+| Method | Path | Keterangan |
+|---|---|---|
+| GET | `/api/library/folders` | `{folders:[{id,name,created,updated,project_count,clip_count}]}` hitungan aktif (non-sampah), clip memakai folder efektif |
+| POST | `/api/library/folders` | `{name}` -> 201 `{folder}`; nama duplikat 400 |
+| PATCH | `/api/library/folders/{fid}` | `{name}` rename -> `{folder}`; absen 404 |
+| DELETE | `/api/library/folders/{fid}` | -> `{ok,id,unassigned}` |
+| GET | `/api/library/search` | `?q=&folder_id=&favorite=0\|1&trashed=0\|1\|all&sort=recent\|name&limit=1..200&offset=` -> `{projects,clips,total_projects,total_clips,offset,limit}`; q cocok nama project, judul/hook/deskripsi clip, kata transkrip (`matched_in`, `transcript_matches` maks 5); limit/offset per koleksi; default sampah dikecualikan |
+| PUT | `/api/library/projects/{pid}/folder` | `{folder_id: id\|null}` |
+| POST | `/api/library/projects/{pid}/favorite` | body opsional `{favorite: bool}`; kosong = toggle |
+| POST | `/api/library/projects/{pid}/trash` | body opsional `{trashed: bool}`; kosong = true |
+| POST | `/api/library/projects/{pid}/restore` | `trashed_at=null` |
+| PUT | `/api/library/projects/{pid}/clips/{cid}/folder` | `{folder_id: id\|null}`; folder efektif clip = folder clip else folder project |
+| POST | `/api/library/projects/{pid}/clips/{cid}/favorite` | sama project |
+| POST | `/api/library/projects/{pid}/clips/{cid}/trash` | sama project |
+| POST | `/api/library/projects/{pid}/clips/{cid}/restore` | sama project |
+| GET | `/api/projects/{pid}/clips/{cid}/cut-ranges` | `{draft:[{start,end}],cuts:[[s,e]],has_timeline,kept_seconds}` |
+| PUT | `/api/projects/{pid}/clips/{cid}/cut-ranges` | `{ranges:[[s,e]\|{start,end}]}` simpan draft saja (tandai dulu): urut+gabung celah <=0,05 dtk, maks input 500, di dalam clip; belum memengaruhi render |
+| DELETE | `/api/projects/{pid}/clips/{cid}/cut-ranges` | buang draft, `cuts` terapan utuh |
+| POST | `/api/projects/{pid}/clips/{cid}/cut-ranges/apply` | terapkan draft (atau `{ranges}` eksplisit) ke `clip.cuts`: gabung cuts lama, validasi render (maks 50, tiap >=0,1 dtk, sisa >=1 dtk), split di dalam potongan dibuang (`removed_splits`), draft dikosongkan; clip ber-timeline ditolak 400, draft dipertahankan |
+| GET | `/api/projects/{pid}/waveform` | `?n=50..4000&start=&end=` (default seluruh durasi) -> `{start,end,n,peaks,cached}`; cache file per project maks 8, kunci path+ukuran+mtime sumber+rentang+n |
+
+Render menghormati potongan terapan: pipeline meneruskan `clip.cuts`
+eksplisit ke `reframe::render_clip` (select video/audio + remap caption
+sudah ada), entry render mencatat `cuts`. Draft belum terapan tidak
+ikut render. Wave clip lama `GET /api/projects/{pid}/clips/{cid}/wave`
+tetap, kunci cache-nya kini ikut cap sumber.
+
+## Route aditif wave 10 (instant clip, ADR-028)
+
+Opt-in default mati; bukan service/daemon. Buffer default 60 detik,
+hotkey F8, tray/autostart hanya opt-in eksplisit.
+
+| Method | Path | Keterangan |
+|---|---|---|
+| GET | `/api/instant/status` | status + indikator + buffered/dropped + settings |
+| PUT | `/api/instant/settings` | patch settings (enabled/tray/autostart/hotkey/buffer/RAM/CPU cap) |
+| POST | `/api/instant/start` | mulai capture (hanya bila enabled) |
+| POST | `/api/instant/stop` | berhenti, child ffmpeg dimatikan |
+| POST | `/api/instant/save` | simpan buffer ke library sebagai project/clip |

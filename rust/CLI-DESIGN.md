@@ -30,3 +30,21 @@ JSON stdout (state/version/git/os/ffmpeg), `run --json` error sebagai
 {"state":"error","error":"..."} di stdout dengan stderr + exit code sama
 asli. Mode tanpa --json tidak berubah byte-nya. Command lain menyusul
 saat wired penuh (run pipeline, app shell).
+
+## Wave 8: CLI penuh (ADR-025)
+- `doctor` penuh: ffmpeg+versi, ffprobe, whisper/face/web/shell
+  built-in ok, yt-dlp path/missing, webview2 (Windows), llm
+  provider/model/key set-missing (tanpa nilai), clips, storage
+  summary. Exit 1 bila ada masalah. `--json` satu objek stdout,
+  kunci wave 1 dipertahankan + ffprobe/yt_dlp/webview2/llm/storage/
+  problems.
+- `run` penuh ke pipeline: semua flag asli (`--flag=value` juga),
+  header + printer progres sama cli.py, daftar clip + manifest.
+  `--json`: progres ke stderr, stdout satu objek done/error.
+  `--segment` invalid: pesan sama asli (`expected START-END, got
+  'abc'`), exit 1, TANPA traceback Python (beda tercatat).
+  Nilai int/float invalid: pesan argparse sama, exit 2.
+- `app` = shell Tauri desktop; `app --headless` aditif server saja
+  (dev/replay/CI). Tanpa argumen: exe terpasang = app
+  (double-click), dev = error argparse sama rekaman.
+- Skill agent: `rust/skills/cliepp/SKILL.md`. Tanpa MCP.

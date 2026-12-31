@@ -1,8 +1,9 @@
 # AGENTS.md — Cliepp-Rust
 
 Rewrite Rust dari `zhapers/Cliepp-Python` (referensi read-only, jangan
-diubah). Tauri 2 + axum localhost, frontend lama utuh, paritas fitur
-penuh, folder portable Windows. Status per wave: `rust/MAP.md` +
+diubah). Tauri 2 + axum localhost, frontend lama + redesign wave 9
+(`static/wave9.js`/`wave9.css`), paritas fitur penuh, installer NSIS
+Windows saja (ADR-026). Publish ditahan; instant clip wave 10 selesai kode (ADR-028), Windows belum terbukti. Status per wave: `rust/MAP.md` +
 `rust/HANDOFF.md`. Keputusan terkunci: `rust/DECISIONS.md` (ADR).
 
 ## Peta folder
@@ -24,14 +25,17 @@ Cliepp-Rust/
                             hook, posts, sfx, ai_meta, captions,
                             timeline, speakers, transcribe, face,
                             background, gpu, export, vfx, reframe,
-                            fetch, pipeline
+                            fetch, pipeline, shell, updater
+      tauri.conf.json       config shell (frontendDist ../../static)
+      icons/                icon.png/.ico sebagai .b64 (build.rs decode)
     app-cases/              rekaman perilaku asli: cli/, http/, replay.py
     research/               riset dependensi (whisper, ort, shell, font)
     obligations.py          hitung obligations rust-anything dari kasus
     MAP.md DECISIONS.md GLOSSARY.md ROUTES.md CLI-DESIGN.md
     HANDOFF.md obligations-source.toml
-  packaging/                windows-portable.yml (salinan workflow,
-                            BELUM aktif), decode-assets.py, hooks/,
+  packaging/                windows-installer.yml (salinan workflow,
+                            BELUM aktif), installer.nsi, THIRD-PARTY.md,
+                            decode-assets.py, hooks/,
                             release-notes-draft.md
 ```
 
@@ -47,7 +51,7 @@ TMPDIR=$HOME/workspace/.tmp-cargo cargo test --locked --manifest-path rust/app/C
 TMPDIR=$HOME/workspace/.tmp-cargo cargo clippy --all-targets --locked --manifest-path rust/app/Cargo.toml -- -D warnings
 cargo fmt --manifest-path rust/app/Cargo.toml --check
 # server dev (port bebas; CLIPX_HOME folder data sementara)
-CLIPX_HOME=/tmp/cliepp-home CLIEPP_PORT=38177 rust/app/target/debug/cliepp app
+CLIPX_HOME=/tmp/cliepp-home CLIEPP_PORT=38177 rust/app/target/debug/cliepp app --headless
 # replay kasus HTTP terekam lawan server yang jalan (home kosong baru)
 python3 rust/app-cases/replay.py http://127.0.0.1:38177 /tmp/cliepp-home
 # decode binary static .b64 ke lokasi asal
@@ -65,11 +69,15 @@ python3 rust/obligations.py
 ```
 
 Build Windows `.exe` + rilis = GitHub Actions `windows-latest`, bukan
-VM/laptop. Workflow salinan di `packaging/windows-portable.yml` belum
+VM/laptop. Workflow salinan di `packaging/windows-installer.yml` belum
 aktif: Muse GitHub App tidak bisa push `.github/workflows/*` (403);
 Sul memasukkannya lewat browser. Jangan klaim CI jalan sebelum itu.
-Push `main` = artifact zip portable; tag `v*` = Release; installer
-NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
+Push `main` = artifact installer NSIS saja;
+tag `v*` = Release. **Publish rilis tetap DITAHAN** sesudah redesign
+wave 9 selesai (ADR-027): jangan tag/release sebelum Sul bilang +
+CI Windows + tes PC lolos. Instant clip wave 10: buffer 60 detik, hotkey F8,
+tray/autostart opt-in default mati, indikator selalu terlihat. Frontend `static/`
+terpisah di samping exe, termasuk `wave9.js`/`wave9.css` redesign.
 
 ## Aturan keras
 
@@ -80,15 +88,14 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   (ADR-014): XChaCha20-Poly1305 + data key dibungkus DPAPI user scope
   di Windows. Tidak ada fallback plaintext, `.env` tidak menyimpan key.
   API/log hanya `has_key` + hint 4 terakhir.
-- **Portable sungguhan** (ADR-015): `portable.txt` di samping exe =
-  semua data di `.\data`, dilarang menulis di luar folder (registry,
-  AppData, shortcut, service, scheduled task, autostart bentuk apa
-  pun, daemon tertinggal). App ditutup = semua proses anak mati.
-  Hapus folder = bersih total. WebView2 Runtime komponen sistem
-  Microsoft, dinyatakan jujur, tidak diinstall diam-diam.
-- **Installer beda jelas** (ADR-015): Program Files, shortcut opsional,
-  uninstaller resmi, data di `%LOCALAPPDATA%\Cliepp`; autostart hanya
-  bila user centang eksplisit (default tidak), uninstaller menghapusnya.
+- **Installer saja, portable dibatalkan** (ADR-026, keputusan Sul):
+  distribusi hanya installer NSIS, Program Files, shortcut opsional,
+  uninstaller resmi, data di `%LOCALAPPDATA%\clipx` (folder lama
+  Python); autostart hanya bila user centang eksplisit (default
+  tidak), uninstaller menghapusnya, tanpa service. App ditutup =
+  semua proses anak mati. WebView2 Runtime komponen sistem
+  Microsoft, dinyatakan jujur, tidak diinstall diam-diam. Zip
+  payload update internal updater bukan distribusi portable.
 - **Memory leak diwaspadai** (ADR-016): cache/queue wajib batas +
   eviction, job registry dibersihkan TTL, cancel membunuh process
   tree, buffer besar stream/drop, session model release saat idle.
@@ -102,13 +109,14 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   protection** (Settings → Code security) dan masukkan workflow ke
   `.github/workflows/`; Muse tidak punya izin admin/workflows.
 
-## Known gaps (jujur, per wave 7)
+## Known gaps (jujur, per wave 9)
 
-- Route ter-wire penuh 89/96. Sisa 501 wave 8 saja: 5 updater
-  (`GET /api/updater`, `POST /api/updater/settings|check|install|apply`)
-  + `POST /api/dialog/open` + `POST /api/reveal`. Shell Tauri + CLI
-  penuh (`run`/`doctor`) belum; pipeline `run` sudah diport, belum
-  di-wire ke CLI.
+- Route ter-wire penuh 96/96, fallback NOL (+ route shell
+  `/api/_shell/window` token). Shell Tauri + updater + dialog/reveal
+  + CLI doctor/run penuh terimplementasi; perilaku Windows-nya
+  (frameless/drag/dialog/updater apply/NSIS/DPAPI) belum terbukti
+  sampai CI + PC Sul. Redesign wave 9 selesai; publish rilis tetap
+  ditahan, instant clip wave 10 terimplementasi (ADR-028); capture/hotkey/tray Windows belum terbukti CI+PC Sul, audio sistem/mic belum ter-wire.
 - Vision tier ADR-023 (Low PP-HumanSeg default, Medium/High MODNet
   sisi pendek 320/512, u2netp dibuang) + YuNet + kustom .onnx DWYOR
   gerbang format keras jalan; ort statis Windows + CDN pyke di CI
@@ -117,8 +125,8 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
 - ffmpeg tetap essentials gyan.dev pin hash (ADR-024): BtbN
   gpl-shared hash resmi ketemu + lengkap, tapi subset kirim
   compressed 80.129.118 B > essentials 77.727.469 B; zip sumber
-  BtbN lebih kecil, folder terpasang lebih kecil, zip portable
-  tidak lebih ramping. Keputusan akhir Sul sebelum rilis.
+  BtbN lebih kecil, folder terpasang lebih kecil, payload akhir
+  tidak lebih ramping. Essentials dipertahankan (keputusan Sul).
 - Model custom HF/CT2 ditolak jujur; custom whisper = file `.bin`
   GGML lokal (ADR-021). Build Windows whisper-rs butuh CMake +
   libclang (`LIBCLANG_PATH` di workflow salinan, belum teruji CI).

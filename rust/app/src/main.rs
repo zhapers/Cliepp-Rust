@@ -1,9 +1,6 @@
-//! Cliepp Rust front door, wave 1 core.
-//!
-//! Ter-wire nyata: static utuh, config/fonts, settings keyboard/editor/
-//! output/LLM, storage status/put/cleanup/migrate, projects list/renders/
-//! get/patch/delete, branding get/put, layout-templates, jobs kosong.
-//! Route lain -> 501 JSON menyebut route-nya (jujur, ADR-009).
+//! Cliepp Rust front door: 96/96 route ter-wire (wave 8), fallback
+//! route NOL. Shell Tauri 2 membuka axum localhost ini; frontend
+//! `static/` utuh dan terpisah (redesign UI tidak menyentuh API).
 //!
 //! Path native selalu PathBuf join, tidak pernah prefix string
 //! (pelajaran os error 161 GT-Review). Error file menyertakan path.
@@ -25,6 +22,8 @@ mod fetch;
 #[allow(dead_code)] // hook/posts dipakai route hook/posts wave 7; modul terport wave 2
 mod gpu;
 mod hook;
+mod instant;
+mod library;
 #[allow(dead_code)] // suggest/hook/typo/translate dipakai pipeline wave 7
 mod llm;
 mod media;
@@ -36,6 +35,7 @@ mod project;
 #[allow(dead_code)] // render_clip dipakai pipeline wave 7; route wave 6 sebagian
 mod reframe;
 mod sfx;
+mod shell;
 #[allow(dead_code)] // dipakai penuh pipeline/render wave 6-7
 mod speakers;
 mod storage;
@@ -43,11 +43,11 @@ mod storage;
 mod timeline;
 #[allow(dead_code)] // transcribe dipakai pipeline wave 7; route model wave 4
 mod transcribe;
+mod updater;
 #[allow(dead_code)] // compose dipakai pipeline wave 7
 mod vfx;
 
 use std::collections::{BTreeSet, HashMap};
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,7 +55,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, Query, Request, State};
-use axum::http::{header, HeaderValue, Method, StatusCode};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
@@ -138,6 +138,9 @@ fn main() -> ExitCode {
 /// help/error harus sama teksnya dengan argparse asli.
 fn run_cli(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
+        // Double-click exe rilis tanpa argumen = app (cli.py frozen);
+        // dev/CLI tanpa argumen tetap error argparse yang sama.
+        None if updater::is_frozen() => cmd_app(&[]),
         None => {
             eprintln!("{USAGE_MAIN}clipx: error: the following arguments are required: command");
             2
@@ -179,123 +182,342 @@ fn simple_help(args: &[String], name: &str) -> Option<u8> {
     }
 }
 
+/// Doctor penuh padanan `command_doctor` cli.py, label dep Rust:
+/// whisper/face/web/shell built-in, yt-dlp binary eksternal.
 fn cmd_doctor(args: &[String]) -> u8 {
-    // --json aditif: satu objek JSON stdout, mode default tidak berubah.
-    if args.len() == 1 && args[0] == "--json" {
-        let ffmpeg = config::find_ffmpeg();
-        let state = if ffmpeg.is_some() { "ok" } else { "missing" };
+    let json_mode = args.len() == 1 && args[0] == "--json";
+    if !json_mode {
+        if let Some(code) = simple_help(args, "doctor") {
+            return code;
+        }
+    }
+    let storage = Storage::from_env();
+    let settings = config::load_settings(None, None, None, None);
+    let ffmpeg = config::find_ffmpeg();
+    let ffmpeg_version = ffmpeg.as_ref().and_then(|exe| {
+        std::process::Command::new(exe)
+            .arg("-version")
+            .output()
+            .ok()
+            .and_then(|out| {
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .next()
+                    .map(str::to_string)
+            })
+    });
+    let ffprobe = config::ffprobe().ok();
+    let yt_dlp = fetch::find_yt_dlp();
+    let webview2 = shell::has_webview2_runtime();
+    let mut problems = 0;
+    if ffmpeg.is_none() {
+        problems += 1;
+    }
+    if ffmpeg.is_some() && ffprobe.is_none() {
+        problems += 1;
+    }
+    if yt_dlp.is_none() {
+        problems += 1;
+    }
+    if cfg!(windows) && !webview2 {
+        problems += 1;
+    }
+    if json_mode {
+        // --json aditif: satu objek stdout, kunci lama dipertahankan.
         println!(
             "{}",
             json!({
-                "state": state,
+                "state": if problems == 0 { "ok" } else { "missing" },
                 "version": VERSION,
                 "git": GIT_HASH,
                 "os": std::env::consts::OS,
-                "ffmpeg": ffmpeg.map(|p| config::path_str(&p))
+                "ffmpeg": ffmpeg.as_ref().map(|p| config::path_str(p)),
+                "ffmpeg_version": ffmpeg_version,
+                "ffprobe": ffprobe.as_ref().map(|p| config::path_str(p)),
+                "yt_dlp": yt_dlp.as_ref().map(|p| config::path_str(p)),
+                "whisper": "ok",
+                "face": "ok",
+                "web": "ok",
+                "shell": "ok",
+                "webview2": if cfg!(windows) { json!(webview2) } else { Value::Null },
+                "portable": false,
+                "llm": {
+                    "provider": settings.provider,
+                    "model": settings.model,
+                    "has_key": !settings.api_key.is_empty(),
+                    "base_url": settings.base_url,
+                },
+                "storage": storage.summary(),
+                "problems": problems,
             })
         );
-        return 0;
-    }
-    if let Some(code) = simple_help(args, "doctor") {
-        return code;
+        return if problems == 0 { 0 } else { 1 };
     }
     println!(
-        "clipx {VERSION} (rust wave0, git {GIT_HASH})  |  {}",
+        "clipx {VERSION} (rust, git {GIT_HASH})  |  {}",
         std::env::consts::OS
     );
-    match config::find_ffmpeg() {
-        Some(path) => println!("ffmpeg   {}", path.display()),
+    match &ffmpeg {
+        Some(path) => {
+            println!("ffmpeg   {}", path.display());
+            println!(
+                "         {}",
+                ffmpeg_version.as_deref().unwrap_or("(could not run)")
+            );
+            match &ffprobe {
+                Some(path) => println!("ffprobe  {}", path.display()),
+                None => println!(
+                    "ffprobe  MISSING (ffprobe not found next to {})",
+                    path.display()
+                ),
+            }
+        }
         None => println!("ffmpeg   MISSING - run: winget install Gyan.FFmpeg"),
     }
-    println!("doctor penuh belum diport ke Rust (wave 0 skeleton)");
-    0
+    println!("whisper  ok");
+    println!("face     ok");
+    println!("web      ok");
+    println!("shell    ok");
+    match &yt_dlp {
+        Some(path) => println!("yt-dlp   {}", path.display()),
+        None => println!("yt-dlp   missing"),
+    }
+    if cfg!(windows) {
+        println!(
+            "webview2 {}",
+            if webview2 {
+                "ok"
+            } else {
+                "missing (install Microsoft Edge WebView2 Runtime)"
+            }
+        );
+    }
+    println!(
+        "llm      {} | {} | key {}",
+        settings.provider,
+        if settings.model.is_empty() {
+            "(no model)"
+        } else {
+            &settings.model
+        },
+        if settings.api_key.is_empty() {
+            "missing"
+        } else {
+            "set"
+        }
+    );
+    println!("         {}", settings.base_url);
+    println!(
+        "clips    {:.0}-{:.0}s, {} by default",
+        settings.min_seconds, settings.max_seconds, settings.clip_count
+    );
+    let info = storage.summary();
+    let field = |key: &str| info.get(key).and_then(Value::as_str).unwrap_or("");
+    println!(
+        "storage  mode={} | config={}",
+        field("mode"),
+        field("config_dir")
+    );
+    println!("         data={}", field("data_dir"));
+    println!(
+        "         projects={} | exports={}",
+        field("projects_dir"),
+        if field("exports_dir").is_empty() {
+            "(per-project/prompt)"
+        } else {
+            field("exports_dir")
+        }
+    );
+    println!(
+        "         models={} | cache={} | temp={}",
+        field("models_dir"),
+        field("cache_dir"),
+        field("temp_dir")
+    );
+    if problems == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+#[derive(Default)]
+struct RunArgs {
+    video: Option<PathBuf>,
+    out: Option<PathBuf>,
+    clips: Option<i64>,
+    min_seconds: Option<f64>,
+    max_seconds: Option<f64>,
+    direction: String,
+    reframe: Option<String>,
+    provider: Option<String>,
+    model: Option<String>,
+    base_url: Option<String>,
+    whisper_model: Option<String>,
+    transcript: Option<PathBuf>,
+    retranscribe: bool,
+    no_captions: bool,
+    segments: Vec<(f64, f64)>,
+    json_mode: bool,
+}
+
+/// Parse `--segment START-END` padanan `_parse_segment` cli.py.
+/// Asli melempar traceback ArgumentTypeError exit 1; Rust mencetak
+/// pesan yang sama tanpa traceback (beda tercatat CLI-DESIGN.md).
+fn parse_segment(text: &str) -> std::result::Result<(f64, f64), String> {
+    let Some((start_text, end_text)) = text.split_once('-') else {
+        return Err(format!("expected START-END, got '{text}'"));
+    };
+    let start = llm::parse_time_str(start_text);
+    let end = llm::parse_time_str(end_text);
+    match (start, end) {
+        (Some(start), Some(end)) if end > start => Ok((start, end)),
+        (Some(_), Some(_)) => Err(format!("end must be after start in '{text}'")),
+        _ => Err(format!("bad time in '{text}'")),
+    }
 }
 
 fn cmd_run(args: &[String]) -> u8 {
-    // Flag bernilai dari cli.py build_parser; validasi pilihan sama asli.
-    const VALUE_FLAGS: &[&str] = &[
-        "-o",
-        "--out",
-        "-n",
-        "--clips",
-        "--min",
-        "--min-seconds",
-        "--max",
-        "--max-seconds",
-        "-d",
-        "--direction",
-        "--reframe",
-        "--provider",
-        "--model",
-        "--base-url",
-        "--whisper-model",
-        "--transcript",
-        "--segment",
-    ];
-    let mut video: Option<PathBuf> = None;
-    let mut json_mode = false;
+    let mut parsed = RunArgs::default();
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
-        match arg {
+        // Flag bernilai: `--flag value` dan `--flag=value` (argparse).
+        let (flag, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_string())),
+            _ => (arg, None),
+        };
+        macro_rules! value {
+            () => {
+                match inline_value.clone().or_else(|| args.get(i + 1).cloned()) {
+                    Some(value) => {
+                        if inline_value.is_none() {
+                            i += 1;
+                        }
+                        value
+                    }
+                    None => {
+                        eprintln!(
+                            "{USAGE_RUN}clipx run: error: argument {flag}: expected one argument"
+                        );
+                        return 2;
+                    }
+                }
+            };
+        }
+        match flag {
             "-h" | "--help" => {
                 print!("{HELP_RUN}");
                 return 0;
             }
-            "--json" => {
-                json_mode = true;
-                i += 1;
+            "--json" => parsed.json_mode = true,
+            "--retranscribe" => parsed.retranscribe = true,
+            "--no-captions" => parsed.no_captions = true,
+            "-o" | "--out" => parsed.out = Some(PathBuf::from(value!())),
+            "-n" | "--clips" => {
+                let value = value!();
+                match value.parse::<i64>() {
+                    Ok(clips) => parsed.clips = Some(clips),
+                    Err(_) => {
+                        eprintln!(
+                            "{USAGE_RUN}clipx run: error: argument -n/--clips: \
+                             invalid int value: '{value}'"
+                        );
+                        return 2;
+                    }
+                }
             }
-            "--retranscribe" | "--no-captions" => i += 1,
-            flag if VALUE_FLAGS.contains(&flag) => {
-                let Some(value) = args.get(i + 1) else {
+            "--min" | "--min-seconds" | "--max" | "--max-seconds" => {
+                let value = value!();
+                match value.parse::<f64>() {
+                    Ok(seconds) if flag.starts_with("--min") => parsed.min_seconds = Some(seconds),
+                    Ok(seconds) => parsed.max_seconds = Some(seconds),
+                    Err(_) => {
+                        eprintln!(
+                            "{USAGE_RUN}clipx run: error: argument {flag}: \
+                             invalid float value: '{value}'"
+                        );
+                        return 2;
+                    }
+                }
+            }
+            "-d" | "--direction" => parsed.direction = value!(),
+            "--reframe" => {
+                let value = value!();
+                if !["blur", "center", "face"].contains(&value.as_str()) {
                     eprintln!(
-                        "{USAGE_RUN}clipx run: error: argument {flag}: expected one argument"
-                    );
-                    return 2;
-                };
-                let valid = match flag {
-                    "--reframe" => ["blur", "center", "face"].contains(&value.as_str()),
-                    "--provider" => ["anthropic", "openai", "gemini", "groq", "custom"]
-                        .contains(&value.as_str()),
-                    _ => true,
-                };
-                if !valid {
-                    let choices = if flag == "--reframe" {
-                        "'blur', 'center', 'face'"
-                    } else {
-                        "'anthropic', 'openai', 'gemini', 'groq', 'custom'"
-                    };
-                    eprintln!(
-                        "{USAGE_RUN}clipx run: error: argument {flag}: invalid choice: \
-                         '{value}' (choose from {choices})"
+                        "{USAGE_RUN}clipx run: error: argument --reframe: invalid choice: \
+                         '{value}' (choose from 'blur', 'center', 'face')"
                     );
                     return 2;
                 }
-                i += 2;
+                parsed.reframe = Some(value);
             }
-            flag if flag.starts_with('-') => {
+            "--provider" => {
+                let value = value!();
+                if !["anthropic", "openai", "gemini", "groq", "custom"].contains(&value.as_str()) {
+                    eprintln!(
+                        "{USAGE_RUN}clipx run: error: argument --provider: invalid choice: \
+                         '{value}' (choose from 'anthropic', 'openai', 'gemini', 'groq', 'custom')"
+                    );
+                    return 2;
+                }
+                parsed.provider = Some(value);
+            }
+            "--model" => parsed.model = Some(value!()),
+            "--base-url" => parsed.base_url = Some(value!()),
+            "--whisper-model" => parsed.whisper_model = Some(value!()),
+            "--transcript" => parsed.transcript = Some(PathBuf::from(value!())),
+            "--segment" => {
+                let value = value!();
+                match parse_segment(&value) {
+                    Ok(segment) => parsed.segments.push(segment),
+                    Err(message) => {
+                        if parsed.json_mode {
+                            println!("{}", json!({"state": "error", "error": message}));
+                        }
+                        eprintln!("error: {message}");
+                        return 1;
+                    }
+                }
+            }
+            flag if flag.starts_with('-') && flag != "-" => {
                 eprintln!("{USAGE_RUN}clipx run: error: unrecognized arguments: {flag}");
                 return 2;
             }
             _ => {
-                if video.is_some() {
+                if parsed.video.is_some() {
                     eprintln!("{USAGE_RUN}clipx run: error: unrecognized arguments: {arg}");
                     return 2;
                 }
-                video = Some(PathBuf::from(arg));
-                i += 1;
+                parsed.video = Some(PathBuf::from(arg));
             }
         }
+        i += 1;
     }
-    let Some(video) = video else {
+    let Some(video) = parsed.video.clone() else {
         eprintln!("{USAGE_RUN}clipx run: error: the following arguments are required: video");
         return 2;
     };
+    let mut settings = config::load_settings(
+        parsed.provider.as_deref(),
+        parsed.base_url.as_deref(),
+        parsed.model.as_deref(),
+        None,
+    );
+    if let Some(min) = parsed.min_seconds {
+        settings.min_seconds = min;
+    }
+    if let Some(max) = parsed.max_seconds {
+        settings.max_seconds = max;
+    }
+    if let Some(model) = &parsed.whisper_model {
+        settings.whisper_model = model.clone();
+    }
+    settings.clamp();
     if !video.exists() {
-        // Teks + exit code sama asli (cli.py command_run SystemExit);
-        // --json menambah satu objek di stdout, stderr tetap baris asli.
-        if json_mode {
+        // Teks + exit code sama asli; --json menambah objek stdout.
+        if parsed.json_mode {
             println!(
                 "{}",
                 json!({"state": "error", "error": format!("video not found: {}", video.display())})
@@ -304,59 +526,254 @@ fn cmd_run(args: &[String]) -> u8 {
         eprintln!("video not found: {}", video.display());
         return 1;
     }
-    eprintln!(
-        "error: run belum diport ke Rust (wave 0 skeleton); video {} tidak diproses",
-        video.display()
+    let out_dir = parsed.out.clone().unwrap_or_else(|| {
+        PathBuf::from("clips").join(
+            video
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        )
+    });
+    if !parsed.json_mode {
+        println!("clipx {VERSION}");
+        println!("  video    {}", video.display());
+        println!("  output   {}", config::resolve_path(&out_dir).display());
+        println!(
+            "  reframe  {}",
+            parsed.reframe.as_deref().unwrap_or(&settings.reframe)
+        );
+        if parsed.segments.is_empty() {
+            println!(
+                "  llm      {} / {}",
+                settings.provider,
+                if settings.model.is_empty() {
+                    "(no model)"
+                } else {
+                    &settings.model
+                }
+            );
+        }
+        println!("  whisper  {}", settings.whisper_model);
+    }
+    // Printer progress padanan `_printer` cli.py: ganti stage, tiap
+    // 0,5 detik, atau done. Mode --json: progres ke stderr supaya
+    // stdout tetap satu objek JSON.
+    let printer_state = Mutex::new((String::new(), std::time::Instant::now()));
+    let json_mode = parsed.json_mode;
+    let emit = move |stage: &str, progress: f64, message: &str| {
+        let mut state = printer_state.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = stage != state.0;
+        if !(changed || state.1.elapsed().as_secs_f64() > 0.5 || stage == "done") {
+            return;
+        }
+        state.0 = stage.to_string();
+        state.1 = std::time::Instant::now();
+        let line = format!("[{stage:<10}] {:3.0}%  {message}", progress * 100.0);
+        if json_mode {
+            eprintln!("{line}");
+        } else {
+            println!("{line}");
+        }
+    };
+    let storage = Storage::from_env();
+    let result = pipeline::run(
+        &storage,
+        &video,
+        &out_dir,
+        &settings,
+        &parsed.direction,
+        parsed.clips,
+        &parsed.segments,
+        parsed.reframe.as_deref(),
+        !parsed.no_captions,
+        parsed.transcript.as_deref(),
+        parsed.retranscribe,
+        &emit,
     );
-    1
+    match result {
+        Ok(clips) => {
+            if parsed.json_mode {
+                println!(
+                    "{}",
+                    json!({
+                        "state": "done",
+                        "version": VERSION,
+                        "git": GIT_HASH,
+                        "video": config::path_str(&video),
+                        "output": config::path_str(&config::resolve_path(&out_dir)),
+                        "clips": clips,
+                        "manifest": config::path_str(&out_dir.join("clips.json")),
+                    })
+                );
+            } else {
+                println!("\n{} clip(s):", clips.len());
+                for clip in &clips {
+                    println!(
+                        "  {:5.1}s  {}  ->  {}",
+                        clip.get("duration").and_then(Value::as_f64).unwrap_or(0.0),
+                        clip.get("title").and_then(Value::as_str).unwrap_or(""),
+                        out_dir
+                            .join(clip.get("file").and_then(Value::as_str).unwrap_or(""))
+                            .display()
+                    );
+                }
+                println!("\nmanifest: {}", out_dir.join("clips.json").display());
+            }
+            0
+        }
+        Err(error) => {
+            if parsed.json_mode {
+                println!("{}", json!({"state": "error", "error": error.to_string()}));
+            }
+            eprintln!("error: {error}");
+            1
+        }
+    }
+}
+
+/// Server axum di thread sendiri; listener std sudah bind (port
+/// bebas, socket ditahan) sebelum window dibuat — anti race port.
+type ServerHandle = (
+    u16,
+    Arc<Jobs>,
+    std::sync::mpsc::Sender<()>,
+    std::thread::JoinHandle<()>,
+);
+
+fn start_server(shell: Arc<shell::ShellState>, port: u16) -> config::Result<ServerHandle> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))
+        .map_err(|error| config::Error::Runtime(format!("bind 127.0.0.1:{port} gagal: {error}")))?;
+    let bound = listener
+        .local_addr()
+        .map(|addr| addr.port())
+        .unwrap_or(port);
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| config::Error::Runtime(format!("listener nonblocking: {error}")))?;
+    let (router, jobs) = router_with_shell(shell);
+    let (shutdown_tx, shutdown_rx) = std::sync::mpsc::channel::<()>();
+    let thread_jobs = jobs.clone();
+    let handle = std::thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                eprintln!("error: runtime tokio gagal dibuat: {error}");
+                return;
+            }
+        };
+        runtime.block_on(async move {
+            let listener = match tokio::net::TcpListener::from_std(listener) {
+                Ok(listener) => listener,
+                Err(error) => {
+                    eprintln!("error: listener tokio gagal: {error}");
+                    return;
+                }
+            };
+            let (signal_tx, signal_rx) = tokio::sync::watch::channel(false);
+            std::thread::spawn(move || {
+                let _ = shutdown_rx.recv();
+                let _ = signal_tx.send(true);
+            });
+            let mut graceful_rx = signal_rx.clone();
+            let serve = axum::serve(listener, router).with_graceful_shutdown(async move {
+                let _ = graceful_rx.wait_for(|stop| *stop).await;
+                thread_jobs.cancel_all();
+            });
+            // Koneksi <video> menggantung bisa menahan graceful
+            // shutdown; batas 5 detik sama desktop.py, dihitung sejak
+            // sinyal shutdown (bukan sejak server mulai).
+            let mut deadline_rx = signal_rx;
+            let serve = async move {
+                let _ = serve.await;
+            };
+            tokio::pin!(serve);
+            tokio::select! {
+                _ = &mut serve => {}
+                _ = async {
+                    let _ = deadline_rx.wait_for(|stop| *stop).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                } => {}
+            }
+        });
+    });
+    Ok((bound, jobs, shutdown_tx, handle))
 }
 
 fn cmd_app(args: &[String]) -> u8 {
-    if let Some(code) = simple_help(args, "app") {
+    // `--headless` aditif untuk dev/replay/CI: server saja tanpa
+    // window. Tanpa flag = desktop Tauri (perilaku asli `app`).
+    let headless = args.iter().any(|arg| arg == "--headless")
+        || std::env::var("CLIEPP_HEADLESS").is_ok_and(|value| value == "1");
+    let rest: Vec<String> = args
+        .iter()
+        .filter(|arg| *arg != "--headless")
+        .cloned()
+        .collect();
+    if let Some(code) = simple_help(&rest, "app") {
         return code;
     }
-    // Server axum saja, belum shell Tauri (wave terakhir).
-    // Port: CLIEPP_PORT, default 0 = bebas dari OS seperti desktop.py.
+    gpu::start_detection();
     let port: u16 = std::env::var("CLIEPP_PORT")
         .ok()
-        .and_then(|v| v.parse().ok())
+        .and_then(|value| value.parse().ok())
         .unwrap_or(0);
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(rt) => rt,
-        Err(error) => {
-            eprintln!("error: runtime tokio gagal dibuat: {error}");
-            return 1;
-        }
-    };
-    gpu::start_detection();
-    runtime.block_on(async move {
-        let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        let listener = match tokio::net::TcpListener::bind(addr).await {
-            Ok(listener) => listener,
+    let shell_state = Arc::new(shell::ShellState::new());
+    if headless {
+        let (bound, jobs, shutdown_tx, handle) = match start_server(shell_state, port) {
+            Ok(server) => server,
             Err(error) => {
-                eprintln!("error: bind {addr} gagal: {error}");
+                eprintln!("error: {error}");
                 return 1;
             }
         };
-        let bound = listener.local_addr().unwrap_or(addr);
-        println!("cliepp {VERSION} (rust wave0, git {GIT_HASH})");
-        println!("listening http://{bound}");
-        let (app, jobs) = router_with_jobs();
-        let shutdown_jobs = jobs.clone();
-        let serve = axum::serve(listener, app).with_graceful_shutdown(async move {
-            let _ = tokio::signal::ctrl_c().await;
-            shutdown_jobs.cancel_all();
-        });
-        match serve.await {
-            Ok(()) => 0,
-            Err(error) => {
-                eprintln!("error: server berhenti: {error}");
-                1
+        println!("cliepp {VERSION} (rust, git {GIT_HASH})");
+        println!("listening http://127.0.0.1:{bound}");
+        // Ctrl-C: cancel jobs lalu shutdown graceful.
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build();
+            if let Ok(runtime) = runtime {
+                runtime.block_on(async {
+                    let _ = tokio::signal::ctrl_c().await;
+                });
             }
+            jobs.cancel_all();
+            let _ = shutdown_tx.send(());
+            let _ = done_tx.send(());
+        });
+        let _ = handle.join();
+        let _ = done_rx.recv();
+        return 0;
+    }
+    shell::run_desktop(shell_state, move |shell_state| {
+        let (bound, jobs, shutdown_tx, handle) = start_server(shell_state, port)?;
+        // desktop.json sama desktop.py; dihapus shell saat exit.
+        let app_dir = config::app_dir();
+        let url = format!("http://127.0.0.1:{bound}/?v={VERSION}");
+        if let Err(error) = config::write_json_atomic(
+            &app_dir.join("desktop.json"),
+            &json!({"pid": std::process::id(), "port": bound, "url": url}),
+        ) {
+            eprintln!("warning: desktop.json: {error}");
         }
+        println!("clipx desktop on {url}");
+        Ok(shell::DesktopServer {
+            port: bound,
+            shutdown: Box::new(move || {
+                jobs.cancel_all();
+                let _ = shutdown_tx.send(());
+                // Tunggu server maks 5 detik di thread terpisah
+                // supaya event loop Tauri tidak terblokir.
+                std::thread::spawn(move || {
+                    let _ = handle.join();
+                });
+            }),
+        })
     })
 }
 
@@ -365,14 +782,20 @@ struct AppState {
     static_dir: PathBuf,
     storage: Storage,
     jobs: Arc<Jobs>,
+    shell: Arc<shell::ShellState>,
+    instant: instant::InstantManager,
 }
 
-fn router_with_jobs() -> (Router, Arc<Jobs>) {
+fn router_with_shell(shell: Arc<shell::ShellState>) -> (Router, Arc<Jobs>) {
     let jobs = Arc::new(Jobs::default());
+    let storage = Storage::from_env();
+    let instant = instant::InstantManager::new(storage.clone());
     let state = AppState {
         static_dir: static_dir(),
-        storage: Storage::from_env(),
+        storage,
         jobs: jobs.clone(),
+        shell,
+        instant,
     };
     let router = Router::new()
         .route("/", get(index))
@@ -385,6 +808,16 @@ fn router_with_jobs() -> (Router, Arc<Jobs>) {
         .route("/api/storage", get(api_storage).put(api_update_storage))
         .route("/api/storage/cleanup", post(api_cleanup_storage))
         .route("/api/storage/migrate", post(api_migrate_storage))
+        .route("/api/updater", get(api_updater_status))
+        .route("/api/updater/settings", post(api_updater_settings))
+        .route("/api/updater/check", post(api_updater_check))
+        .route("/api/updater/install", post(api_updater_install))
+        .route("/api/updater/apply", post(api_updater_apply))
+        .route("/api/dialog/open", post(api_dialog_open))
+        .route("/api/reveal", post(api_reveal))
+        // Route ke-97 di luar inventaris 96: bridge window shell,
+        // setara pywebview lama yang juga di luar HTTP (token wajib).
+        .route("/api/_shell/window", post(api_shell_window))
         .route("/api/gpu", get(api_gpu))
         .route("/api/gpu/detect", post(api_gpu_detect))
         .route("/api/settings", post(api_save_settings))
@@ -392,6 +825,60 @@ fn router_with_jobs() -> (Router, Arc<Jobs>) {
         .route("/api/settings/test", post(api_settings_test))
         .route("/api/projects", get(api_projects))
         .route("/api/renders", get(api_renders))
+        // Wave 9 aditif: library folder manual/favorit/sampah/search,
+        // cut-ranges draft, waveform peaks cache. API lama tidak berubah.
+        .route(
+            "/api/library/folders",
+            get(api_library_folders).post(api_library_folder_create),
+        )
+        .route(
+            "/api/library/folders/{fid}",
+            patch(api_library_folder_rename).delete(api_library_folder_delete),
+        )
+        .route("/api/library/search", get(api_library_search))
+        .route(
+            "/api/library/projects/{pid}/folder",
+            put(api_library_project_folder),
+        )
+        .route(
+            "/api/library/projects/{pid}/favorite",
+            post(api_library_project_favorite),
+        )
+        .route(
+            "/api/library/projects/{pid}/trash",
+            post(api_library_project_trash),
+        )
+        .route(
+            "/api/library/projects/{pid}/restore",
+            post(api_library_project_restore),
+        )
+        .route(
+            "/api/library/projects/{pid}/clips/{cid}/folder",
+            put(api_library_clip_folder),
+        )
+        .route(
+            "/api/library/projects/{pid}/clips/{cid}/favorite",
+            post(api_library_clip_favorite),
+        )
+        .route(
+            "/api/library/projects/{pid}/clips/{cid}/trash",
+            post(api_library_clip_trash),
+        )
+        .route(
+            "/api/library/projects/{pid}/clips/{cid}/restore",
+            post(api_library_clip_restore),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/cut-ranges",
+            get(api_cut_ranges)
+                .put(api_cut_ranges_save)
+                .delete(api_cut_ranges_clear),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/cut-ranges/apply",
+            post(api_cut_ranges_apply),
+        )
+        .route("/api/projects/{pid}/waveform", get(api_project_waveform))
         .route(
             "/api/projects/{pid}",
             get(api_get_project)
@@ -400,6 +887,12 @@ fn router_with_jobs() -> (Router, Arc<Jobs>) {
         )
         .route("/api/branding", get(api_get_branding).put(api_put_branding))
         .route("/api/layout-templates", get(api_layout_templates))
+        // Wave 10 aditif: instant clip opt-in (ADR-028).
+        .route("/api/instant/status", get(api_instant_status))
+        .route("/api/instant/settings", put(api_instant_settings))
+        .route("/api/instant/start", post(api_instant_start))
+        .route("/api/instant/stop", post(api_instant_stop))
+        .route("/api/instant/save", post(api_instant_save))
         .route("/api/jobs", get(api_jobs))
         .route("/api/jobs/{jid}", get(api_get_job))
         .route("/api/jobs/{jid}/cancel", post(api_cancel_job))
@@ -564,44 +1057,10 @@ async fn local_only_and_label(request: Request, next: Next) -> Response {
     response
 }
 
-/// Pola route asli belum terport (ROUTES.md); {x} = satu segmen.
-const UNPORTED_ROUTES: &[&str] = &[
-    // Wave 8 shell/updater saja (7 route).
-    "/api/updater",
-    "/api/updater/settings",
-    "/api/updater/check",
-    "/api/updater/install",
-    "/api/updater/apply",
-    "/api/dialog/open",
-    "/api/reveal",
-];
-
-fn is_known_unported(path: &str) -> bool {
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    UNPORTED_ROUTES.iter().any(|pattern| {
-        let parts: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
-        parts.len() == segments.len()
-            && parts
-                .iter()
-                .zip(&segments)
-                .all(|(p, s)| *p == "{x}" || p == s)
-    })
-}
-
-async fn not_ported(method: Method, uri: axum::http::Uri) -> Response {
-    let path = uri.path();
-    if is_known_unported(path) {
-        (
-            StatusCode::NOT_IMPLEMENTED,
-            Json(json!({"detail": format!(
-                "route belum diport ke Rust: {method} {path}"
-            )})),
-        )
-            .into_response()
-    } else {
-        // Route ngawur: 404 FastAPI asli (rekaman HTTP 22/23).
-        (StatusCode::NOT_FOUND, Json(json!({"detail": "Not Found"}))).into_response()
-    }
+/// Fallback route NOL (wave 8): semua 96 route ter-wire; path
+/// ngawur = 404 FastAPI asli (rekaman HTTP 22/23).
+async fn not_ported() -> Response {
+    (StatusCode::NOT_FOUND, Json(json!({"detail": "Not Found"}))).into_response()
 }
 
 async fn method_not_allowed() -> Response {
@@ -735,7 +1194,7 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// Folder frontend utuh. Urutan: env eksplisit, samping exe (portable),
+/// Folder frontend utuh. Urutan: env eksplisit, samping exe (terpasang),
 /// `static/` repo Cliepp-Rust (../../static dari rust/app), fallback
 /// layout lama `clipx/static`.
 fn static_dir() -> PathBuf {
@@ -792,7 +1251,7 @@ fn config_json(state: &AppState) -> Value {
         "storage": state.storage.summary(),
         "fonts": config::available_fonts(),
         "formats": ["9:16", "1:1", "16:9"],
-        "desktop": false
+        "desktop": state.shell.is_desktop()
     });
     if let Some(error) = &settings.api_key_error {
         config["credential_error"] = json!(error);
@@ -802,6 +1261,226 @@ fn config_json(state: &AppState) -> Value {
 
 async fn api_config(State(state): State<AppState>) -> Json<Value> {
     Json(config_json(&state))
+}
+
+// ---------------------------------------------------------------- Updater + shell (wave 8)
+
+async fn api_updater_status(State(state): State<AppState>) -> Json<Value> {
+    Json(updater::status(&state.storage))
+}
+
+async fn api_updater_settings(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    // Validasi panjang pydantic asli: repo<=120, token<=300,
+    // skipped_version<=40.
+    for (field, limit) in [("repo", 120), ("token", 300), ("skipped_version", 40)] {
+        if let Some(value) = map.get(field).and_then(Value::as_str) {
+            if value.chars().count() > limit {
+                return validation_error(field, "String should have at most", "string_too_long");
+            }
+        }
+    }
+    match updater::save_prefs(&state.storage, &map) {
+        Ok(_) => Json(updater::status(&state.storage)).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_updater_check(State(state): State<AppState>) -> Response {
+    let storage = state.storage.clone();
+    // Cek jaringan blocking (ureq) di luar runtime async.
+    match tokio::task::spawn_blocking(move || updater::check_update(&storage)).await {
+        Ok(Ok(info)) => Json(info).into_response(),
+        Ok(Err(error)) => error_response(error),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("updater check gagal: {error}"),
+        ),
+    }
+}
+
+async fn api_updater_install(State(state): State<AppState>) -> Response {
+    let storage = state.storage.clone();
+    match state
+        .jobs
+        .submit_full("update", None, move |cancel, progress| {
+            updater::download_update(&storage, cancel, &|stage, frac, message| {
+                progress(stage, frac, message)
+            })
+        }) {
+        Ok(job) => Json(job).into_response(),
+        Err(response) => response,
+    }
+}
+
+async fn api_updater_apply(State(state): State<AppState>) -> Response {
+    match updater::apply_staged_update(&state.storage) {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_dialog_open(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let kind = map.get("kind").and_then(Value::as_str).unwrap_or("");
+    if !matches!(
+        kind,
+        "video" | "cookies" | "image" | "folder" | "srt" | "sfx" | "outro"
+    ) {
+        return validation_ctx(
+            "kind",
+            "string_pattern_mismatch",
+            "String should match pattern '^(video|cookies|image|folder|srt|sfx|outro)$'",
+            json!(kind),
+            json!({"pattern": "^(video|cookies|image|folder|srt|sfx|outro)$"}),
+        );
+    }
+    match state.shell.pick_dialog(kind).await {
+        Ok(path) => Json(json!({
+            "path": path.map(|p| config::path_str(&p))
+        }))
+        .into_response(),
+        Err(Error::NotFound) => detail(StatusCode::NOT_FOUND, "desktop dialog unavailable"),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Bridge window shell: token per-run wajib, selain itu 403.
+async fn api_shell_window(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    body: Bytes,
+) -> Response {
+    let given = headers
+        .get("x-cliepp-shell")
+        .and_then(|value| value.to_str().ok());
+    if !state.shell.token_ok(given) {
+        return detail(StatusCode::FORBIDDEN, "shell token required");
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let action = map.get("action").and_then(Value::as_str).unwrap_or("");
+    let edge = map.get("edge").and_then(Value::as_i64).unwrap_or(0);
+    match state.shell.window_action(action, edge) {
+        Ok(result) => Json(result).into_response(),
+        Err(Error::NotFound) => detail(StatusCode::NOT_FOUND, "desktop window unavailable"),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_reveal(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let Some(pid) = map.get("pid").and_then(Value::as_str) else {
+        return validation_error("pid", "Field required", "missing");
+    };
+    let project = match load_project(&state, pid) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    let target = if let Some(path) = map.get("path").and_then(Value::as_str) {
+        // Padanan reveal web.py: hanya file di renders project.
+        let renders = match project::project_dir(&state.storage, pid) {
+            Ok(dir) => config::resolve_path(&dir.join("renders")),
+            Err(error) => return error_response(error),
+        };
+        let candidate = Path::new(path);
+        let resolved = if candidate.is_absolute() {
+            config::resolve_path(candidate)
+        } else {
+            match inside_project(&state, pid, path) {
+                Ok(path) => path,
+                // Path kabur dari project = pesan renders asli.
+                Err(_) => {
+                    return bad_request("path must be a file inside the project renders folder")
+                }
+            }
+        };
+        if !resolved.starts_with(&renders) || !resolved.is_file() {
+            return bad_request("path must be a file inside the project renders folder");
+        }
+        resolved
+    } else {
+        let rid = map.get("rid").and_then(Value::as_str);
+        let item = rid.and_then(|rid| {
+            project
+                .get("renders")
+                .and_then(Value::as_array)
+                .and_then(|renders| {
+                    renders
+                        .iter()
+                        .find(|item| item.get("id").and_then(Value::as_str) == Some(rid))
+                })
+        });
+        let mut exported = item
+            .and_then(|item| item.get("exported"))
+            .and_then(Value::as_str)
+            .map(PathBuf::from);
+        if let (Some(item), Some(path)) = (item, exported.as_ref()) {
+            let suffix = path
+                .extension()
+                .map(|ext| format!(".{}", ext.to_string_lossy().to_lowercase()))
+                .unwrap_or_default();
+            let file = item.get("file").and_then(Value::as_str).unwrap_or("");
+            let file_suffix = Path::new(file)
+                .extension()
+                .map(|ext| format!(".{}", ext.to_string_lossy().to_lowercase()))
+                .unwrap_or_default();
+            let exported_name = item
+                .get("exported_name")
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| {
+                    Path::new(file)
+                        .file_name()
+                        .map(|name| name.to_str().unwrap_or(""))
+                        .unwrap_or("")
+                });
+            let source = project
+                .get("source")
+                .and_then(|source| source.get("path"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if !matches!(suffix.as_str(), ".mp4" | ".webm" | ".mov" | ".mkv")
+                || suffix != file_suffix
+                || path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    != Some(exported_name.to_string())
+                || !path.is_absolute()
+                || config::resolve_path(path) == config::resolve_path(Path::new(source))
+            {
+                exported = None;
+            }
+        }
+        if let Some(path) = exported.filter(|path| path.is_file()) {
+            path
+        } else if let Some(item) = item {
+            let file = item.get("file").and_then(Value::as_str).unwrap_or("");
+            match inside_project(&state, pid, file) {
+                Ok(path) => path,
+                Err(response) => return response,
+            }
+        } else {
+            match project::project_dir(&state.storage, pid) {
+                Ok(dir) => config::resolve_path(&dir),
+                Err(error) => return error_response(error),
+            }
+        }
+    };
+    match shell::reveal(&target) {
+        Ok(()) => Json(json!({"ok": true})).into_response(),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn api_fonts() -> Json<Value> {
@@ -1600,6 +2279,574 @@ async fn api_renders(
     Json(json!({"items": items, "total": total, "offset": offset, "limit": limit})).into_response()
 }
 
+// ---------------------------------------------------------------- Library wave 9
+
+fn library_error(error: Error) -> Response {
+    match &error {
+        Error::Value(message) if message == "folder not found" => {
+            detail(StatusCode::NOT_FOUND, message)
+        }
+        _ => error_response(error),
+    }
+}
+
+fn optional_body_object(body: &Bytes) -> std::result::Result<Map<String, Value>, Response> {
+    match parse_body(body)? {
+        Value::Null => Ok(Map::new()),
+        Value::Object(map) => Ok(map),
+        _ => Err(validation_error(
+            "",
+            "Input should be a valid dictionary",
+            "dict_type",
+        )),
+    }
+}
+
+fn folder_name_from_body(body: &Bytes) -> std::result::Result<String, Response> {
+    let map = body_object(body)?;
+    match map.get("name") {
+        Some(Value::String(name)) => Ok(name.clone()),
+        Some(_) => Err(validation_error(
+            "name",
+            "Input should be a valid string",
+            "string_type",
+        )),
+        None => Err(validation_error("name", "Field required", "missing")),
+    }
+}
+
+async fn api_library_folders(State(state): State<AppState>) -> Response {
+    match library::folders_with_counts(&state.storage) {
+        Ok(folders) => Json(json!({ "folders": folders })).into_response(),
+        Err(error) => library_error(error),
+    }
+}
+
+async fn api_library_folder_create(State(state): State<AppState>, body: Bytes) -> Response {
+    let name = match folder_name_from_body(&body) {
+        Ok(name) => name,
+        Err(response) => return response,
+    };
+    match library::create_folder(&state.storage, &name) {
+        Ok(folder) => (StatusCode::CREATED, Json(json!({ "folder": folder }))).into_response(),
+        Err(error) => library_error(error),
+    }
+}
+
+async fn api_library_folder_rename(
+    State(state): State<AppState>,
+    UrlPath(fid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = valid_id(&fid) {
+        return response;
+    }
+    let name = match folder_name_from_body(&body) {
+        Ok(name) => name,
+        Err(response) => return response,
+    };
+    match library::rename_folder(&state.storage, &fid, &name) {
+        Ok(folder) => Json(json!({ "folder": folder })).into_response(),
+        Err(error) => library_error(error),
+    }
+}
+
+async fn api_library_folder_delete(
+    State(state): State<AppState>,
+    UrlPath(fid): UrlPath<String>,
+) -> Response {
+    if let Err(response) = valid_id(&fid) {
+        return response;
+    }
+    match library::delete_folder(&state.storage, &fid) {
+        Ok(unassigned) => {
+            Json(json!({ "ok": true, "id": fid, "unassigned": unassigned })).into_response()
+        }
+        Err(error) => library_error(error),
+    }
+}
+
+async fn api_library_search(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let query = params.get("q").cloned().unwrap_or_default();
+    if query.chars().count() > 500 {
+        return bad_request("search at most 500 characters");
+    }
+    let folder_id = params
+        .get("folder_id")
+        .filter(|value| !value.is_empty())
+        .cloned();
+    if let Some(fid) = &folder_id {
+        if let Err(response) = valid_id(fid) {
+            return response;
+        }
+        match library::folder_exists(&state.storage, fid) {
+            Ok(true) => {}
+            Ok(false) => return detail(StatusCode::NOT_FOUND, "folder not found"),
+            Err(error) => return library_error(error),
+        }
+    }
+    let favorite_only = match params.get("favorite").map(String::as_str) {
+        None | Some("0" | "false") => false,
+        Some("1" | "true") => true,
+        Some(_) => return bad_request("favorite needs 0 or 1"),
+    };
+    let trashed = match params.get("trashed").map(String::as_str) {
+        None | Some("0" | "false" | "exclude") => library::TrashedFilter::Exclude,
+        Some("1" | "true" | "only") => library::TrashedFilter::Only,
+        Some("all") => library::TrashedFilter::All,
+        Some(_) => return bad_request("trashed needs 0, 1 or all"),
+    };
+    let sort_name = match params.get("sort").map(String::as_str) {
+        None | Some("recent") => false,
+        Some("name") => true,
+        Some(_) => return bad_request("sort needs recent or name"),
+    };
+    let offset: i64 = match params.get("offset") {
+        None => 0,
+        Some(value) => match value.parse() {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                return validation_error("offset", "Input should be a valid integer", "int_parsing")
+            }
+        },
+    };
+    let limit: i64 = match params.get("limit") {
+        None => 50,
+        Some(value) => match value.parse() {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                return validation_error("limit", "Input should be a valid integer", "int_parsing")
+            }
+        },
+    };
+    if offset < 0 || !(1..=200).contains(&limit) {
+        return bad_request("offset must be nonnegative, limit 1..200");
+    }
+    Json(library::search(
+        &state.storage,
+        &library::SearchParams {
+            query,
+            folder_id,
+            favorite_only,
+            trashed,
+            sort_name,
+            limit: limit as usize,
+            offset: offset as usize,
+        },
+    ))
+    .into_response()
+}
+
+/// `folder_id` wajib ada: string id folder, atau null untuk melepas.
+fn folder_assignment(
+    state: &AppState,
+    body: &Bytes,
+) -> std::result::Result<Option<String>, Response> {
+    let map = body_object(body)?;
+    match map.get("folder_id") {
+        None => Err(validation_error("folder_id", "Field required", "missing")),
+        Some(Value::Null) => Ok(None),
+        Some(Value::String(fid)) => {
+            valid_id(fid)?;
+            match library::folder_exists(&state.storage, fid) {
+                Ok(true) => Ok(Some(fid.clone())),
+                Ok(false) => Err(detail(StatusCode::NOT_FOUND, "folder not found")),
+                Err(error) => Err(library_error(error)),
+            }
+        }
+        Some(_) => Err(validation_error(
+            "folder_id",
+            "Input should be a valid string or null",
+            "string_type",
+        )),
+    }
+}
+
+/// Body opsional `{"favorite": bool}` / `{"trashed": bool}`; kosong =
+/// toggle (favorite) atau true (trash, ditentukan pemanggil).
+fn bool_body(body: &Bytes, field: &str) -> std::result::Result<Option<bool>, Response> {
+    let map = optional_body_object(body)?;
+    match map.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(value)) => Ok(Some(*value)),
+        Some(_) => Err(validation_error(
+            field,
+            "Input should be a valid boolean",
+            "bool_type",
+        )),
+    }
+}
+
+fn mutate_library_project<F>(
+    state: &AppState,
+    pid: &str,
+    edit: F,
+) -> std::result::Result<Value, Response>
+where
+    F: FnOnce(&mut Value) -> config::Result<()>,
+{
+    load_project(state, pid)?;
+    project::update(&state.storage, pid, edit).map_err(error_response)
+}
+
+fn mutate_library_clip<F>(
+    state: &AppState,
+    pid: &str,
+    cid: &str,
+    edit: F,
+) -> std::result::Result<Value, Response>
+where
+    F: FnOnce(&mut Value) -> config::Result<()>,
+{
+    let data = load_project(state, pid)?;
+    find_clip(&data, cid)?;
+    let cid_owned = cid.to_string();
+    let mut edit = Some(edit);
+    let updated = project::update(&state.storage, pid, move |current| {
+        let Some(clip) = current
+            .get_mut("clips")
+            .and_then(Value::as_array_mut)
+            .and_then(|clips| {
+                clips
+                    .iter_mut()
+                    .find(|clip| clip.get("id").and_then(Value::as_str) == Some(&cid_owned))
+            })
+        else {
+            return Err(Error::value("item not found"));
+        };
+        edit.take().expect("edit sekali")(clip)
+    })
+    .map_err(|error| match error {
+        Error::Value(message) if message == "item not found" => {
+            detail(StatusCode::NOT_FOUND, "item not found")
+        }
+        other => error_response(other),
+    })?;
+    find_clip(&updated, cid).cloned()
+}
+
+fn project_library_reply(pid: &str, data: &Value) -> Response {
+    Json(json!({
+        "ok": true,
+        "id": pid,
+        "folder_id": library::folder_id_of(data),
+        "favorite": library::is_favorite(data),
+        "trashed_at": library::trashed_at(data),
+    }))
+    .into_response()
+}
+
+fn clip_library_reply(pid: &str, cid: &str, clip: &Value) -> Response {
+    Json(json!({
+        "ok": true,
+        "project_id": pid,
+        "clip_id": cid,
+        "folder_id": library::folder_id_of(clip),
+        "favorite": library::is_favorite(clip),
+        "trashed_at": library::trashed_at(clip),
+    }))
+    .into_response()
+}
+
+async fn api_library_project_folder(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let folder_id = match folder_assignment(&state, &body) {
+        Ok(folder_id) => folder_id,
+        Err(response) => return response,
+    };
+    match mutate_library_project(&state, &pid, move |data| {
+        data["folder_id"] = json!(folder_id);
+        Ok(())
+    }) {
+        Ok(data) => project_library_reply(&pid, &data),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_clip_folder(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let folder_id = match folder_assignment(&state, &body) {
+        Ok(folder_id) => folder_id,
+        Err(response) => return response,
+    };
+    match mutate_library_clip(&state, &pid, &cid, move |clip| {
+        clip["folder_id"] = json!(folder_id);
+        Ok(())
+    }) {
+        Ok(clip) => clip_library_reply(&pid, &cid, &clip),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_project_favorite(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let wanted = match bool_body(&body, "favorite") {
+        Ok(wanted) => wanted,
+        Err(response) => return response,
+    };
+    match mutate_library_project(&state, &pid, move |data| {
+        let next = wanted.unwrap_or_else(|| !library::is_favorite(data));
+        data["favorite"] = json!(next);
+        Ok(())
+    }) {
+        Ok(data) => project_library_reply(&pid, &data),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_clip_favorite(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let wanted = match bool_body(&body, "favorite") {
+        Ok(wanted) => wanted,
+        Err(response) => return response,
+    };
+    match mutate_library_clip(&state, &pid, &cid, move |clip| {
+        let next = wanted.unwrap_or_else(|| !library::is_favorite(clip));
+        clip["favorite"] = json!(next);
+        Ok(())
+    }) {
+        Ok(clip) => clip_library_reply(&pid, &cid, &clip),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_project_trash(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    body: Bytes,
+) -> Response {
+    let wanted = match bool_body(&body, "trashed") {
+        Ok(wanted) => wanted.unwrap_or(true),
+        Err(response) => return response,
+    };
+    match mutate_library_project(&state, &pid, move |data| {
+        data["trashed_at"] = if wanted {
+            json!(config::now_iso())
+        } else {
+            Value::Null
+        };
+        Ok(())
+    }) {
+        Ok(data) => project_library_reply(&pid, &data),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_project_restore(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+) -> Response {
+    match mutate_library_project(&state, &pid, |data| {
+        data["trashed_at"] = Value::Null;
+        Ok(())
+    }) {
+        Ok(data) => project_library_reply(&pid, &data),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_clip_trash(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let wanted = match bool_body(&body, "trashed") {
+        Ok(wanted) => wanted.unwrap_or(true),
+        Err(response) => return response,
+    };
+    match mutate_library_clip(&state, &pid, &cid, move |clip| {
+        clip["trashed_at"] = if wanted {
+            json!(config::now_iso())
+        } else {
+            Value::Null
+        };
+        Ok(())
+    }) {
+        Ok(clip) => clip_library_reply(&pid, &cid, &clip),
+        Err(response) => response,
+    }
+}
+
+async fn api_library_clip_restore(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    match mutate_library_clip(&state, &pid, &cid, |clip| {
+        clip["trashed_at"] = Value::Null;
+        Ok(())
+    }) {
+        Ok(clip) => clip_library_reply(&pid, &cid, &clip),
+        Err(response) => response,
+    }
+}
+
+// ---------------------------------------------------------------- Cut-ranges wave 9
+// Tandai dulu (draft di clip.cut_ranges_draft), terapkan kemudian ke
+// clip.cuts yang sudah dihormati render (reframe/pipeline).
+
+fn cut_ranges_reply(clip: &Value) -> Response {
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let cuts = match captions::validate_cuts(clip.get("cuts"), start, end) {
+        Ok(cuts) => cuts,
+        Err(error) => return error_response(error),
+    };
+    Json(json!({
+        "draft": library::ranges_json(&library::draft_of(clip)),
+        "cuts": library::cuts_json(&cuts),
+        "has_timeline": clip.get("timeline").is_some_and(|t| !t.is_null()),
+        "kept_seconds": library::kept_seconds(clip, &cuts),
+    }))
+    .into_response()
+}
+
+fn load_clip_value(state: &AppState, pid: &str, cid: &str) -> std::result::Result<Value, Response> {
+    let data = load_project(state, pid)?;
+    find_clip(&data, cid).cloned()
+}
+
+async fn api_cut_ranges(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    match load_clip_value(&state, &pid, &cid) {
+        Ok(clip) => cut_ranges_reply(&clip),
+        Err(response) => response,
+    }
+}
+
+async fn api_cut_ranges_save(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let Some(ranges_input) = map.get("ranges").cloned() else {
+        return validation_error("ranges", "Field required", "missing");
+    };
+    let ranges = match library::parse_cut_ranges(&ranges_input) {
+        Ok(ranges) => ranges,
+        Err(error) => return error_response(error),
+    };
+    match mutate_library_clip(&state, &pid, &cid, move |clip| {
+        let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+        let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+        let draft = library::normalize_cut_ranges(&ranges, start, end)?;
+        clip["cut_ranges_draft"] = library::ranges_json(&draft);
+        Ok(())
+    }) {
+        Ok(clip) => cut_ranges_reply(&clip),
+        Err(response) => response,
+    }
+}
+
+async fn api_cut_ranges_clear(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    match mutate_library_clip(&state, &pid, &cid, |clip| {
+        clip["cut_ranges_draft"] = json!([]);
+        Ok(())
+    }) {
+        Ok(clip) => cut_ranges_reply(&clip),
+        Err(response) => response,
+    }
+}
+
+async fn api_cut_ranges_apply(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    // Body kosong = terapkan draft tersimpan. `ranges` eksplisit =
+    // tandai+terapkan sekali jalan (pilihan UI, bukan default).
+    let map = match optional_body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let explicit = match map.get("ranges") {
+        None | Some(Value::Null) => None,
+        Some(input) => match library::parse_cut_ranges(input) {
+            Ok(ranges) => Some(ranges),
+            Err(error) => return error_response(error),
+        },
+    };
+    let mut removed_splits = 0usize;
+    let result = mutate_library_clip(&state, &pid, &cid, |clip| {
+        let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+        let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+        let draft = match &explicit {
+            Some(ranges) => library::normalize_cut_ranges(ranges, start, end)?,
+            None => library::draft_of(clip),
+        };
+        if draft.is_empty() {
+            return Err(Error::value("no cut-ranges draft to apply"));
+        }
+        let (cuts, removed) = library::apply_cut_ranges(clip, &draft)?;
+        removed_splits = removed;
+        clip["cuts"] = library::cuts_json(&cuts);
+        clip["cut_ranges_draft"] = json!([]);
+        if removed > 0 {
+            let kept: Vec<Value> = clip
+                .get("splits")
+                .and_then(Value::as_array)
+                .map(|points| {
+                    points
+                        .iter()
+                        .filter(|point| {
+                            point.as_f64().is_some_and(|t| {
+                                start + 0.1 - 1e-9 <= t
+                                    && t <= end - 0.1 + 1e-9
+                                    && !cuts.iter().any(|[a, b]| *a < t && t < *b)
+                            })
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            clip["splits"] = Value::Array(kept);
+        }
+        Ok(())
+    });
+    match result {
+        Ok(clip) => {
+            let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+            let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+            let cuts = match captions::validate_cuts(clip.get("cuts"), start, end) {
+                Ok(cuts) => cuts,
+                Err(error) => return error_response(error),
+            };
+            Json(json!({
+                "ok": true,
+                "draft": [],
+                "cuts": library::cuts_json(&cuts),
+                "removed_splits": removed_splits,
+                "kept_seconds": library::kept_seconds(&clip, &cuts),
+            }))
+            .into_response()
+        }
+        Err(response) => response,
+    }
+}
+
 async fn api_get_project(State(state): State<AppState>, UrlPath(pid): UrlPath<String>) -> Response {
     let mut data = match load_project(&state, &pid) {
         Ok(data) => data,
@@ -1694,6 +2941,40 @@ async fn api_layout_templates() -> Json<Value> {
         })
         .collect();
     Json(json!({"templates": templates}))
+}
+
+async fn api_instant_status(State(state): State<AppState>) -> Response {
+    Json(state.instant.status()).into_response()
+}
+async fn api_instant_settings(State(state): State<AppState>, body: Bytes) -> Response {
+    let value = match parse_body(&body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match state.instant.update_settings(value) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => error_response(e),
+    }
+}
+async fn api_instant_start(State(state): State<AppState>) -> Response {
+    match state.instant.start() {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => error_response(e),
+    }
+}
+async fn api_instant_stop(State(state): State<AppState>) -> Response {
+    Json(state.instant.stop()).into_response()
+}
+async fn api_instant_save(State(state): State<AppState>) -> Response {
+    let manager = state.instant.clone();
+    match tokio::task::spawn_blocking(move || manager.save_clip()).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(e)) => error_response(e),
+        Err(e) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("instant save failed: {e}"),
+        ),
+    }
 }
 
 async fn api_jobs(
@@ -2401,7 +3682,7 @@ async fn api_whisper_delete(State(state): State<AppState>, body: Bytes) -> Respo
 // job, faces layout YuNet. Route tambahan select/custom/delete untuk
 // tier + model kustom DWYOR (di luar inventaris 96 asli, tidak
 // dihitung). Cutout (79) + track-face (80): error-path sama asli,
-// eksekusi 501 jujur sampai pipeline/render wave 6-7 (tidak dihitung
+// (komentar wave lama)
 // penuh wave 6 (overlay render siap).
 
 async fn api_models(State(state): State<AppState>) -> Json<Value> {
@@ -3307,7 +4588,6 @@ async fn api_overlay_media(
 
 // ---------------------------------------------------------------- Wave 2 teks
 // ai_meta/sfx/presets/words ter-wire penuh; hook/speakers/subtitles
-// error-path sama asli, suksesnya pipeline wave 7 (501 jujur).
 
 fn detail(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({"detail": message}))).into_response()
@@ -3686,7 +4966,7 @@ async fn api_words(
 }
 
 /// Validasi AnalyzeInput web.py (error-path sama; eksekusi pipeline
-/// wave 7, jadi sesudah valid lolos jawab 501 jujur).
+/// wave 7).
 fn validate_analyze_body(
     map: &Map<String, Value>,
     check_order: bool,
@@ -3801,8 +5081,7 @@ fn validate_analyze_body(
 
 // ---------------------------------------------------------------- Wave 7
 // Pipeline + web sisa (ROUTES.md 32/34/40-42/44/46-49/51-53/61-69/
-// 81-82/87-92/94 + import 32-34). Sisa 501 wave 8: updater x5,
-// dialog, reveal (shell Tauri).
+// 81-82/87-92/94 + import 32-34 + updater/dialog/reveal wave 8).
 
 fn post_settings(map: &Map<String, Value>) -> std::result::Result<Map<String, Value>, Response> {
     let mut values = Map::new();
@@ -6524,6 +7803,18 @@ async fn api_render(
             return response;
         }
     }
+    // Wave 9: sampah tidak dirender; pulihkan dulu. Data lama tanpa
+    // trashed_at tidak terpengaruh.
+    if library::trashed_at(&data).is_some() {
+        return bad_request("project is in trash; restore it before rendering");
+    }
+    for cid in &clip_ids {
+        if let Ok(clip) = find_clip(&data, cid) {
+            if library::trashed_at(clip).is_some() {
+                return bad_request("clip is in trash; restore it before rendering");
+            }
+        }
+    }
     if formats.iter().any(|f| reframe::format_size(f).is_none()) {
         return bad_request("invalid format");
     }
@@ -7327,6 +8618,88 @@ async fn api_clip_strip(
     response
 }
 
+/// Peaks waveform bersama wave clip lama + waveform project wave 9:
+/// PCM 4 kHz mono ke file temp (stream), peak per potong. Tanpa audio
+/// = peaks nol (perilaku lama), file temp selalu dibersihkan.
+fn compute_wave_peaks(
+    source: &Path,
+    start: f64,
+    end: f64,
+    n: i64,
+    temp_dir: &Path,
+) -> std::result::Result<Vec<f64>, Response> {
+    let pcm_path = temp_dir.join(format!("wave-{}.pcm", pipeline::random_hex(8)));
+    let outcome = (|| -> std::result::Result<Vec<f64>, Response> {
+        let has_audio = media::has_audio(source).unwrap_or(false);
+        if has_audio {
+            let ffmpeg = config::ffmpeg().map_err(error_response)?;
+            let args: Vec<std::ffi::OsString> = vec![
+                ffmpeg.into_os_string(),
+                "-hide_banner".into(),
+                "-nostdin".into(),
+                "-loglevel".into(),
+                "error".into(),
+                "-y".into(),
+                "-ss".into(),
+                format!("{start}").into(),
+                "-t".into(),
+                format!("{}", end - start).into(),
+                "-i".into(),
+                source.as_os_str().to_os_string(),
+                "-vn".into(),
+                "-ac".into(),
+                "1".into(),
+                "-ar".into(),
+                "4000".into(),
+                "-f".into(),
+                "s16le".into(),
+                pcm_path.clone().into_os_string(),
+            ];
+            let Some(_slot) = MediaSlot::acquire() else {
+                return Err(detail(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "preview workers busy",
+                ));
+            };
+            if let Err(error) = media::run_quiet(&args) {
+                return Err(bad_request(&format!(
+                    "timeline media failed: {}",
+                    error.to_string().chars().take(400).collect::<String>()
+                )));
+            }
+        }
+        let count = std::fs::metadata(&pcm_path)
+            .map(|m| (m.len() / 2) as i64)
+            .unwrap_or(0);
+        if count <= 0 {
+            return Ok(vec![0.0; n as usize]);
+        }
+        use std::io::{Read as _, Seek, SeekFrom};
+        let mut file =
+            std::fs::File::open(&pcm_path).map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
+        let mut peaks: Vec<f64> = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            let from = i * count / n;
+            let to = (i + 1) * count / n;
+            let samples = (to - from).max(0) as usize;
+            let mut buffer = vec![0u8; samples * 2];
+            file.seek(SeekFrom::Start((from * 2) as u64))
+                .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
+            file.read_exact(&mut buffer)
+                .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
+            let mut peak = 0i32;
+            for pair in buffer.as_chunks::<2>().0 {
+                let sample = i16::from_le_bytes([pair[0], pair[1]]) as i32;
+                peak = peak.max(sample).max(-sample);
+            }
+            peaks.push(peak as f64 / 32768.0);
+        }
+        Ok(peaks)
+    })();
+    let _ = std::fs::remove_file(&pcm_path);
+    outcome
+}
+
 async fn api_clip_wave(
     State(state): State<AppState>,
     UrlPath((pid, cid)): UrlPath<(String, String)>,
@@ -7344,21 +8717,24 @@ async fn api_clip_wave(
         Ok(dir) => dir,
         Err(error) => return error_response(error),
     };
+    let source = PathBuf::from(
+        data.pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
+    // Kunci cache ikut cap sumber: file diganti = peaks dihitung ulang.
+    let stamp = project::sha256_hex(library::source_stamp(&source).as_bytes());
     let path = cache.join("waves").join(format!(
-        "{cid}-{}-{}-{n}.json",
+        "{cid}-{}-{}-{n}-{}.json",
         (start * 1000.0).round() as i64,
-        (end * 1000.0).round() as i64
+        (end * 1000.0).round() as i64,
+        &stamp[..12]
     ));
     if path.is_file() {
         if let Ok(cached) = config::read_json_file(&path) {
             return Json(cached).into_response();
         }
     }
-    let source = PathBuf::from(
-        data.pointer("/source/path")
-            .and_then(Value::as_str)
-            .unwrap_or(""),
-    );
     let temp_dir = match state.storage.temp_subdir("media") {
         Ok(dir) => dir,
         Err(error) => return error_response(error),
@@ -7366,79 +8742,8 @@ async fn api_clip_wave(
     let path_clone = path.clone();
     let cid_clone = cid.clone();
     let outcome = tokio::task::spawn_blocking(move || -> std::result::Result<Value, Response> {
-        // PCM ke file temp (stream), peaks dihitung per potong.
-        let pcm_path = temp_dir.join(format!("wave-{}.pcm", pipeline::random_hex(8)));
-        let has_audio = media::has_audio(&source).unwrap_or(false);
-        if has_audio {
-            let ffmpeg = config::ffmpeg().map_err(error_response)?;
-            let args: Vec<std::ffi::OsString> = vec![
-                ffmpeg.into_os_string(),
-                "-hide_banner".into(),
-                "-nostdin".into(),
-                "-loglevel".into(),
-                "error".into(),
-                "-y".into(),
-                "-ss".into(),
-                format!("{start}").into(),
-                "-t".into(),
-                format!("{}", end - start).into(),
-                "-i".into(),
-                source.clone().into_os_string(),
-                "-vn".into(),
-                "-ac".into(),
-                "1".into(),
-                "-ar".into(),
-                "4000".into(),
-                "-f".into(),
-                "s16le".into(),
-                pcm_path.clone().into_os_string(),
-            ];
-            let Some(_slot) = MediaSlot::acquire() else {
-                return Err(detail(
-                    StatusCode::TOO_MANY_REQUESTS,
-                    "preview workers busy",
-                ));
-            };
-            if let Err(error) = media::run_quiet(&args) {
-                let _ = std::fs::remove_file(&pcm_path);
-                return Err(bad_request(&format!(
-                    "timeline media failed: {}",
-                    error.to_string().chars().take(400).collect::<String>()
-                )));
-            }
-        }
-        let count = std::fs::metadata(&pcm_path)
-            .map(|m| (m.len() / 2) as i64)
-            .unwrap_or(0);
-        let mut peaks: Vec<f64> = Vec::with_capacity(n as usize);
-        if count > 0 {
-            use std::io::{Read as _, Seek, SeekFrom};
-            let mut file = std::fs::File::open(&pcm_path)
-                .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
-            for i in 0..n {
-                let from = i * count / n;
-                let to = (i + 1) * count / n;
-                let samples = (to - from).max(0) as usize;
-                let mut buffer = vec![0u8; samples * 2];
-                file.seek(SeekFrom::Start((from * 2) as u64))
-                    .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
-                file.read_exact(&mut buffer)
-                    .map_err(|e| error_response(Error::io(&pcm_path, &e)))?;
-                let mut peak = 0i32;
-                for pair in buffer.as_chunks::<2>().0 {
-                    let sample = i16::from_le_bytes([pair[0], pair[1]]) as i32;
-                    peak = peak.max(sample).max(-sample);
-                }
-                peaks.push(peak as f64 / 32768.0);
-            }
-        } else {
-            peaks = vec![0.0; n as usize];
-        }
-        let _ = std::fs::remove_file(&pcm_path);
+        let peaks = compute_wave_peaks(&source, start, end, n, &temp_dir)?;
         let result = json!({"start": start, "end": end, "peaks": peaks});
-        if let Some(parent) = path_clone.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
         config::write_json_atomic(&path_clone, &result).map_err(error_response)?;
         prune_media(&path_clone, &cid_clone);
         Ok(result)
@@ -7450,6 +8755,113 @@ async fn api_clip_wave(
         Err(error) => detail(
             StatusCode::INTERNAL_SERVER_ERROR,
             &format!("wave failed: {error}"),
+        ),
+    }
+}
+
+/// Wave 9: peaks waveform rentang bebas per project (track timeline),
+/// cache file bounded per project (library::MAX_WAVEFORM_CACHE_FILES).
+async fn api_project_waveform(
+    State(state): State<AppState>,
+    UrlPath(pid): UrlPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let data = match load_project(&state, &pid) {
+        Ok(data) => data,
+        Err(response) => return response,
+    };
+    let n: i64 = match query.get("n") {
+        None => 1000,
+        Some(value) => match value.parse() {
+            Ok(parsed) => parsed,
+            Err(_) => return bad_request("waveform n needs 50..4000"),
+        },
+    };
+    if !(50..=4000).contains(&n) {
+        return bad_request("waveform n needs 50..4000");
+    }
+    let duration = data
+        .pointer("/source/duration")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let source = PathBuf::from(
+        data.pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
+    if duration <= 0.0 || !duration.is_finite() {
+        return bad_request(&format!(
+            "source duration unknown: {}",
+            config::path_str(&source)
+        ));
+    }
+    let parse_seconds = |key: &str, fallback: f64| -> std::result::Result<f64, Response> {
+        match query.get(key) {
+            None => Ok(fallback),
+            Some(value) => value
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| bad_request(&format!("waveform {key} needs finite seconds"))),
+        }
+    };
+    let start = match parse_seconds("start", 0.0) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let end = match parse_seconds("end", duration) {
+        Ok(value) => value.min(duration),
+        Err(response) => return response,
+    };
+    if start < 0.0 || end <= start || start >= duration {
+        return bad_request("waveform needs 0 <= start < end <= duration");
+    }
+    if !source.is_file() {
+        return detail(
+            StatusCode::NOT_FOUND,
+            &format!("source file not found: {}", config::path_str(&source)),
+        );
+    }
+    let cache = match project::cache_dir(&state.storage, &pid) {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let path = library::waveform_cache_path(&cache, &source, start, end, n);
+    if path.is_file() {
+        if let Ok(mut cached) = config::read_json_file(&path) {
+            if cached
+                .get("peaks")
+                .and_then(Value::as_array)
+                .is_some_and(|peaks| peaks.len() == n as usize)
+            {
+                cached["cached"] = json!(true);
+                return Json(cached).into_response();
+            }
+        }
+    }
+    let temp_dir = match state.storage.temp_subdir("media") {
+        Ok(dir) => dir,
+        Err(error) => return error_response(error),
+    };
+    let path_clone = path.clone();
+    let outcome = tokio::task::spawn_blocking(move || -> std::result::Result<Value, Response> {
+        let peaks = compute_wave_peaks(&source, start, end, n, &temp_dir)?;
+        let result = json!({"start": start, "end": end, "n": n, "peaks": peaks});
+        config::write_json_atomic(&path_clone, &result).map_err(error_response)?;
+        if let Some(parent) = path_clone.parent() {
+            library::prune_waveform_cache(parent, &path_clone, library::MAX_WAVEFORM_CACHE_FILES);
+        }
+        let mut reply = result;
+        reply["cached"] = json!(false);
+        Ok(reply)
+    })
+    .await;
+    match outcome {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(response)) => response,
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("waveform failed: {error}"),
         ),
     }
 }
@@ -8088,7 +9500,15 @@ mod tests {
             run_cli(&["run".into(), "--json".into(), "tidak-ada-xyz.mp4".into()]),
             1
         );
-        assert_eq!(run_cli(&["doctor".into(), "--json".into()]), 0);
+        // Doctor penuh: exit 1 bila dep eksternal (ffmpeg/yt-dlp) hilang
+        // di mesin test, 0 bila lengkap (perilaku asli cli.py).
+        assert!(matches!(
+            run_cli(&["doctor".into(), "--json".into()]),
+            0 | 1
+        ));
+        assert_eq!(parse_segment("1:20-2:05").unwrap(), (80.0, 125.0));
+        assert!(parse_segment("abc").is_err());
+        assert!(parse_segment("2:00-1:00").is_err());
         assert_eq!(
             run_cli(&[
                 "run".into(),
@@ -8115,8 +9535,10 @@ mod tests {
         let dir = config::temp_dir("config-shape");
         let state = AppState {
             static_dir: dir.clone(),
-            storage: Storage::at(dir),
+            storage: Storage::at(dir.clone()),
             jobs: Arc::new(Jobs::default()),
+            shell: Arc::new(shell::ShellState::new()),
+            instant: instant::InstantManager::new(Storage::at(dir.clone())),
         };
         let cfg = config_json(&state);
         let keys: Vec<&str> = cfg
@@ -8170,6 +9592,8 @@ mod tests {
             static_dir: dir.clone(),
             storage: Storage::at(dir.clone()),
             jobs: Arc::new(Jobs::default()),
+            shell: Arc::new(shell::ShellState::new()),
+            instant: instant::InstantManager::new(Storage::at(dir.clone())),
         };
         let fake = "sk-test-FAKE-localhost-1234WXYZ";
         let body = Bytes::from(
@@ -8204,6 +9628,86 @@ mod tests {
         ] {
             std::env::remove_var(key);
         }
+    }
+
+    #[test]
+    fn library_wave9_handlers() {
+        let dir = config::temp_dir("library-wave9");
+        let state = AppState {
+            static_dir: dir.clone(),
+            storage: Storage::at(dir.clone()),
+            jobs: Arc::new(Jobs::default()),
+            shell: Arc::new(shell::ShellState::new()),
+            instant: instant::InstantManager::new(Storage::at(dir.clone())),
+        };
+        let pid = "proj00000001";
+        let p_dir = state.storage.projects_dir().join(pid);
+        std::fs::create_dir_all(&p_dir).unwrap();
+        config::write_json_atomic(
+            &p_dir.join("project.json"),
+            &json!({
+                "id": pid, "name": "Boss", "created": "2026-01-01", "updated": "2026-01-01",
+                "status": "ready",
+                "source": {"path": dir.join("missing.mp4").to_string_lossy(), "duration": 60},
+                "clips": [{"id": "clip00000001", "start": 0, "end": 10, "title": "Fight"}],
+                "renders": []
+            }),
+        )
+        .unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let created = runtime.block_on(api_library_folder_create(
+            State(state.clone()),
+            Bytes::from(json!({"name": "Game"}).to_string()),
+        ));
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let folders = library::load_folders(&state.storage).unwrap();
+        let fid = folders[0]["id"].as_str().unwrap().to_string();
+        let assigned = runtime.block_on(api_library_project_folder(
+            State(state.clone()),
+            UrlPath(pid.to_string()),
+            Bytes::from(json!({"folder_id": fid}).to_string()),
+        ));
+        assert_eq!(assigned.status(), StatusCode::OK);
+        let found = library::search(
+            &state.storage,
+            &library::SearchParams {
+                query: "fight".to_string(),
+                folder_id: Some(fid),
+                favorite_only: false,
+                trashed: library::TrashedFilter::Exclude,
+                sort_name: false,
+                limit: 50,
+                offset: 0,
+            },
+        );
+        assert_eq!(found["total_clips"], 1);
+        // Draft dulu: cuts belum berubah sebelum apply.
+        let saved = runtime.block_on(api_cut_ranges_save(
+            State(state.clone()),
+            UrlPath((pid.to_string(), "clip00000001".to_string())),
+            Bytes::from(json!({"ranges": [[2, 3]]}).to_string()),
+        ));
+        assert_eq!(saved.status(), StatusCode::OK);
+        let before = project::load(&state.storage, pid).unwrap();
+        assert!(before["clips"][0].get("cuts").is_none());
+        let applied = runtime.block_on(api_cut_ranges_apply(
+            State(state.clone()),
+            UrlPath((pid.to_string(), "clip00000001".to_string())),
+            Bytes::new(),
+        ));
+        assert_eq!(applied.status(), StatusCode::OK);
+        let after = project::load(&state.storage, pid).unwrap();
+        assert_eq!(after["clips"][0]["cuts"], json!([[2.0, 3.0]]));
+        assert_eq!(after["clips"][0]["cut_ranges_draft"], json!([]));
+        // Waveform sumber hilang: 404 dengan path, bukan peaks palsu.
+        let waveform = runtime.block_on(api_project_waveform(
+            State(state.clone()),
+            UrlPath(pid.to_string()),
+            Query(HashMap::from([("n".to_string(), "100".to_string())])),
+        ));
+        assert_eq!(waveform.status(), StatusCode::NOT_FOUND);
     }
 
     #[test]

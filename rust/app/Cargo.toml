@@ -2,7 +2,7 @@
 name = "cliepp"
 version = "0.1.9"
 edition = "2021"
-description = "Cliepp Rust wave 1 core: axum server lokal + CLI, frontend lama utuh"
+description = "Cliepp Rust: shell Tauri 2 + axum localhost + CLI, frontend lama utuh"
 
 # Dep seperlunya saja (ponytail):
 # axum = HTTP server pengganti FastAPI/uvicorn (ADR-001)
@@ -18,6 +18,11 @@ description = "Cliepp Rust wave 1 core: axum server lokal + CLI, frontend lama u
 #   baseline x86-64-v3 binary pyke, CPU lebih tua bisa illegal instruction
 # ureq = HTTP client blocking OpenAI-compatible + rustls (wave 3 llm);
 #   blocking cocok pipeline thread, pool koneksi di Agent, tanpa runtime async baru
+# tauri + plugin dialog/single-instance = shell desktop wave 8 (ADR-001/025);
+#   window external ke axum localhost, tanpa IPC/capability
+# tauri-runtime = tipe ResizeDirection untuk window resize (sudah transitif tauri)
+# zip = ekstraksi arsip updater dengan enclosed_name anti zip-slip (wave 8)
+# sha2 = verifikasi digest SHA-256 asset rilis GitHub updater (wave 8)
 [dependencies]
 axum = "0.8"
 http-body = "1" # trait HttpBody untuk stream file media + upload (sudah transitif axum)
@@ -30,9 +35,19 @@ base64 = "=0.22.1"
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls", "gzip"] }
 whisper-rs = { version = "=0.16.0", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "ndarray"] }
+tauri = "=2.13.1"
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-single-instance = "=2.5.5"
+tauri-runtime = "=2.13.1"
+zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }
+sha2 = "=0.10.9"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+# DPAPI + Job Object kill-on-exit + registry WebView2 + MessageBox (shell.rs)
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
 
 [profile.release]
 strip = true

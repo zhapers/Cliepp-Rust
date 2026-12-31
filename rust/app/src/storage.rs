@@ -1,4 +1,4 @@
-//! Padanan `clipx/storage.py`: layout portable/standar/isolated,
+//! Padanan `clipx/storage.py`: layout standar/isolated,
 //! storage.json atomic, validate_dir_path, summary/status, cleanup,
 //! migrate_legacy, accessor folder.
 
@@ -86,8 +86,6 @@ impl Storage {
             "env"
         } else if self.is_isolated() {
             "isolated"
-        } else if config::is_portable_mode() {
-            "portable"
         } else if recommended_non_system_drive().is_some() {
             "auto_non_system"
         } else {
@@ -107,7 +105,7 @@ impl Storage {
             PathBuf::from(data_dir_cfg)
         } else if !env_data.trim().is_empty() {
             PathBuf::from(env_data.trim())
-        } else if self.is_isolated() || config::is_portable_mode() {
+        } else if self.is_isolated() {
             cfg_dir.clone()
         } else if let Some(drive) = recommended_non_system_drive() {
             drive.join("ClieppData")

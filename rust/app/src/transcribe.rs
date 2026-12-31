@@ -119,7 +119,7 @@ pub const PRESETS: [Preset; 3] = [
 ];
 
 /// VAD Silero GGML resmi `ggml-org/whisper-vad` (~885 KB). Dibundel di
-/// zip portable (packaging wave 8); bila belum ada di samping exe,
+/// payload installer (packaging wave 8); bila belum ada di samping exe,
 /// diunduh terverifikasi ke folder model saat pertama dibutuhkan.
 pub const VAD_MODEL: ModelFile = ModelFile {
     file: "ggml-silero-v6.2.0.bin",
@@ -296,7 +296,7 @@ fn file_info(path: &Path, expected_bytes: Option<u64>) -> (bool, String, f64) {
 }
 
 /// Folder model efektif: pilihan user (`whisper_dir`) atau default
-/// storage `models/whisper` di dalam folder app/data (portable).
+/// storage `models/whisper` di dalam folder data app.
 pub fn effective_dir(cache_dir: &str, default_dir: &Path) -> PathBuf {
     let custom = cache_dir.trim();
     if custom.is_empty() {

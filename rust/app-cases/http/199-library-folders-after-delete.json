@@ -1,0 +1,11 @@
+{
+  "name": "library-folders-after-delete",
+  "method": "GET",
+  "path": "/api/library/folders",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "folders": []
+  }
+}

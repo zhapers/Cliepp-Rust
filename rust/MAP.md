@@ -1,7 +1,7 @@
 # Peta porting Cliepp-Python -> Rust
 
 Goal: app desktop Windows Cliepp versi Rust murni (Tauri 2 + axum localhost,
-frontend lama utuh), paritas fitur penuh, folder portable.
+frontend lama utuh), paritas fitur penuh, installer NSIS saja (ADR-026).
 Repo tujuan publish setelah checkpoint wave 0: https://github.com/zhapers/Cliepp-Rust
 (dibuat Sul 2026-12-31, terverifikasi kosong branch main, PUBLIC —
 keputusan final Sul 2026-12-31, menggantikan rekomendasi private Q7).
@@ -38,6 +38,9 @@ frontend statis 14.731 baris JS, 96 route + 2 exception handler
 - ADR-022 wave 5 visual: tier PP-HumanSeg/u2netp/MODNet, YuNet, ONNX kustom DWYOR + gerbang format
 - ADR-023 wave 6 render + u2netp dibuang: Low PP-HumanSeg default, Medium MODNet 320, High MODNet 512
 - ADR-024 wave 7 pipeline+web 89/96, BtbN hash ketemu tapi essentials tetap, baseline CPU x86-64-v3
+- ADR-025 wave 8 shell+updater+CLI+packaging 96/96, publish ditahan redesign UI
+- ADR-026 installer saja, portable dibatalkan
+- ADR-027 wave 9 redesign selesai, default Sul (folder manual, tandai dulu), instant clip wave 10 buffer 60 dtk/F8/tray opt-in mati, publish ditahan
 
 ## Modul Python -> modul Rust + wave
 Dependensi nyata antar modul (import relatif) menentukan urutan; modul
@@ -57,7 +60,9 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 5 vision | face 692, background 227 | face, background (ort, ADR-005/022) | done 2026-12-31, 51/96 route |
 | 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | done 2026-12-31, 57/96 route |
 | 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | done 2026-12-31, 89/96 route |
-| 8 shell | desktop 319, updater 551, cli 220 penuh | Tauri shell, updater, doctor/run penuh, portable+CI | open |
+| 8 shell | desktop 319, updater 551, cli 220 penuh | shell, updater, doctor/run penuh, NSIS (portable dibatalkan ADR-026) | done 2026-12-31, 96/96 route |
+| 9 redesign | — (fitur baru) | library.rs + route aditif library/cut-ranges/waveform, static/wave9.js+wave9.css | done 2026-12-31, redesign selesai, publish tetap ditahan |
+| 10 instant clip | — (fitur baru) | instant.rs ring buffer + ddagrab + hotkey F8 + UI wave10 (ADR-028) | done 2027-01-01, Windows belum terbukti |
 
 Catatan dependensi: captions->vfx dan vfx->reframe->captions sirkular;
 bagian captions yang disentuh vfx/reframe mungkin harus naik wave.
@@ -329,3 +334,51 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   bersih. RSS render 10x: 20.060 KB awal -> 48.468 run1 -> plateau
   48.520-48.588 KB run2-10. Obligations uncovered 1.131, blocker
   lift 1.137 (route matched tool 32/96), 0 waived/attested/bound.
+
+## Cakupan wave 8 (terukur 2026-12-31)
+- Route ter-wire penuh 96/96, fallback 0/96. Baru: updater 5,
+  dialog/open, reveal + route shell `/api/_shell/window` token
+  (ke-97 di luar inventaris). Modul baru shell.rs + updater.rs;
+  total Rust 40.900 baris.
+- Shell Tauri 2 satu exe: window external axum 127.0.0.1 port
+  bebas, shim pywebview, drop `clipx-drop` + highlight sintetis,
+  dialog plugin Rust, single-instance, Job Object Windows,
+  WebView2 cek registry. Frontend `static/` TIDAK diubah wave ini
+  dan tetap folder terpisah: publish rilis DITAHAN menunggu
+  redesign UI Sul, API tidak berubah karena UI.
+- Updater repo zhapers/Cliepp-Rust, token enkripsi ganda (migrasi
+  plaintext lama), digest SHA-256 asset, zip anti-slip, apply
+  layout Rust. CLI doctor/run penuh + --json, `app --headless`.
+- Packaging: installer NSIS saja di salinan workflow
+  packaging/windows-installer.yml (belum aktif, Sul masukkan
+  .github/workflows/ sendiri); zip payload update internal saja,
+  update-manifest.json, label versi+hash artifact.
+- Rekaman HTTP 185 kasus (baru 178-185 expected Rust + 016 repo
+  baru intentional). Replay 176/185, baru 8/8. Sisa 9 lama: 5 asli
+  crash Linux, 2 body 422, 1 stderr ffmpeg, 1 pesan hook ADR-014.
+  CLI replay 10/10 persis, 2 dikecualikan tercatat (doctor +
+  segment: pesan sama, tanpa traceback/crash Linux asli).
+- cargo test 112/112 (+3 ignored spike), clippy -D warnings + fmt
+  bersih. CLI run E2E segment: render 1080x1920 4,000 dtk
+  3.882.082 B h264+aac (evidence luar repo wave8).
+- Obligations uncovered 1.129, blocker lift 1.135 (route matched
+  tool 34/96), 0 waived/attested/bound.
+- Windows/Tauri/NSIS/DPAPI/ort statis jujur belum terbukti sampai
+  CI pertama + tes PC Sul. Jangan tag/release sebelum redesign UI
+  + tes itu.
+
+## Cakupan wave 9 (redesign selesai 2026-12-31, checkpoint terakhir)
+- Redesign UI selesai: library kiri (folder manual, favorit, sampah,
+  search nama/judul/kata transkrip), transkrip kanan pilih kata,
+  timeline video/caption/waveform. Frontend `static/wave9.js` +
+  `wave9.css` di atas frontend lama; kontrak persis backend aditif
+  (`ROUTES.md`): folders CRUD, search terpaginasi, folder/favorite/
+  trash/restore project+clip, cut-ranges tandai=PUT draft lalu
+  terapkan=POST apply (undo sesi via PATCH cuts lama), waveform
+  `?n=&start=&end=`. Fallback lokal hanya bila backend gagal,
+  status UI jujur menyebut mode lokal.
+- Default Sul ADR-027: folder manual tanpa sortir otomatis, tandai
+  dulu sebelum terapkan. Instant clip wave 10: buffer 60 detik,
+  hotkey F8, tray opt-in default mati.
+- Publish rilis tetap DITAHAN (jangan tag/release sebelum Sul bilang
+  + CI Windows + tes PC); distribusi installer NSIS saja (ADR-026).

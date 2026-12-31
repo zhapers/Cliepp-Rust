@@ -12,7 +12,7 @@
     "prefs": {
       "auto_update": false,
       "check_on_startup": true,
-      "repo": "zhapers/Cliepp",
+      "repo": "zhapers/Cliepp-Rust",
       "has_token": false,
       "token_hint": "",
       "last_checked": "",

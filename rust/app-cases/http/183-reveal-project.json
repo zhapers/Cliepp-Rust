@@ -1,0 +1,13 @@
+{
+  "name": "reveal-project",
+  "method": "POST",
+  "path": "/api/reveal",
+  "request_body": {
+    "pid": "proj01"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "shell-window-no-token",
+  "method": "POST",
+  "path": "/api/_shell/window",
+  "request_body": {
+    "action": "state",
+    "edge": 0
+  },
+  "status": 403,
+  "content_type": "application/json",
+  "body": {
+    "detail": "shell token required"
+  }
+}

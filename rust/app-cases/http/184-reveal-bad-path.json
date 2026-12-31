@@ -1,0 +1,14 @@
+{
+  "name": "reveal-bad-path",
+  "method": "POST",
+  "path": "/api/reveal",
+  "request_body": {
+    "pid": "proj01",
+    "path": "../project.json"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "path must be a file inside the project renders folder"
+  }
+}

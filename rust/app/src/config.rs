@@ -214,11 +214,7 @@ pub fn exe_dir() -> Option<PathBuf> {
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
 }
 
-pub fn is_portable_mode() -> bool {
-    exe_dir().is_some_and(|dir| dir.join("portable.txt").is_file())
-}
-
-/// Default tanpa CLIPX_HOME/portable: `%LOCALAPPDATA%\clipx` atau `~/clipx`.
+/// Default tanpa CLIPX_HOME: `%LOCALAPPDATA%\clipx` atau `~/clipx`.
 pub fn default_app_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -227,17 +223,13 @@ pub fn default_app_dir() -> PathBuf {
     base.join("clipx")
 }
 
-/// Padanan `_resolve_app_dir` config.py. Rust exe selalu "frozen":
-/// portable.txt/data di samping exe -> `exe/data`.
+/// Data user selalu di `%LOCALAPPDATA%\clipx` (folder lama versi
+/// Python, supaya data terbaca). Distribusi installer saja
+/// (ADR-026); CLIPX_HOME hanya override dev/test eksplisit.
 pub fn app_dir() -> PathBuf {
     if let Ok(home) = std::env::var("CLIPX_HOME") {
         if !home.is_empty() {
             return PathBuf::from(home);
-        }
-    }
-    if let Some(dir) = exe_dir() {
-        if dir.join("portable.txt").is_file() || dir.join("data").is_dir() {
-            return dir.join("data");
         }
     }
     default_app_dir()
@@ -1875,7 +1867,7 @@ pub fn caption_anchor(clip: &Value, style: &Value, branding: &Value) -> Value {
 // ---------------------------------------------------------------- ffmpeg
 
 fn bundled(name: &str) -> Option<PathBuf> {
-    // Layout portable wave 6: tools/ffmpeg/{ffmpeg,ffprobe}.exe +
+    // Layout terpasang: tools/ffmpeg/{ffmpeg,ffprobe}.exe +
     // tools/yt-dlp.exe; layout lama ffmpeg/ + samping exe tetap dicari.
     let root = exe_dir()?;
     for dir in [

@@ -27,5 +27,5 @@ yang dipakai konsisten antar wave.
 | overlay | Media tempelan di timeline clip | `Overlay` |
 | strip / thumb / wave | Gambar pratinjau frame, thumbnail, waveform audio | `strip`, `thumb`, `wave` (media route) |
 | storage layout | Peta folder config/data/projects/exports/models/cache/temp | `StorageLayout` (storage.rs) |
-| portable mode | portable.txt di samping exe -> data di .\data | `StorageMode::Portable` |
+| installer mode | data di %LOCALAPPDATA%\clipx (ADR-026) | `app_dir()` |
 | doctor | Cek ffmpeg/deps/config dari CLI | `cmd_doctor` |

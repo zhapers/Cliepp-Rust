@@ -1,7 +1,7 @@
 # Build artifacts
 target/
 *.zip
-dist-portable/
+dist-stage/
 Cliepp/
 
 # --- Credentials: NEVER commit, at any depth ---
@@ -46,3 +46,10 @@ static/cliepp.ico
 # terverifikasi ke folder data user, tidak pernah masuk repo (ADR-022)
 **/*.onnx
 **/*.onnx.part
+
+# Icon Tauri hasil decode build.rs dari icons/*.b64
+rust/app/icons/icon.png
+rust/app/icons/icon.ico
+
+# Schema Tauri hasil generate build.rs
+rust/app/gen/

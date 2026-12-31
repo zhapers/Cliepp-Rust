@@ -49,6 +49,9 @@ pub const SECRET_ENV_KEYS: &[&str] = &[
     "OPENAI_API_KEY",
     "GEMINI_API_KEY",
     "GROQ_API_KEY",
+    // Token GitHub updater (wave 8): enkripsi ganda sama, .env lama
+    // yang memuatnya ikut dimigrasi + dibersihkan.
+    "GITHUB_TOKEN",
 ];
 
 pub fn is_secret_env_key(key: &str) -> bool {

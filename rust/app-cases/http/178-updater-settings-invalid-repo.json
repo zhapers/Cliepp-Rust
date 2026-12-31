@@ -1,0 +1,13 @@
+{
+  "name": "updater-settings-invalid-repo",
+  "method": "POST",
+  "path": "/api/updater/settings",
+  "request_body": {
+    "repo": "bukan repo"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Format repo harus owner/repo"
+  }
+}

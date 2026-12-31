@@ -34,7 +34,7 @@ Cliepp adalah aplikasi desktop Windows yang mengubah video panjang (file lokal a
 <a name="status"></a>
 ## 🚧 Status
 
-**Dalam pengembangan aktif — belum ada rilis atau unduhan.** Wave fondasi (peta project, keputusan arsitektur, riset dependensi, dan front door Rust yang melayani antarmuka yang sudah ada) sedang berjalan, disusul engine inti, transkripsi, pelacakan wajah, dan API penuh dalam wave-wave berikutnya.
+**Porting selesai di kode, redesign UI selesai (wave 9), instant clip terimplementasi (wave 10) — tapi belum ada rilis atau unduhan, sengaja ditahan.** Semua 96 route API plus route wave 9 library/cut-ranges/waveform, shell Tauri 2, updater, CLI, dan packaging installer NSIS sudah terimplementasi dan teruji di Linux. Redesign menambah library folder manual dengan favorit, sampah, dan pencarian transkrip, potong kata di transkrip (tandai dulu sebagai draft, lalu terapkan), serta timeline video/caption/waveform. **Publish rilis pertama tetap ditahan** sampai build Windows pertama lewat GitHub Actions lolos tes PC asli — perilaku Windows belum terbukti sebelum itu. Instant clip opt-in dan default mati (ring buffer 60 detik, hotkey F8, tray/autostart hanya bila diaktifkan eksplisit, indikator rekam selalu terlihat); capture Windows belum terbukti sampai tes PC. Distribusi tetap **installer NSIS saja**.
 
 Mau pakai Cliepp sekarang? Pakai versi Python-nya: **[zhapers/Cliepp-Python](https://github.com/zhapers/Cliepp-Python)**, dengan rilis portable dari [zhapers/Cliepp](https://github.com/zhapers/Cliepp/releases/latest). Data project dan pengaturan dirancang tetap kompatibel antar kedua versi, jadi project yang sudah ada bisa dilanjutkan saat versi Rust rilis.
 
@@ -48,12 +48,13 @@ Mau pakai Cliepp sekarang? Pakai versi Python-nya: **[zhapers/Cliepp-Python](htt
 | **Pratinjau Ganda & Bingkai** | Kanvas **EDIT** + **OUTPUT** berdampingan, tata letak default **Split 35% / 65%**, pelacakan wajah ONNX, pembingkaian blur/center/face, dan panduan safe area TikTok/Reels/Shorts. |
 | **Timeline, Audio & VFX** | Transisi potongan halus (`Fade`, `Fade White`, `Fade Black`, `Slide`), trek Audio & SFX dengan waveform & keyframe volume, penghapusan latar ONNX, overlay, dan `+ Tambah klip custom` inline. |
 | **Gaya Takarir & Brand Kit** | Preset dan animasi (`Pop`, `Bounce`, `Highlight`, `Fade`, `Rise`, `Zoom`, `Typewriter`), dukungan penuh font Windows, watermark, intro/outro, dan hook bergaya. |
-| **Portable & Pembaruan Otomatis** | Folder portable mandiri yang menyimpan semua data di `.\data`, notifikasi pembaruan GitHub Release di bar atas, dan sakelar **Auto-update** on/off di **Pengaturan > Pembaruan** (target, seperti versi Python). |
+| **Library & Potong Transkrip** | Folder manual (tanpa sortir otomatis), favorit, sampah, dan pencarian nama project, judul clip, dan kata transkrip; pilih kata di transkrip, tandai dulu sebagai draft, lalu terapkan potongannya. |
+| **Installer & Pembaruan Otomatis** | Installer NSIS dengan uninstaller resmi Windows, data di `%LOCALAPPDATA%\clipx`, notifikasi pembaruan GitHub Release di bar atas, dan sakelar **Auto-update** on/off di **Pengaturan > Pembaruan**. |
 
 <a name="architecture"></a>
 ## 🏗️ Arsitektur
 
-Antarmuka versi Python dipertahankan apa adanya; semua di belakangnya ditulis ulang pakai Rust.
+Antarmuka versi Python dipertahankan dan diperluas layer redesign wave 9; semua di belakangnya ditulis ulang pakai Rust.
 
 ```mermaid
 flowchart LR
@@ -70,11 +71,11 @@ flowchart LR
 |---|---|---|
 | Shell desktop | pywebview | **Tauri 2** (WebView2) |
 | Server API lokal | FastAPI + uvicorn | **axum** di localhost, API yang sama |
-| Frontend | HTML/CSS/JS statis | **Frontend yang sama, tidak diubah** |
+| Frontend | HTML/CSS/JS statis | **Frontend yang sama + layer redesign wave 9** |
 | Transkripsi | faster-whisper (CTranslate2) | **whisper.cpp** (model GGML) |
 | Pelacakan wajah & penghapusan latar | MediaPipe | Model **ONNX** |
 | Render & impor | ffmpeg + yt-dlp | **ffmpeg + yt-dlp**, binary eksternal dibundel |
-| Pengemasan | Folder portable PyInstaller | **Folder portable**, dibangun GitHub Actions |
+| Pengemasan | Folder portable PyInstaller | **Installer NSIS saja**, dibangun GitHub Actions |
 
 <a name="cli"></a>
 ## ⌨️ CLI &amp; Penyedia AI
@@ -127,34 +128,25 @@ Cliepp mendukung **Windows 10 (64-bit) ke atas** (Windows 10 versi 1809+ dan Win
 | **Prosesor (CPU)** | x64 baseline **x86-64-v3** *(Intel Haswell 2013+ / AMD Ryzen+; 4 core direkomendasikan)* — CPU lebih tua bisa crash fitur AI (illegal instruction) | x64 **6–8 Core+** *(Intel Core i5/i7 Gen 10+ / AMD Ryzen 5 3600+)* |
 | **RAM** | **8 GB RAM** *(cukup untuk model Whisper `Low / small` & render 720p/1080p)* | **16 GB RAM+** *(nyaman untuk model `Medium` / `Best Large-v3 Turbo` & proyek panjang)* |
 | **GPU / Grafis** | Integrated GPU (Intel UHD / AMD Vega) atau GTX 10-series *(fallback CPU `libx264` otomatis aktif)* | GPU dengan hardware encoder (**NVIDIA NVENC** GTX 1650/RTX+, **Intel QSV**, atau **AMD AMF**) |
-| **Penyimpanan** | Ruang kosong untuk aplikasi portable, model Whisper `small` (~500 MB unduhan pertama), dan hasil render | **15 GB+ SSD** *(untuk model Whisper lebih besar & file export)* |
-| **Runtime (Portable)** | **Microsoft Edge WebView2 Runtime** *(bawaan Windows 11 & mayoritas Windows 10 ter-update; FFmpeg dan FFprobe sudah dibundel)* | Windows 10/11 dengan **WebView2 Runtime** terbaru |
+| **Penyimpanan** | Ruang kosong untuk aplikasi terpasang, model Whisper `small` (~500 MB unduhan pertama), dan hasil render | **15 GB+ SSD** *(untuk model Whisper lebih besar & file export)* |
+| **Runtime** | **Microsoft Edge WebView2 Runtime** *(bawaan Windows 11 & mayoritas Windows 10 ter-update; FFmpeg dan FFprobe sudah dibundel)* | Windows 10/11 dengan **WebView2 Runtime** terbaru |
 | **Khusus Mode Source** | Rust stable, Tauri CLI, & `FFmpeg` dengan dukungan `libass` | Rust stable + Tauri CLI di Windows 11 |
 | **Jaringan** | Internet untuk API penyedia AI (`Gemini`/`Groq`/dll) atau LLM lokal (`Ollama`), serta unduh model awal | Koneksi stabil untuk impor YouTube, auto-update, & unduh model |
 
 <a name="storage"></a>
 ## 💾 Penyimpanan Data
 
-- **Mode portable** (`portable.txt` di sebelah executable): project, hasil export, `.env`, dan cache model disimpan di **`.\data`**.
-- **Mode standar / kode sumber**: disimpan di **`%LOCALAPPDATA%\clipx`** (dapat diubah lewat environment variable `CLIPX_HOME`).
+- **Aplikasi terpasang**: project, hasil export, pengaturan, dan cache model disimpan di **`%LOCALAPPDATA%\clipx`** (folder versi Python, data lama terbaca; `CLIPX_HOME` hanya override dev/test).
 - File video lokal hanya direferensikan, tidak disalin, sehingga menghapus project tidak menghapus video asli.
 - Format project dan pengaturan tetap kompatibel dengan versi Python.
 
-### Portable vs Installer
+### Installer
 
-Dua hal berbeda, disengaja:
+Cliepp Windows dirilis sebagai **installer NSIS saja** — tidak ada versi portable. Install ke Program Files dengan shortcut opsional dan entri uninstaller resmi Windows. Data user terpisah di `%LOCALAPPDATA%\clipx`; uninstall bertanya data dihapus atau disimpan (default simpan, path disebutkan). Autostart mati kecuali kamu centang eksplisit saat install, dan uninstaller menghapusnya. Tidak ada service yang dipasang.
 
-| | **Portable (zip)** | **Installer (menyusul)** |
-|---|---|---|
-| Install | Ekstrak folder, jalan | Install ke Program Files |
-| Menulis di luar foldernya | **Tidak pernah** — tanpa registry, AppData, shortcut, service, scheduled task, autostart | Program Files + shortcut opsional + entri uninstall |
-| Data | Semua di `.\data` di dalam folder | `%LOCALAPPDATA%\Cliepp`, terpisah dari program |
-| Hapus | **Hapus folder = bersih total** | Uninstaller resmi Windows; tanya data user hapus/simpan (default simpan, path disebutkan) |
-| Autostart / service | **Tidak pernah, bentuk apa pun** | Hanya bila kamu centang eksplisit saat install (default tidak); uninstaller menghapusnya |
+Satu pengecualian jujur: **Microsoft Edge WebView2 Runtime** adalah komponen sistem Microsoft (bawaan Windows 11 dan mayoritas Windows 10 ter-update). Cliepp tidak menginstall-nya diam-diam — bila belum ada, installer memberi tahu dan kamu yang memutuskan.
 
-Satu pengecualian jujur: **Microsoft Edge WebView2 Runtime** adalah komponen sistem Microsoft (bawaan Windows 11 dan mayoritas Windows 10 ter-update). Cliepp tidak menginstall-nya diam-diam — bila belum ada, app memberi tahu dan kamu yang memutuskan.
-
-API key yang kamu masukkan disimpan **terenkripsi ganda** (AEAD level app + kunci dibungkus DPAPI Windows), termasuk key AI lokal seperti Ollama/LM Studio — tanpa pengecualian localhost, tidak pernah plaintext di `.env`. Folder portable pindah user/mesin Windows lain berarti key tidak terbaca di sana; masukkan ulang.
+API key yang kamu masukkan disimpan **terenkripsi ganda** (AEAD level app + kunci dibungkus DPAPI Windows), termasuk key AI lokal seperti Ollama/LM Studio — tanpa pengecualian localhost, tidak pernah plaintext di `.env`. Di user/mesin Windows lain key tidak terbaca; masukkan ulang.
 
 ### Struktur Repo
 
@@ -164,13 +156,13 @@ static/      frontend vendor utuh, fonts/ di dalamnya
 rust/app/    crate Rust: modul per domain di src/
 rust/app-cases/  rekaman perilaku asli (cli/, http/)
 rust/research/   riset dependensi
-packaging/   salinan workflow portable, script decode aset, hooks
+packaging/   salinan workflow (installer), script NSIS, decode aset, hooks
 ```
 
 <a name="build"></a>
 ## 🧑‍💻 Build dari Kode Sumber
 
-Build portable Windows akan dihasilkan **GitHub Actions** — tidak perlu compile lokal setelah rilis dimulai. Build dari kode sumber butuh **Rust stable** dan **Tauri CLI** di Windows 10/11 dengan WebView2 Runtime, plus **FFmpeg** dengan dukungan `libass` untuk pengembangan. Instruksi build final akan masuk ke sini seiring porting berjalan; sampai saat itu, versi Python di atas yang dipakai.
+Installer NSIS Windows akan dihasilkan **GitHub Actions** (salinan workflow di `packaging/windows-installer.yml`, belum aktif sampai dimasukkan ke `.github/workflows/`) — tidak perlu compile lokal setelah rilis dimulai. Build dari kode sumber butuh **Rust stable** (plus CMake + libclang untuk whisper.cpp, dan library dev GTK/WebKit di Linux) dan **FFmpeg** dengan dukungan `libass` untuk pengembangan: `cargo test --locked --manifest-path rust/app/Cargo.toml`, lalu `cliepp app` (desktop) atau `cliepp app --headless` (server saja). Sampai rilis pertama yang ditahan itu keluar, versi Python di atas yang dipakai.
 
 <a name="notes"></a>
 ## 📝 Catatan, Atribusi &amp; Lisensi

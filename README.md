@@ -34,7 +34,7 @@ Cliepp is a Windows desktop application that turns long videos (local files or Y
 <a name="status"></a>
 ## 🚧 Status
 
-**In active development — there is no release or download yet.** The foundation wave (project map, architecture decisions, dependency research, and a Rust front door serving the existing interface) is in progress, with the core engine, transcription, face tracking, and the full API to follow in waves.
+**Port complete in code, UI redesign done (wave 9), instant clip implemented (wave 10) — but no release or download yet, on purpose.** All 96 API routes plus the wave 9 library/cut-ranges/waveform routes, the Tauri 2 shell, updater, CLI, and NSIS installer packaging are implemented and tested on Linux. The redesign adds a manual-folder library with favorites, trash, and transcript search, word-level transcript cutting (mark first as a draft, then apply), and a video/caption/waveform timeline. **Publishing the first release is still held** until the first Windows build via GitHub Actions passes a real PC test — Windows behavior is not proven before that. Instant clip is opt-in and off by default (60-second ring buffer, F8 hotkey, tray/autostart only when explicitly enabled, always-visible recording indicator); Windows capture is not proven until the PC test. Distribution stays **NSIS installer only**.
 
 Want to use Cliepp today? Use the Python version: **[zhapers/Cliepp-Python](https://github.com/zhapers/Cliepp-Python)**, with portable releases from [zhapers/Cliepp](https://github.com/zhapers/Cliepp/releases/latest). Project and settings data are designed to stay compatible between the two versions, so existing projects carry over when the Rust version ships.
 
@@ -48,12 +48,13 @@ Want to use Cliepp today? Use the Python version: **[zhapers/Cliepp-Python](http
 | **Dual Preview & Framing** | Side-by-side **EDIT** + **OUTPUT** canvases, **Split 35% / 65%** default layout, ONNX face tracking, blur/center/face reframing, and TikTok/Reels/Shorts safe-area guides. |
 | **Timeline, Audio & VFX** | Smooth cut transitions (`Fade`, `Fade White`, `Fade Black`, `Slide`), Audio & SFX track with waveform & volume keyframes, ONNX background removal, overlays, and inline `+ Add custom clip`. |
 | **Caption Styling & Brand Kit** | Presets and animations (`Pop`, `Bounce`, `Highlight`, `Fade`, `Rise`, `Zoom`, `Typewriter`), full Windows font support, watermark, intro/outro, and styled hooks. |
-| **Portable & Auto-Updater** | Self-contained portable folder keeping all data in `.\data`, top-bar GitHub Release update notifications, and an **Auto-update** on/off switch in **Settings > Updates** (target, as in the Python version). |
+| **Library & Transcript Cutting** | Manual folders (no auto-sorting), favorites, trash, and search across project names, clip titles, and transcript words; pick words in the transcript, mark them as a draft first, then apply the cut. |
+| **Installer & Auto-Updater** | NSIS installer with official Windows uninstaller, data in `%LOCALAPPDATA%\clipx`, top-bar GitHub Release update notifications, and an **Auto-update** on/off switch in **Settings > Updates**. |
 
 <a name="architecture"></a>
 ## 🏗️ Architecture
 
-The Python version's interface is kept as-is; everything behind it is rewritten in Rust.
+The Python version's interface is kept and extended by the wave 9 redesign layer; everything behind it is rewritten in Rust.
 
 ```mermaid
 flowchart LR
@@ -70,11 +71,11 @@ flowchart LR
 |---|---|---|
 | Desktop shell | pywebview | **Tauri 2** (WebView2) |
 | Local API server | FastAPI + uvicorn | **axum** on localhost, same API |
-| Frontend | Static HTML/CSS/JS | **Same frontend, unchanged** |
+| Frontend | Static HTML/CSS/JS | **Same frontend + wave 9 redesign layer** |
 | Transcription | faster-whisper (CTranslate2) | **whisper.cpp** (GGML models) |
 | Face tracking & background removal | MediaPipe | **ONNX** models |
 | Render & import | ffmpeg + yt-dlp | **ffmpeg + yt-dlp**, bundled external binaries |
-| Packaging | PyInstaller portable folder | **Portable folder**, built by GitHub Actions |
+| Packaging | PyInstaller portable folder | **NSIS installer only**, built by GitHub Actions |
 
 <a name="cli"></a>
 ## ⌨️ CLI &amp; AI Providers
@@ -127,34 +128,25 @@ Cliepp supports **Windows 10 (64-bit) and newer** (Windows 10 version 1809+ and 
 | **CPU** | x64 **x86-64-v3** baseline *(Intel Haswell 2013+ / AMD Ryzen+; 4 cores recommended)* — older CPUs may crash AI features with an illegal-instruction error | x64 **6–8 Core+** *(Intel Core i5/i7 10th Gen+ / AMD Ryzen 5 3600+)* |
 | **Memory (RAM)** | **8 GB RAM** *(sufficient for Whisper `Low / small` & 720p/1080p exports)* | **16 GB RAM+** *(recommended for `Medium` / `Best Large-v3 Turbo` & long videos)* |
 | **GPU** | Integrated GPU (Intel UHD / Radeon) or GTX 10-series *(CPU `libx264` fallback included)* | Hardware-encoding GPU (**NVIDIA NVENC** GTX 1650/RTX+, **Intel QSV**, or **AMD AMF**) |
-| **Storage** | Free space for the portable app, the `small` Whisper model (~500 MB first download), and exports | **15 GB+ SSD** *(for larger Whisper models & exports)* |
-| **Runtime (Portable)** | **Microsoft Edge WebView2 Runtime** *(built into Windows 11 & updated Windows 10; FFmpeg and FFprobe are bundled)* | Up-to-date Windows 10/11 **WebView2 Runtime** |
+| **Storage** | Free space for the installed app, the `small` Whisper model (~500 MB first download), and exports | **15 GB+ SSD** *(for larger Whisper models & exports)* |
+| **Runtime** | **Microsoft Edge WebView2 Runtime** *(built into Windows 11 & updated Windows 10; FFmpeg and FFprobe are bundled)* | Up-to-date Windows 10/11 **WebView2 Runtime** |
 | **Source / Dev Only** | Rust stable, Tauri CLI, & `FFmpeg` with `libass` support | Rust stable + Tauri CLI on Windows 11 |
 | **Network** | Internet for AI provider APIs (`Gemini`/`Groq`/etc.) or local LLM (`Ollama`), plus first-time model downloads | Stable broadband for YouTube import, auto-update, & model downloads |
 
 <a name="storage"></a>
 ## 💾 Data Storage
 
-- **Portable mode** (`portable.txt` next to the executable): projects, exports, `.env`, and model caches live in **`.\data`**.
-- **Standard mode / Source**: stored in **`%LOCALAPPDATA%\clipx`** (override with the `CLIPX_HOME` environment variable).
+- **Installed app**: projects, exports, settings, and model caches live in **`%LOCALAPPDATA%\clipx`** (the Python version's folder, so existing data carries over; `CLIPX_HOME` overrides it for development/tests only).
 - Local video files are only referenced, never copied, so deleting a project does not delete the original video.
 - Project and settings formats stay compatible with the Python version.
 
-### Portable vs Installer
+### Installer
 
-Two different things, on purpose:
+Cliepp for Windows ships as an **NSIS installer only** — there is no portable build. It installs to Program Files with optional shortcuts and an official Windows uninstaller entry. User data lives separately in `%LOCALAPPDATA%\clipx`; uninstalling asks whether to delete it (default: keep, path shown). Autostart is off unless you explicitly tick it during install, and the uninstaller removes it. No service is installed.
 
-| | **Portable (zip)** | **Installer (later)** |
-|---|---|---|
-| Install | Extract the folder, run | Installs to Program Files |
-| Writes outside its folder | **Never** — no registry, no AppData, no shortcuts, no service, no scheduled task, no autostart | Program Files + optional shortcuts + uninstall entry |
-| Data | Everything in `.\data` inside the folder | `%LOCALAPPDATA%\Cliepp`, separate from the program |
-| Remove | **Delete the folder = fully gone** | Official Windows uninstaller; asks whether to delete user data (default: keep, path shown) |
-| Autostart / service | **Never, in any form** | Only if you explicitly tick it during install (default: no); uninstaller removes it |
+One honest exception: **Microsoft Edge WebView2 Runtime** is a Microsoft system component (built into Windows 11 and most updated Windows 10). Cliepp never installs it silently — if it is missing, the installer tells you and you decide.
 
-One honest exception: **Microsoft Edge WebView2 Runtime** is a Microsoft system component (built into Windows 11 and most updated Windows 10). Cliepp never installs it silently — if it is missing, the app tells you and you decide.
-
-API keys you enter are stored **double-encrypted** (app-level AEAD plus a Windows DPAPI-wrapped key), including keys for local AI such as Ollama/LM Studio — no localhost exception, never plaintext in `.env`. Moving the portable folder to another Windows user or machine means keys cannot be read there; re-enter them.
+API keys you enter are stored **double-encrypted** (app-level AEAD plus a Windows DPAPI-wrapped key), including keys for local AI such as Ollama/LM Studio — no localhost exception, never plaintext in `.env`. On another Windows user or machine keys cannot be read; re-enter them.
 
 ### Repository Layout
 
@@ -164,13 +156,13 @@ static/      vendored frontend (unchanged), fonts/ inside
 rust/app/    Rust crate: modules per domain in src/
 rust/app-cases/  recorded original behavior (cli/, http/)
 rust/research/   dependency research
-packaging/   portable workflow copy, asset decode script, hooks
+packaging/   workflow copy (installer), NSIS script, asset decode, hooks
 ```
 
 <a name="build"></a>
 ## 🧑‍💻 Build from Source
 
-The Windows portable build will be produced by **GitHub Actions** — no local compilation needed once releases start. Building from source needs **Rust stable** and the **Tauri CLI** on Windows 10/11 with the WebView2 Runtime, plus **FFmpeg** with `libass` support for development. Final build instructions will land here as the port progresses; until then, the Python version above is the one to run.
+The Windows NSIS installer will be produced by **GitHub Actions** (workflow copy in `packaging/windows-installer.yml`, not active until it is placed in `.github/workflows/`) — no local compilation needed once releases start. Building from source needs **Rust stable** (plus CMake + libclang for whisper.cpp, and GTK/WebKit dev libraries on Linux) and **FFmpeg** with `libass` support for development: `cargo test --locked --manifest-path rust/app/Cargo.toml`, then `cliepp app` (desktop) or `cliepp app --headless` (server only). Until the held first release, the Python version above is the one to run.
 
 <a name="notes"></a>
 ## 📝 Notes, Attribution &amp; License

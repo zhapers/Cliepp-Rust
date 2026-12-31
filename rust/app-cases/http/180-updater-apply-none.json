@@ -1,0 +1,11 @@
+{
+  "name": "updater-apply-none",
+  "method": "POST",
+  "path": "/api/updater/apply",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "Tidak ada pembaruan siap pasang."
+  }
+}

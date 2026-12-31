@@ -1,0 +1,22 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "app": {
+        "security": {
+            "csp": null
+        },
+        "windows": []
+    },
+    "build": {
+        "frontendDist": "../../static"
+    },
+    "bundle": {
+        "active": false,
+        "icon": [
+            "icons/icon.png",
+            "icons/icon.ico"
+        ]
+    },
+    "identifier": "com.zhapers.cliepp",
+    "productName": "Cliepp",
+    "version": "0.1.9"
+}

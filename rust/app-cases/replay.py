@@ -93,13 +93,16 @@ def learn(case, body):
         return
     for placeholder, key in (("<skill-id>", None), ("<layout-preset-id>", None),
                              ("<split-preset-id>", None), ("<job-id>", None),
-                             ("<clip-id>", None), ("<clip2-id>", None)):
+                             ("<clip-id>", None), ("<clip2-id>", None),
+                             ("<folder-id>", None)):
         expected = json.dumps(case.get("body"))
         if placeholder not in expected or placeholder in learned:
             continue
         real = None
         if isinstance(body.get("item"), dict):
             real = body["item"].get("id")
+        elif isinstance(body.get("folder"), dict):
+            real = body["folder"].get("id")
         elif isinstance(body.get("job"), dict):
             real = body["job"].get("id")
         elif isinstance(body.get("id"), str):
@@ -146,7 +149,10 @@ def main():
         data = None
         headers = {}
         if case.get("request_body") is not None:
-            data = json.dumps(case["request_body"]).replace("<MOCK>", MOCK_BASE).replace("<CLIPX_HOME>", HOME).encode()
+            raw_body = json.dumps(case["request_body"]).replace("<MOCK>", MOCK_BASE).replace("<CLIPX_HOME>", HOME)
+            for placeholder, real in learned.items():
+                raw_body = raw_body.replace(placeholder, real)
+            data = raw_body.encode()
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(BASE + url_path, data=data,
                                          headers=headers, method=case["method"])

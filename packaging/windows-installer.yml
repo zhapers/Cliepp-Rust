@@ -1,0 +1,164 @@
+# Salinan workflow CI Cliepp-Rust. BELUM AKTIF: file ini sengaja disimpan di
+# packaging/, bukan .github/workflows/, karena Muse GitHub App tidak bisa
+# push .github/workflows/* (403, terbukti di GT-Review). Aktif hanya sesudah
+# Sul memasukkannya ke .github/workflows/windows-installer.yml lewat browser
+# GitHub. Jangan klaim CI jalan sebelum itu.
+#
+# Distribusi INSTALLER SAJA (ADR-026, portable dibatalkan Sul):
+# installer NSIS (Program Files, shortcut opsional, autostart hanya
+# centang eksplisit default tidak, data %LOCALAPPDATA%\clipx).
+# Zip payload update internal untuk updater BUKAN distribusi portable.
+# Sesudah aktif: push main = build + artifact installer, tag v* = build
+# + GitHub Release permanen, workflow_dispatch = build manual, dan job
+# secret-scan (gitleaks) jalan di push + pull_request, gagal bila ada
+# temuan kredensial. Job itu pun belum aktif sampai file ini masuk
+# .github/workflows/; perlindungan kontributor lokal ada di
+# packaging/hooks/pre-commit + CONTRIBUTING.md.
+name: windows-installer
+
+"on":
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-installer:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: write # hanya untuk membuat Release saat tag v*
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Binary static (woff2/png/ico) tersimpan sebagai teks .b64 di repo;
+      # decode ke lokasi asal sebelum rakit stage installer.
+      - name: Decode static assets (.b64)
+        run: python packaging/decode-assets.py
+
+      # whisper-rs (wave 4) build native via CMake + bindgen: butuh
+      # libclang. windows-latest menyediakan LLVM; verifikasi eksplisit
+      # dan set LIBCLANG_PATH, jangan asumsikan (research/whisper-rs.md).
+      - name: Siapkan libclang untuk whisper-rs
+        shell: pwsh
+        run: |
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (-not (Test-Path "$llvm\libclang.dll")) {
+            throw "libclang.dll tidak ditemukan di $llvm; pasang LLVM di workflow"
+          }
+          "LIBCLANG_PATH=$llvm" | Out-File -FilePath $env:GITHUB_ENV -Append
+          cmake --version
+
+      - name: Format + clippy (rust/app)
+        run: |
+          cargo fmt --manifest-path rust/app/Cargo.toml --check
+          cargo clippy --all-targets --locked --manifest-path rust/app/Cargo.toml -- -D warnings
+
+      - name: Test (rust/app)
+        run: cargo test --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Build release (rust/app)
+        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Rakit stage installer Cliepp/
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force Cliepp/static | Out-Null
+          Copy-Item rust/app/target/release/cliepp.exe Cliepp/Cliepp.exe
+          # static/ utuh kecuali file .b64 sumbernya
+          robocopy static Cliepp/static /E /XF *.b64
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          Copy-Item README.md Cliepp/README.md
+          Copy-Item packaging/THIRD-PARTY.md Cliepp/licenses/THIRD-PARTY.md
+          Copy-Item packaging/release-notes-draft.md Cliepp/RELEASE-NOTES.md
+          # VAD Silero GGML dibundel (885 KB, ADR-021): unduh dari HF resmi
+          # ggml-org/whisper-vad dan verifikasi SHA-256 pin sebelum zip.
+          New-Item -ItemType Directory -Force Cliepp/models | Out-Null
+          Invoke-WebRequest "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin" -OutFile Cliepp/models/ggml-silero-v6.2.0.bin
+          $hash = (Get-FileHash Cliepp/models/ggml-silero-v6.2.0.bin -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987") {
+            throw "SHA-256 VAD tidak cocok: $hash"
+          }
+          # yt-dlp + ffmpeg binary eksternal dibundel (ADR-023):
+          # pin versi + SHA-256 sumber resmi, lisensi GPL masuk zip.
+          # Update yt-dlp hanya tombol eksplisit user (fetch::update_yt_dlp).
+          New-Item -ItemType Directory -Force Cliepp/tools/ffmpeg, Cliepp/licenses | Out-Null
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe" -OutFile Cliepp/tools/yt-dlp.exe
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS" -OutFile yt-dlp-SHA2-256SUMS
+          $expected = ((Get-Content yt-dlp-SHA2-256SUMS | Select-String "yt-dlp.exe$") -split "\s+")[0].ToLower()
+          $hash = (Get-FileHash Cliepp/tools/yt-dlp.exe -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $expected) { throw "SHA-256 yt-dlp tidak cocok: $hash != $expected" }
+          Invoke-WebRequest "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/LICENSE" -OutFile Cliepp/licenses/yt-dlp-LICENSE.txt
+          Invoke-WebRequest "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/THIRD_PARTY_LICENSES.txt" -OutFile Cliepp/licenses/yt-dlp-THIRD_PARTY_LICENSES.txt
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip" -OutFile ffmpeg-9.1-essentials_build.zip
+          $hash = (Get-FileHash ffmpeg-9.1-essentials_build.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd") {
+            throw "SHA-256 ffmpeg tidak cocok: $hash"
+          }
+          Expand-Archive ffmpeg-9.1-essentials_build.zip -DestinationPath ffmpeg-extract -Force
+          $ffmpegRoot = Get-ChildItem ffmpeg-extract -Directory | Select-Object -First 1
+          Copy-Item "$($ffmpegRoot.FullName)/bin/ffmpeg.exe" Cliepp/tools/ffmpeg/ffmpeg.exe
+          Copy-Item "$($ffmpegRoot.FullName)/bin/ffprobe.exe" Cliepp/tools/ffmpeg/ffprobe.exe
+          Copy-Item "$($ffmpegRoot.FullName)/LICENSE" Cliepp/licenses/ffmpeg-LICENSE-GPLv3.txt
+          Copy-Item "$($ffmpegRoot.FullName)/README.txt" Cliepp/licenses/ffmpeg-README.txt
+          # Payload update internal updater (bukan distribusi portable):
+          # layout program yang sama dengan isi installer.
+          Compress-Archive -Path Cliepp -DestinationPath Cliepp-windows-update.zip -Force
+          Get-ChildItem -Recurse Cliepp | Select-Object FullName, Length
+          $zip = Get-Item Cliepp-windows-update.zip
+          "update payload zip: $($zip.Length) bytes sha256=$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())"
+
+      # Manifest updater: nama asset full + versi. Tanpa runtime_hash
+      # patch, updater selalu ambil zip full (aman, ADR-025).
+      - name: Manifest updater
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          @{ version = $version; full_asset = "Cliepp-windows-update.zip" } |
+            ConvertTo-Json | Out-File -Encoding utf8 update-manifest.json
+          Get-Content update-manifest.json
+
+      # Installer NSIS dari stage layout program.
+      - name: Rakit installer NSIS
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $version = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          Copy-Item -Recurse Cliepp Cliepp-installer-stage
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" "/DSTAGE=$PWD\Cliepp-installer-stage" "/DOUTFILE=$PWD\Cliepp-$version-setup.exe" packaging\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "Cliepp-$version-setup.exe" | Select-Object Name, Length
+
+      - name: Upload artifact installer (label versi+hash)
+        uses: actions/upload-artifact@v7
+        with:
+          name: Cliepp-windows-installer-${{ github.sha }}
+          path: Cliepp-*-setup.exe
+          if-no-files-found: error
+
+      # Release permanen hanya saat tag v*, bukan tiap push.
+      - name: Release (tag v* saja)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Cliepp-windows-update.zip
+            Cliepp-*-setup.exe
+            update-manifest.json
+
+  # Scan kredensial bocor (API key/token/cookie) di history + diff PR.
+  # Gagal (exit non-zero) bila gitleaks menemukan apa pun.
+  secret-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # gitleaks butuh history penuh
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

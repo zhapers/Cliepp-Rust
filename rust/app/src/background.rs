@@ -15,7 +15,7 @@
 //! ke default low supaya meta cutout/prefs lama tetap terbaca.
 //!
 //! Model kustom: file `.onnx` lokal pilihan user disalin atomic ke
-//! `data/models/custom/` dalam folder app (portable tetap `.\data`),
+//! `data/models/custom/` dalam folder data app,
 //! hash dicatat di prefs `vision.json`. Gerbang FORMAT keras: isi harus
 //! benar-benar parse sebagai protobuf ONNX ModelProto (rename
 //! .exe/.zip/.py -> .onnx ditolak, ada test). Di dalam format valid

@@ -2,7 +2,7 @@
 //!
 //! Python membaca `hooks.json` di samping modulnya; di sini 21 formula
 //! (nama + pola `match`) di-embed sebagai tabel konstan supaya binary
-//! portable tidak bergantung file data. Pola regex Python dijalankan
+//! tidak bergantung file data. Pola regex Python dijalankan
 //! mini engine backtracking std-only di bawah (dep baru 0): mendukung
 //! `\b \d \w \s`, kelas `[...]`, grup + alternasi, `? * + {n,m}`,
 //! `^ $ .`, case-insensitive. `\w`/`\d`/`\s` aproksimasi Unicode Rust

@@ -1,0 +1,26 @@
+{
+  "name": "dialog-bad-kind",
+  "method": "POST",
+  "path": "/api/dialog/open",
+  "request_body": {
+    "kind": "bogus"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "string_pattern_mismatch",
+        "loc": [
+          "body",
+          "kind"
+        ],
+        "msg": "String should match pattern '^(video|cookies|image|folder|srt|sfx|outro)$'",
+        "input": "bogus",
+        "ctx": {
+          "pattern": "^(video|cookies|image|folder|srt|sfx|outro)$"
+        }
+      }
+    ]
+  }
+}

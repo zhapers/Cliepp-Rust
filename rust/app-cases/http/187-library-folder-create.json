@@ -1,0 +1,18 @@
+{
+  "name": "library-folder-create",
+  "method": "POST",
+  "path": "/api/library/folders",
+  "request_body": {
+    "name": "Boss"
+  },
+  "status": 201,
+  "content_type": "application/json",
+  "body": {
+    "folder": {
+      "id": "<folder-id>",
+      "name": "Boss",
+      "created": "<timestamp>",
+      "updated": "<timestamp>"
+    }
+  }
+}

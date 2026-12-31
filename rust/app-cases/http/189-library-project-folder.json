@@ -1,0 +1,17 @@
+{
+  "name": "library-project-folder",
+  "method": "PUT",
+  "path": "/api/library/projects/proj01/folder",
+  "request_body": {
+    "folder_id": "<folder-id>"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "ok": true,
+    "id": "proj01",
+    "folder_id": "<folder-id>",
+    "favorite": false,
+    "trashed_at": null
+  }
+}

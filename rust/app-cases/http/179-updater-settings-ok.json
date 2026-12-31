@@ -1,0 +1,28 @@
+{
+  "name": "updater-settings-ok",
+  "method": "POST",
+  "path": "/api/updater/settings",
+  "request_body": {
+    "auto_update": true,
+    "skipped_version": "0.2.0"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "current_version": "0.1.9",
+    "frozen": false,
+    "portable": false,
+    "prefs": {
+      "auto_update": true,
+      "check_on_startup": true,
+      "repo": "zhapers/Cliepp-Rust",
+      "has_token": false,
+      "token_hint": "",
+      "last_checked": "",
+      "skipped_version": "0.2.0"
+    },
+    "staged": false,
+    "staged_version": "",
+    "last_apply_error": ""
+  }
+}

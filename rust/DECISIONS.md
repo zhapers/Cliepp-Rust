@@ -404,3 +404,114 @@ sengaja beda ADR-014). Differential pipeline 21/21. RSS render 10x:
 20.060 -> plateau 48.468-48.588 KB. Obligations uncovered 1.131,
 blocker lift 1.137, route matched tool 32/96, 0 waived/attested/
 bound (angka tool tidak bergerak walau route hidup 89/96).
+
+## ADR-025: Wave 8 shell+updater+CLI+packaging, publish ditahan redesign UI
+Status: accepted + terimplementasi wave 8 (2026-12-31, keputusan Sul)
+Context: Sisa 501 wave 7 = updater 5 route + dialog/open + reveal;
+shell Tauri, CLI doctor/run penuh, portable+installer belum.
+Sul menahan publish rilis: redesign UI dulu sebelum rilis.
+Decision: Satu exe Tauri 2 (window external ke axum 127.0.0.1 port
+bebas, socket ditahan, desktop.json), frontend `static/` UTUH dan
+tetap folder terpisah di samping exe — redesign nanti mengganti isi
+`static/` tanpa mengubah API/shell; keputusan visual tidak dikunci
+wave ini. Jembatan tanpa IPC/capability: dialog HTTP + plugin
+dialog Rust, drop event `clipx-drop` lama + highlight sintetis,
+shim `window.pywebview` -> `POST /api/_shell/window` token acak
+per-run (route ke-97 di luar inventaris 96). Single-instance
+pertama, bind di dalam setup. Job Object KILL_ON_JOB_CLOSE|
+BREAKAWAY_OK, reveal explorer breakaway. WebView2 dicek registry +
+MessageBox + link resmi, tidak diinstall diam-diam.
+Updater: repo default `zhapers/Cliepp-Rust` (repo lama
+zhapers/Cliepp + Cliepp-Python tanpa token dimigrasi), token GitHub
+enkripsi ganda `credentials.json` (plaintext lama di updater.json
+dimigrasi sekali lalu dihapus; API has_token+hint), digest SHA-256
+asset GitHub diverifikasi bila ada, ekstraksi zip anti zip-slip +
+cap ukuran/jumlah, arsip sah = layout Rust (Cliepp.exe+static/),
+apply Windows robocopy kecuali portable.txt/.env/data + verifikasi
++ relaunch. CLI doctor/run penuh + --json aditif (progres run
+--json ke stderr, stdout satu objek); `app --headless` aditif
+dev/replay, tanpa argumen exe frozen = app. Segment invalid: pesan
+sama asli tanpa traceback Python.
+Packaging: zip portable (exe+static+tools ffmpeg essentials
+gyan.dev pin hash+lisensi GPL/yt-dlp pin+lisensi+VAD pin+
+portable.txt+THIRD-PARTY+release notes) dan installer NSIS
+TERPISAH (packaging/installer.nsi: Program Files, shortcut
+opsional, autostart section /o default tidak, uninstaller resmi
+tanya data default simpan, WebView2 dicek tidak diinstall
+diam-diam). Data installer %LOCALAPPDATA%\clipx — nama folder lama
+dipertahankan supaya data versi Python terbaca (menyimpang dari
+tulisan ADR-015 "%LOCALAPPDATA%\Cliepp"; keputusan Sul bila mau
+ganti+migrasi). Workflow salinan packaging/windows-portable.yml
+memuat keduanya + update-manifest.json; BELUM aktif, Sul masukkan
+ke .github/workflows/ sendiri. Publish rilis DITAHAN menunggu
+redesign UI Sul: jangan tag/release sebelum itu.
+Consequences: Route 96/96 fallback NOL. Windows/Tauri/NSIS/DPAPI/
+ort statis belum terbukti sampai CI + PC Sul. Dialog video/sfx
+kehilangan filter kedua "All files" (plugin tidak punya *.*).
+
+## ADR-026: Installer saja, portable dibatalkan
+Status: accepted (2026-12-31, keputusan eksplisit Sul: "kita ga
+jadi pakai portable, installer aja")
+Context: ADR-015/025 menyiapkan dua artefak terpisah (zip portable
++ installer NSIS). Sul membatalkan portable sebelum publish rilis;
+publish tetap DITAHAN menunggu redesign UI.
+Decision: Distribusi Windows hanya installer NSIS (Program Files,
+shortcut opsional, uninstaller resmi, data %LOCALAPPDATA%\clipx,
+autostart hanya centang eksplisit default tidak, tanpa service).
+Jalur kode portable.txt dihapus: data selalu %LOCALAPPDATA%\clipx
+(CLIPX_HOME hanya override dev/test). Workflow salinan diganti
+nama packaging/windows-installer.yml, artefak hanya installer;
+zip Cliepp-windows-update.zip adalah payload update internal
+updater, BUKAN distribusi portable. Field API lama "portable"
+tetap ada selalu false demi kompatibilitas bentuk respons.
+Supersedes: bagian portable ADR-015 dan packaging ADR-025;
+aturan installer/autostart/WebView2 ADR-015 tetap berlaku.
+Consequences: README EN/ID, release notes, AGENTS, HANDOFF
+installer saja. Estimasi ukuran zip portable wave 8 tidak lagi
+relevan; ukuran installer baru terbukti CI pertama + PC Sul.
+
+## ADR-027: Wave 9 redesign selesai, default Sul, instant clip wave 10
+Status: accepted (2026-12-31, keputusan Sul)
+Context: Redesign UI yang menahan publish (ADR-025) dikerjakan wave 9:
+library folder/favorit/sampah/search, transkrip kanan pilih kata,
+timeline video/caption/waveform. Backend route aditif di luar 96 route
+asli (`rust/ROUTES.md`); frontend `static/wave9.js`+`wave9.css` di atas
+frontend lama, kontrak persis backend, fallback lokal hanya bila
+backend gagal dengan status jujur di UI.
+Decision: Default Sul terkunci:
+- Folder manual saja: user membuat/memindah sendiri, tanpa sortir
+  otomatis. Favorit + sampah (`trashed_at`, bukan hapus) per
+  project/clip; search nama/judul/kata transkrip.
+- Tandai dulu: pilih kata -> PUT draft `cut-ranges` (belum
+  memengaruhi export) -> POST `cut-ranges/apply` baru masuk
+  `clip.cuts` yang dihormati render. Undo sesi memulihkan cuts persis.
+- Instant clip masuk wave 10 (belum diimplementasikan wave 9) dengan
+  default: buffer 60 detik, hotkey F8, tray opt-in dan default mati
+  (tanpa tray/autostart diam-diam; konsisten ADR-015/026).
+Publish rilis tetap DITAHAN sesudah wave 9: jangan tag/release
+sebelum Sul bilang + CI Windows + tes PC lolos. Distribusi tetap
+installer NSIS saja (ADR-026 tidak berubah, tidak ditimpa ADR ini).
+Consequences: MAP/HANDOFF/AGENTS/README status wave 9 selesai,
+instant clip wave 10, publish ditahan, installer saja. Wave 10
+wajib menghormati default buffer/F8/tray di atas atau ADR baru.
+
+## ADR-028: Wave 10 instant clip opt-in, publish tetap ditahan
+Status: accepted (2027-01-01, keputusan Sul "Gas wave 10 instant clip")
+Context: ADR-027 mengunci default buffer 60 detik, hotkey F8, tray
+opt-in default mati. Rewarp (GPL) referensi ide/UX saja.
+Decision: `instant.rs` + route aditif `/api/instant/*` + UI
+`static/wave10.js/css`. Default MATI total. Capture Windows ffmpeg
+`ddagrab` (DXGI) segment MP4 2 detik, encoder auto nvenc/qsv/amf
+dari probe GPU fallback libx264, ring buffer cap keras durasi+byte
+(RAM cap user), drop dihitung, F8 `RegisterHotKey` simpan clip ke
+library wave 9, indikator REC selalu terlihat saat enabled.
+Tray: tutup window menyembunyikan hanya bila enabled+tray opt-in;
+tanpa itu shutdown penuh. Autostart registry Run hanya centang
+eksplisit, default tidak; bukan service/task/daemon. Batas CPU =
+threads+preset ffmpeg, bukan jaminan persen persis. Audio
+sistem/mic track terpisah BELUM ter-wire v1 (status `audio_gap`
+jujur); WGC + WASAPI spike PC Sul (research/instant-clip.md).
+Consequences: Bukti VM synthetic lavfi: ring cap, save 6,0 dtk
+h264+aac masuk library, test 125/125. Windows capture/hotkey/
+tray/autostart/encode belum terbukti sampai CI + PC Sul. Publish
+rilis tetap DITAHAN sampai itu lolos + Sul bilang.
