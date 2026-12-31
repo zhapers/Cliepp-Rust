@@ -35,8 +35,8 @@ BrandingText "Cliepp ${VERSION}"
 
 !include "MUI2.nsh"
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\rust\app\icons\icon.ico"
-!define MUI_UNICON "..\rust\app\icons\icon.ico"
+!define MUI_ICON "${__FILEDIR__}\..\rust\app\icons\icon.ico"
+!define MUI_UNICON "${__FILEDIR__}\..\rust\app\icons\icon.ico"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY

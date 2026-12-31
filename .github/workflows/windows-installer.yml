@@ -71,6 +71,7 @@ jobs:
           # static/ utuh kecuali file .b64 sumbernya
           robocopy static Cliepp/static /E /XF *.b64
           if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          $LASTEXITCODE = 0
           Copy-Item README.md Cliepp/README.md
           New-Item -ItemType Directory -Force Cliepp/licenses | Out-Null
           Copy-Item packaging/THIRD-PARTY.md Cliepp/licenses/THIRD-PARTY.md
