@@ -6,11 +6,13 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
 
 ## Posisi
 - **Wave 10 instant clip SELESAI kode; publish rilis tetap
-  DITAHAN.** Jangan tag/release sebelum Sul bilang + CI Windows +
-  tes PC lolos. Distribusi installer NSIS saja (ADR-026).
-  Instant clip opt-in default mati, buffer 60 detik, F8, tray/
-  autostart opt-in eksplisit (ADR-028); capture Windows belum
-  terbukti, spike di research/instant-clip.md.
+  DITAHAN.** CI Windows pertama HIJAU (run 53018218438, commit
+  cbf4ae1); spike/tes PC Sul belum dilaksanakan. Jangan
+  tag/release sebelum Sul bilang + tes PC lolos. Distribusi
+  installer NSIS saja (ADR-026). Instant clip opt-in default mati,
+  buffer 60 detik, F8, tray/autostart opt-in eksplisit (ADR-028);
+  capture Windows belum terbukti di PC, spike di
+  research/instant-clip.md.
 - Wave 9: library folder manual/favorit/sampah/search nama+judul+
   kata transkrip, transkrip kanan pilih kata tandai-dulu (PUT draft
   cut-ranges) lalu terapkan (POST apply, undo sesi PATCH cuts lama),
@@ -32,23 +34,34 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   `v*` harus cocok versi `rust/app/Cargo.toml`. Job
   `windows-installer` butuh `secret-scan` lolos (`needs:
   secret-scan`). Zip Cliepp-windows-update.zip = payload update
-  internal updater, bukan distribusi. Ukuran installer baru terbukti
-  CI pertama.
+  internal updater, bukan distribusi.
+- CI Windows pertama HIJAU (run 53018218438, commit cbf4ae1):
+  windows-installer 16m27s, secret-scan sukses; cargo fmt, clippy
+  -D warnings, test 125, build release lolos di windows-latest.
+  Installer Cliepp-0.1.9-setup.exe 94.530.508 B; artifact
+  Cliepp-windows-installer-cbf4ae1955f23353dc58c153c57b9414e1e2886f
+  size 94.543.709 B digest
+  sha256:8d12c7cb0965452271b89d22f2578998fbf06cd57e9f969956c61271af5b1c9c;
+  update payload Cliepp-windows-update.zip 123.374.630 B
+  sha256=13efb20bdec2af1c5662d69190936c1268597e6169627c1f85a026ca9c592b69;
+  manifest version 0.1.9 full_asset Cliepp-windows-update.zip.
 - Obligations uncovered 1.129, blocker lift 1.135 (route matched
   tool 34/96), 0 waived/attested/bound.
 - Secret scan: lihat laporan checkpoint (file + temuan fake
   allowlist saja). Secret scanning + push protection repo sudah
-  enabled (terverifikasi via GitHub API); hasil CI belum diklaim
-  lolos.
+  enabled (terverifikasi via GitHub API); secret-scan CI hijau di
+  run 53018218438.
 
 ## Gap jujur
-- Windows/Tauri/NSIS/DPAPI/ort statis belum terbukti: frameless
+- Build/test Windows (cargo fmt, clippy -D warnings, test 125,
+  release, installer NSIS, ort statis, libclang) lolos CI run
+  53018218438 (commit cbf4ae1). Belum terbukti karena baru diuji di
+  PC Sul (spike/tes PC belum dilaksanakan): perilaku window frameless
   snap/shadow, drag highlight DPI + drop path, start_dragging via
   HTTP, dialog filter (video/sfx kehilangan "All files"), updater
-  apply robocopy, installer NSIS, WebView2 absen, instance kedua,
-  ffmpeg mati saat exe di-kill, whisper CMake/libclang CI, CDN
-  pyke ort di CI. Semua baru terbukti CI pertama + PC Sul;
-  CI Windows dan spike PC belum diklaim lolos.
+  apply robocopy, installer NSIS terpasang, WebView2 absen, instance
+  kedua, ffmpeg mati saat exe di-kill, capture instant clip F8/tray/
+  autostart/GPU encode, DPAPI.
 - Data installer `%LOCALAPPDATA%\clipx` (folder lama Python).
   Exe unsigned, SmartScreen More info -> Run anyway.
 - ffmpeg essentials tetap (ADR-024, keputusan Sul). Baseline CPU x86-64-v3 diterima, dicatat README/release
@@ -58,18 +71,20 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   tuntas di Windows; Job Object jaring pengaman exit/crash.
 
 ## Langkah Sul berikutnya (persis)
-1. Putuskan publish sesudah CI Windows + spike instant clip PC
-   lolos; publish tetap ditahan sampai Sul bilang.
+1. Putuskan publish sesudah spike instant clip PC lolos; publish
+   tetap ditahan sampai Sul bilang.
 2. Sudah: workflow aktif di
-   `.github/workflows/windows-installer.yml` dan Secret scanning +
-   Push protection sudah enabled (terverifikasi via GitHub API).
-3. Push main -> Actions build (secret-scan wajib lolos dulu) ->
-   unduh artifact installer (label hash cocok commit). CI Windows
-   belum diklaim lolos sampai hasilnya terbukti.
-4. Tes PC Windows: install -> buka app -> label versi di
-   /api/config + header, import video copy, render, dialog, drop
-   file, updater check, tutup app (proses anak mati), shortcut/
-   autostart default mati, uninstall tanya data.
+   `.github/workflows/windows-installer.yml`, Secret scanning +
+   Push protection sudah enabled (terverifikasi via GitHub API), dan
+   CI Windows pertama hijau (run 53018218438, commit cbf4ae1).
+3. Sudah: artifact installer dari CI run 53018218438 tersedia
+   (Cliepp-windows-installer-cbf4ae1955f23353dc58c153c57b9414e1e2886f,
+   Cliepp-0.1.9-setup.exe 94.530.508 B).
+4. Tes PC Windows (BELUM dilaksanakan): install -> buka app -> label
+   versi di /api/config + header, import video copy, render, dialog,
+   drop file, updater check, capture instant clip F8/tray/autostart,
+   tutup app (proses anak mati), shortcut/autostart default mati,
+   uninstall tanya data.
 5. Lolos + Sul bilang publish -> baru tag `v*` (harus cocok versi
    `rust/app/Cargo.toml`) untuk Release. Checkpoint lagi, secret
    scan sebelum publish.
@@ -85,5 +100,6 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   cargo test 125/125, clippy/fmt bersih, replay 189/199 (index bytes
   berubah wave10, sisa gagal lama).
 - Gap: audio sistem/mic belum ter-wire; Windows ddagrab/hotkey/
-  tray/autostart/GPU encode belum terbukti. Spike persis di
-  `rust/research/instant-clip.md`. Publish tetap DITAHAN.
+  tray/autostart/GPU encode belum terbukti di PC (spike PC belum
+  dilaksanakan). Spike persis di `rust/research/instant-clip.md`.
+  Publish tetap DITAHAN.

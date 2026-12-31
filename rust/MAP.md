@@ -62,7 +62,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | done 2026-12-31, 89/96 route |
 | 8 shell | desktop 319, updater 551, cli 220 penuh | shell, updater, doctor/run penuh, NSIS (portable dibatalkan ADR-026) | done 2026-12-31, 96/96 route |
 | 9 redesign | — (fitur baru) | library.rs + route aditif library/cut-ranges/waveform, static/wave9.js+wave9.css | done 2026-12-31, redesign selesai, publish tetap ditahan |
-| 10 instant clip | — (fitur baru) | instant.rs ring buffer + ddagrab + hotkey F8 + UI wave10 (ADR-028) | done 2027-01-01, Windows belum terbukti |
+| 10 instant clip | — (fitur baru) | instant.rs ring buffer + ddagrab + hotkey F8 + UI wave10 (ADR-028) | done 2027-01-01, CI Windows hijau run 53018218438, PC belum terbukti |
 
 Catatan dependensi: captions->vfx dan vfx->reframe->captions sirkular;
 bagian captions yang disentuh vfx/reframe mungkin harus naik wave.
@@ -357,9 +357,10 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   `windows-installer` butuh `secret-scan` lolos; tag `v*` dicek
   cocok versi `rust/app/Cargo.toml`. Secret scanning + push
   protection sudah enabled (terverifikasi via GitHub API). Publish
-  rilis tetap DITAHAN menunggu bukti CI Windows + spike PC Sul +
-  izin Sul; CI dan spike PC belum diklaim lolos. Zip payload update
-  internal saja, update-manifest.json, label versi+hash artifact.
+  rilis tetap DITAHAN menunggu spike PC Sul + izin Sul; CI Windows
+  pertama hijau (run 53018218438, commit cbf4ae1), spike PC belum
+  dilaksanakan. Zip payload update internal saja, update-manifest.json,
+  label versi+hash artifact.
 - Rekaman HTTP 185 kasus (baru 178-185 expected Rust + 016 repo
   baru intentional). Replay 176/185, baru 8/8. Sisa 9 lama: 5 asli
   crash Linux, 2 body 422, 1 stderr ffmpeg, 1 pesan hook ADR-014.
@@ -370,9 +371,10 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   3.882.082 B h264+aac (evidence luar repo wave8).
 - Obligations uncovered 1.129, blocker lift 1.135 (route matched
   tool 34/96), 0 waived/attested/bound.
-- Windows/Tauri/NSIS/DPAPI/ort statis jujur belum terbukti sampai
-  CI pertama + tes PC Sul. Jangan tag/release sebelum redesign UI
-  + tes itu.
+- Windows/Tauri/NSIS/DPAPI/ort statis: build/test/installer lolos CI
+  Windows pertama (run 53018218438, commit cbf4ae1); perilaku di PC
+  jujur belum terbukti sampai tes PC Sul. Jangan tag/release sebelum
+  tes PC itu lolos.
 
 ## Cakupan wave 9 (redesign selesai 2026-12-31, checkpoint terakhir)
 - Redesign UI selesai: library kiri (folder manual, favorit, sampah,
@@ -388,4 +390,19 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   dulu sebelum terapkan. Instant clip wave 10: buffer 60 detik,
   hotkey F8, tray opt-in default mati.
 - Publish rilis tetap DITAHAN (jangan tag/release sebelum Sul bilang
-  + CI Windows + tes PC); distribusi installer NSIS saja (ADR-026).
+  + tes PC); distribusi installer NSIS saja (ADR-026).
+
+## CI Windows pertama (2027-01-01, run 53018218438, commit cbf4ae1)
+- HIJAU: windows-installer job 16m27s, secret-scan sukses. cargo fmt,
+  clippy -D warnings, test 125, build release lolos di windows-latest
+  (ort statis + whisper CMake/libclang terbukti terbuild di CI).
+- Installer Cliepp-0.1.9-setup.exe 94.530.508 B; artifact
+  Cliepp-windows-installer-cbf4ae1955f23353dc58c153c57b9414e1e2886f
+  size 94.543.709 B digest
+  sha256:8d12c7cb0965452271b89d22f2578998fbf06cd57e9f969956c61271af5b1c9c;
+  update payload Cliepp-windows-update.zip 123.374.630 B
+  sha256=13efb20bdec2af1c5662d69190936c1268597e6169627c1f85a026ca9c592b69;
+  manifest version 0.1.9 full_asset Cliepp-windows-update.zip.
+- Spike/tes PC Sul (install, buka app, capture instant clip F8, tray,
+  autostart, uninstall, updater, dll) BELUM dilaksanakan; exe belum
+  ditandatangani (unsigned); publish rilis tetap DITAHAN.

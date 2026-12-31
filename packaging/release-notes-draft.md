@@ -64,7 +64,9 @@ tidak terbaca, masukkan ulang.
 
 ## Diketahui belum terbukti
 
-Build Windows pertama lewat GitHub Actions + tes di PC Windows
-belum jalan saat draft ini ditulis: perilaku window frameless,
-drag-drop, dialog, updater apply, installer, dan DPAPI baru
-terbukti di sana. Jangan tag rilis sebelum tes itu lolos.
+CI Windows pertama hijau (run 53018218438, commit cbf4ae1): build,
+fmt/clippy, test 125, dan installer NSIS terbukti di windows-latest.
+Tes di PC Windows belum dilaksanakan: perilaku window frameless,
+drag-drop, dialog, updater apply, installer terpasang, instant clip
+capture F8/tray/autostart, dan DPAPI baru terbukti di sana. Exe belum
+ditandatangani (unsigned). Jangan tag rilis sebelum tes PC itu lolos.

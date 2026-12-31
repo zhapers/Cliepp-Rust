@@ -3,7 +3,9 @@
 Rewrite Rust dari `zhapers/Cliepp-Python` (referensi read-only, jangan
 diubah). Tauri 2 + axum localhost, frontend lama + redesign wave 9
 (`static/wave9.js`/`wave9.css`), paritas fitur penuh, installer NSIS
-Windows saja (ADR-026). Publish ditahan; instant clip wave 10 selesai kode (ADR-028), Windows belum terbukti. Status per wave: `rust/MAP.md` +
+Windows saja (ADR-026). Publish ditahan; CI Windows pertama HIJAU
+(run 53018218438, commit cbf4ae1), instant clip wave 10 selesai kode
+(ADR-028), spike/tes PC Sul belum dilaksanakan. Status per wave: `rust/MAP.md` +
 `rust/HANDOFF.md`. Keputusan terkunci: `rust/DECISIONS.md` (ADR).
 
 ## Peta folder
@@ -77,10 +79,20 @@ enabled (terverifikasi via GitHub API); job `secret-scan` (gitleaks)
 wajib lolos (`needs: secret-scan`) sebelum build/artifact/release.
 Push `main` = artifact installer NSIS saja; tag `v*` = build +
 GitHub Release, dengan cek tag `v*` harus cocok versi
-`rust/app/Cargo.toml`. **Publish rilis tetap DITAHAN** menunggu
-bukti CI Windows + spike PC Sul + izin Sul: jangan tag/release sebelum
-itu; jangan klaim CI sudah lolos atau spike PC sudah lolos sebelum ada
-bukti. Distribusi tetap installer NSIS saja (ADR-026). Instant clip
+`rust/app/Cargo.toml`. CI Windows pertama HIJAU: GitHub Actions run
+53018218438, commit cbf4ae1 (windows-installer 16m27s, secret-scan
+sukses; cargo fmt/clippy -D warnings/test 125/build release lolos di
+windows-latest; Cliepp-0.1.9-setup.exe 94.530.508 B; artifact
+Cliepp-windows-installer-cbf4ae1955f23353dc58c153c57b9414e1e2886f
+94.543.709 B sha256:8d12c7cb0965452271b89d22f2578998fbf06cd57e9f969956c61271af5b1c9c;
+update payload Cliepp-windows-update.zip 123.374.630 B
+sha256=13efb20bdec2af1c5662d69190936c1268597e6169627c1f85a026ca9c592b69;
+manifest version 0.1.9 full_asset Cliepp-windows-update.zip). Spike/tes
+PC Sul (install, buka app, capture instant clip F8, tray, autostart,
+uninstall, updater, dll) BELUM dilaksanakan; jangan klaim sudah lolos.
+**Publish rilis tetap DITAHAN** menunggu spike PC Sul lolos + izin
+Sul: jangan tag/release sebelum itu. Exe belum ditandatangani
+(unsigned). Distribusi tetap installer NSIS saja (ADR-026). Instant clip
 wave 10: buffer 60 detik, hotkey F8, tray/autostart opt-in default
 mati, indikator selalu terlihat. Frontend `static/` terpisah di samping
 exe, termasuk `wave9.js`/`wave9.css` redesign.
@@ -114,21 +126,26 @@ exe, termasuk `wave9.js`/`wave9.css` redesign.
 - Workflow CI aktif di `.github/workflows/windows-installer.yml`
   (salinan arsip di `packaging/windows-installer.yml`); secret
   scanning + push protection sudah enabled (terverifikasi via GitHub
-  API). Publish rilis tetap DITAHAN sampai bukti CI Windows + spike
-  PC Sul + izin Sul.
+  API); CI Windows pertama hijau (run 53018218438, commit cbf4ae1).
+  Publish rilis tetap DITAHAN sampai spike PC Sul lolos + izin Sul.
 
 ## Known gaps (jujur, per wave 9)
 
 - Route ter-wire penuh 96/96, fallback NOL (+ route shell
   `/api/_shell/window` token). Shell Tauri + updater + dialog/reveal
-  + CLI doctor/run penuh terimplementasi; perilaku Windows-nya
-  (frameless/drag/dialog/updater apply/NSIS/DPAPI) belum terbukti
-  sampai CI + PC Sul. Redesign wave 9 selesai; publish rilis tetap
-  ditahan, instant clip wave 10 terimplementasi (ADR-028); capture/hotkey/tray Windows belum terbukti CI+PC Sul, audio sistem/mic belum ter-wire.
+  + CLI doctor/run penuh terimplementasi; build/test/clippy/installer
+  NSIS lolos CI Windows pertama (run 53018218438, commit cbf4ae1),
+  perilaku Windows-nya (frameless/drag/dialog/updater apply/NSIS
+  terpasang/DPAPI) belum terbukti sampai tes PC Sul. Redesign wave 9
+  selesai; publish rilis tetap ditahan, instant clip wave 10
+  terimplementasi (ADR-028); capture/hotkey/tray Windows belum
+  terbukti di PC (spike PC Sul belum dilaksanakan), audio sistem/mic
+  belum ter-wire.
 - Vision tier ADR-023 (Low PP-HumanSeg default, Medium/High MODNet
   sisi pendek 320/512, u2netp dibuang) + YuNet + kustom .onnx DWYOR
-  gerbang format keras jalan; ort statis Windows + CDN pyke di CI
-  belum terbukti, baseline CPU x86-64-v3 diterima Sul (CPU
+  gerbang format keras jalan; ort statis Windows di CI sudah terbuild
+  (run 53018218438), CDN pyke ort tidak diuji di CI, baseline CPU
+  x86-64-v3 diterima Sul (CPU
   2013+/Haswell/Ryzen; CPU tua bisa illegal instruction fitur AI).
 - ffmpeg tetap essentials gyan.dev pin hash (ADR-024): BtbN
   gpl-shared hash resmi ketemu + lengkap, tapi subset kirim
@@ -137,9 +154,10 @@ exe, termasuk `wave9.js`/`wave9.css` redesign.
   tidak lebih ramping. Essentials dipertahankan (keputusan Sul).
 - Model custom HF/CT2 ditolak jujur; custom whisper = file `.bin`
   GGML lokal (ADR-021). Build Windows whisper-rs butuh CMake +
-  libclang (`LIBCLANG_PATH` di workflow CI, belum teruji CI).
+  libclang (`LIBCLANG_PATH` di workflow CI, terbukti di CI run 53018218438).
 - Audio tanpa speech: bahasa `und` (tidak ada deteksi tanpa decode).
-- Kode `cfg(windows)` (DPAPI, registry font) belum terkompilasi target
-  Windows di VM; verifikasi via GitHub Actions + tes PC Sul.
+- Kode `cfg(windows)` (DPAPI, registry font) terkompilasi di CI
+  windows-latest (run 53018218438); verifikasi perilaku tetap via tes
+  PC Sul.
 - Teks UI kredensial sudah "terenkripsi di perangkat" EN+ID
   (ADR-020, izin Sul wave 3).
