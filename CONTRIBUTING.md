@@ -40,8 +40,10 @@ fixture, or a screenshot. Always review `git status` and
 
   The hook scans staged files for common secret patterns and blocks the
   commit on a match. CI also runs a gitleaks secret scan on push and pull
-  requests once the workflow is active. Neither replaces reading your own
-  diff.
+  requests (active workflow at `.github/workflows/windows-installer.yml`);
+  secret scanning + push protection are enabled on the repository, and
+  the Windows build job requires `secret-scan` to pass. Neither replaces
+  reading your own diff.
 
 ## If a secret leaks: rotate first, then report
 

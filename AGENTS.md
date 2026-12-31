@@ -13,6 +13,7 @@ Cliepp-Rust/
   README.md, README.id.md   README bilingual EN/ID, sejajar heading
   AGENTS.md                 file ini
   CONTRIBUTING.md           larangan kredensial + prosedur bocor
+  .github/workflows/        windows-installer.yml (workflow CI aktif)
   .gitignore                blokir kredensial/data/artefak di semua level
   .gitleaks.toml            allowlist key palsu test untuk secret-scan CI
   assets/                   gambar README (hero.svg)
@@ -33,9 +34,9 @@ Cliepp-Rust/
     obligations.py          hitung obligations rust-anything dari kasus
     MAP.md DECISIONS.md GLOSSARY.md ROUTES.md CLI-DESIGN.md
     HANDOFF.md obligations-source.toml
-  packaging/                windows-installer.yml (salinan workflow,
-                            BELUM aktif), installer.nsi, THIRD-PARTY.md,
-                            decode-assets.py, hooks/,
+  packaging/                windows-installer.yml (arsip/salinan
+                            byte-identik workflow), installer.nsi,
+                            THIRD-PARTY.md, decode-assets.py, hooks/,
                             release-notes-draft.md
 ```
 
@@ -69,15 +70,20 @@ python3 rust/obligations.py
 ```
 
 Build Windows `.exe` + rilis = GitHub Actions `windows-latest`, bukan
-VM/laptop. Workflow salinan di `packaging/windows-installer.yml` belum
-aktif: Muse GitHub App tidak bisa push `.github/workflows/*` (403);
-Sul memasukkannya lewat browser. Jangan klaim CI jalan sebelum itu.
-Push `main` = artifact installer NSIS saja;
-tag `v*` = Release. **Publish rilis tetap DITAHAN** sesudah redesign
-wave 9 selesai (ADR-027): jangan tag/release sebelum Sul bilang +
-CI Windows + tes PC lolos. Instant clip wave 10: buffer 60 detik, hotkey F8,
-tray/autostart opt-in default mati, indikator selalu terlihat. Frontend `static/`
-terpisah di samping exe, termasuk `wave9.js`/`wave9.css` redesign.
+VM/laptop. Workflow AKTIF di `.github/workflows/windows-installer.yml`;
+salinan di `packaging/windows-installer.yml` hanya arsip/sinkron dan
+harus byte-identik. Secret scanning + push protection repo sudah
+enabled (terverifikasi via GitHub API); job `secret-scan` (gitleaks)
+wajib lolos (`needs: secret-scan`) sebelum build/artifact/release.
+Push `main` = artifact installer NSIS saja; tag `v*` = build +
+GitHub Release, dengan cek tag `v*` harus cocok versi
+`rust/app/Cargo.toml`. **Publish rilis tetap DITAHAN** menunggu
+bukti CI Windows + spike PC Sul + izin Sul: jangan tag/release sebelum
+itu; jangan klaim CI sudah lolos atau spike PC sudah lolos sebelum ada
+bukti. Distribusi tetap installer NSIS saja (ADR-026). Instant clip
+wave 10: buffer 60 detik, hotkey F8, tray/autostart opt-in default
+mati, indikator selalu terlihat. Frontend `static/` terpisah di samping
+exe, termasuk `wave9.js`/`wave9.css` redesign.
 
 ## Aturan keras
 
@@ -105,9 +111,11 @@ terpisah di samping exe, termasuk `wave9.js`/`wave9.css` redesign.
 - Error file selalu dengan path persis; label versi+hash di respons.
   Jangan bangun path native dengan prefix string (os error 161).
 - Write file data atomic (tmp + fsync + rename).
-- Langkah Sul sendiri di GitHub: aktifkan **Secret scanning + Push
-  protection** (Settings → Code security) dan masukkan workflow ke
-  `.github/workflows/`; Muse tidak punya izin admin/workflows.
+- Workflow CI aktif di `.github/workflows/windows-installer.yml`
+  (salinan arsip di `packaging/windows-installer.yml`); secret
+  scanning + push protection sudah enabled (terverifikasi via GitHub
+  API). Publish rilis tetap DITAHAN sampai bukti CI Windows + spike
+  PC Sul + izin Sul.
 
 ## Known gaps (jujur, per wave 9)
 
@@ -129,7 +137,7 @@ terpisah di samping exe, termasuk `wave9.js`/`wave9.css` redesign.
   tidak lebih ramping. Essentials dipertahankan (keputusan Sul).
 - Model custom HF/CT2 ditolak jujur; custom whisper = file `.bin`
   GGML lokal (ADR-021). Build Windows whisper-rs butuh CMake +
-  libclang (`LIBCLANG_PATH` di workflow salinan, belum teruji CI).
+  libclang (`LIBCLANG_PATH` di workflow CI, belum teruji CI).
 - Audio tanpa speech: bahasa `und` (tidak ada deteksi tanpa decode).
 - Kode `cfg(windows)` (DPAPI, registry font) belum terkompilasi target
   Windows di VM; verifikasi via GitHub Actions + tes PC Sul.

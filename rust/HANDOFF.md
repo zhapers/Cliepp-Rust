@@ -25,15 +25,21 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
 - Shell Tauri 2 satu exe, updater repo zhapers/Cliepp-Rust token
   enkripsi ganda, CLI doctor/run penuh + --json, `app --headless`.
 - Packaging: installer NSIS SAJA (ADR-026, portable dibatalkan
-  Sul) di salinan `packaging/windows-installer.yml` (BELUM aktif;
-  Sul masukkan ke `.github/workflows/` sendiri, jangan klaim CI
-  jalan) + update-manifest.json + label versi+hash artifact.
-  Zip Cliepp-windows-update.zip = payload update internal updater,
-  bukan distribusi. Ukuran installer baru terbukti CI pertama.
+  Sul) dengan workflow AKTIF di `.github/workflows/windows-installer.yml`
+  (salinan arsip byte-identik di `packaging/windows-installer.yml`)
+  + update-manifest.json + label versi+hash artifact. Push main =
+  artifact installer saja; tag `v*` = Release, dengan cek tag
+  `v*` harus cocok versi `rust/app/Cargo.toml`. Job
+  `windows-installer` butuh `secret-scan` lolos (`needs:
+  secret-scan`). Zip Cliepp-windows-update.zip = payload update
+  internal updater, bukan distribusi. Ukuran installer baru terbukti
+  CI pertama.
 - Obligations uncovered 1.129, blocker lift 1.135 (route matched
   tool 34/96), 0 waived/attested/bound.
 - Secret scan: lihat laporan checkpoint (file + temuan fake
-  allowlist saja).
+  allowlist saja). Secret scanning + push protection repo sudah
+  enabled (terverifikasi via GitHub API); hasil CI belum diklaim
+  lolos.
 
 ## Gap jujur
 - Windows/Tauri/NSIS/DPAPI/ort statis belum terbukti: frameless
@@ -41,7 +47,8 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   HTTP, dialog filter (video/sfx kehilangan "All files"), updater
   apply robocopy, installer NSIS, WebView2 absen, instance kedua,
   ffmpeg mati saat exe di-kill, whisper CMake/libclang CI, CDN
-  pyke ort di CI. Semua baru terbukti CI pertama + PC Sul.
+  pyke ort di CI. Semua baru terbukti CI pertama + PC Sul;
+  CI Windows dan spike PC belum diklaim lolos.
 - Data installer `%LOCALAPPDATA%\clipx` (folder lama Python).
   Exe unsigned, SmartScreen More info -> Run anyway.
 - ffmpeg essentials tetap (ADR-024, keputusan Sul). Baseline CPU x86-64-v3 diterima, dicatat README/release
@@ -53,17 +60,19 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
 ## Langkah Sul berikutnya (persis)
 1. Putuskan publish sesudah CI Windows + spike instant clip PC
    lolos; publish tetap ditahan sampai Sul bilang.
-2. Masukkan `packaging/windows-installer.yml` ke
-   `.github/workflows/windows-installer.yml` lewat browser GitHub;
-   aktifkan Secret scanning + Push protection.
-3. Push main -> Actions build -> unduh artifact installer
-   (label hash cocok commit).
+2. Sudah: workflow aktif di
+   `.github/workflows/windows-installer.yml` dan Secret scanning +
+   Push protection sudah enabled (terverifikasi via GitHub API).
+3. Push main -> Actions build (secret-scan wajib lolos dulu) ->
+   unduh artifact installer (label hash cocok commit). CI Windows
+   belum diklaim lolos sampai hasilnya terbukti.
 4. Tes PC Windows: install -> buka app -> label versi di
    /api/config + header, import video copy, render, dialog, drop
    file, updater check, tutup app (proses anak mati), shortcut/
    autostart default mati, uninstall tanya data.
-5. Lolos + Sul bilang publish -> baru tag `v*` untuk Release.
-Checkpoint lagi, secret scan sebelum publish.
+5. Lolos + Sul bilang publish -> baru tag `v*` (harus cocok versi
+   `rust/app/Cargo.toml`) untuk Release. Checkpoint lagi, secret
+   scan sebelum publish.
 
 ## Wave 10 instant clip (2027-01-01)
 - Selesai kode: `instant.rs`, route `/api/instant/status|settings|start|stop|save`,

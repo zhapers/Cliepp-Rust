@@ -130,7 +130,8 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
 - Obligations 1.146 blocker, 1.140 tanpa kasus, route matched tool
   23/96 (definisi tool), 0 waived/attested/bound.
 - Binary static .b64 round-trip 10/10 sha256; workflow copy + gitleaks
-  belum aktif; portable test folder sementara bersih di luar folder.
+  belum aktif saat wave 2 (kini aktif di .github/workflows/windows-installer.yml);
+  portable test folder sementara bersih di luar folder.
 - Soak RSS: 7.028 KB awal -> 53.668 KB sesudah 10k request ->
   53.784 KB 20k -> 53.784 KB 30k (plateau allocator, bukan monoton).
 
@@ -289,7 +290,8 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
 - Packaging workflow salinan: yt-dlp 2026.12.12 (verifikasi
   SHA2-256SUMS resmi) + ffmpeg 9.1 essentials gyan.dev
   (SHA-256 b9bbbb3a...) ke `tools/`, lisensi GPL ke
-  `licenses/`. Belum aktif, CI belum terbukti; zip ffmpeg
+  `licenses/`. Belum aktif dan CI belum terbukti saat wave 6 (kini aktif
+  di .github/workflows/windows-installer.yml); zip ffmpeg
   119.467.219 B, tradeoff BtbN shared perlu keputusan Sul.
 - UI minimal tercatat EN+ID: kartu tier Low default/Medium
   MODNet menengah/High MODNet penuh (index/views/editor/i18n).
@@ -349,10 +351,15 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
 - Updater repo zhapers/Cliepp-Rust, token enkripsi ganda (migrasi
   plaintext lama), digest SHA-256 asset, zip anti-slip, apply
   layout Rust. CLI doctor/run penuh + --json, `app --headless`.
-- Packaging: installer NSIS saja di salinan workflow
-  packaging/windows-installer.yml (belum aktif, Sul masukkan
-  .github/workflows/ sendiri); zip payload update internal saja,
-  update-manifest.json, label versi+hash artifact.
+- Packaging: installer NSIS saja; workflow aktif di
+  `.github/workflows/windows-installer.yml`, salinan arsip
+  byte-identik di `packaging/windows-installer.yml`. Job
+  `windows-installer` butuh `secret-scan` lolos; tag `v*` dicek
+  cocok versi `rust/app/Cargo.toml`. Secret scanning + push
+  protection sudah enabled (terverifikasi via GitHub API). Publish
+  rilis tetap DITAHAN menunggu bukti CI Windows + spike PC Sul +
+  izin Sul; CI dan spike PC belum diklaim lolos. Zip payload update
+  internal saja, update-manifest.json, label versi+hash artifact.
 - Rekaman HTTP 185 kasus (baru 178-185 expected Rust + 016 repo
   baru intentional). Replay 176/185, baru 8/8. Sisa 9 lama: 5 asli
   crash Linux, 2 body 422, 1 stderr ffmpeg, 1 pesan hook ADR-014.

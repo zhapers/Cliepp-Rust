@@ -151,18 +151,19 @@ API keys you enter are stored **double-encrypted** (app-level AEAD plus a Window
 ### Repository Layout
 
 ```text
+.github/workflows/  CI workflow (windows-installer.yml, active)
 assets/      README images
 static/      vendored frontend (unchanged), fonts/ inside
 rust/app/    Rust crate: modules per domain in src/
 rust/app-cases/  recorded original behavior (cli/, http/)
 rust/research/   dependency research
-packaging/   workflow copy (installer), NSIS script, asset decode, hooks
+packaging/   workflow archive copy (installer), NSIS script, asset decode, hooks
 ```
 
 <a name="build"></a>
 ## 🧑‍💻 Build from Source
 
-The Windows NSIS installer will be produced by **GitHub Actions** (workflow copy in `packaging/windows-installer.yml`, not active until it is placed in `.github/workflows/`) — no local compilation needed once releases start. Building from source needs **Rust stable** (plus CMake + libclang for whisper.cpp, and GTK/WebKit dev libraries on Linux) and **FFmpeg** with `libass` support for development: `cargo test --locked --manifest-path rust/app/Cargo.toml`, then `cliepp app` (desktop) or `cliepp app --headless` (server only). Until the held first release, the Python version above is the one to run.
+The Windows NSIS installer is produced by **GitHub Actions** — the workflow is active at `.github/workflows/windows-installer.yml` (the copy in `packaging/windows-installer.yml` is only an archive/sync copy). Secret scanning + push protection are enabled (verified via the GitHub API), and the build job requires the `secret-scan` job to pass. Releasing is still **held** until Windows CI proof, Sul's PC spike, and Sul's go-ahead; CI passing and the PC test are not claimed. Building from source needs **Rust stable** (plus CMake + libclang for whisper.cpp, and GTK/WebKit dev libraries on Linux) and **FFmpeg** with `libass` support for development: `cargo test --locked --manifest-path rust/app/Cargo.toml`, then `cliepp app` (desktop) or `cliepp app --headless` (server only). Until the held first release, the Python version above is the one to run.
 
 <a name="notes"></a>
 ## 📝 Notes, Attribution &amp; License

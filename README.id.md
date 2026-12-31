@@ -151,18 +151,19 @@ API key yang kamu masukkan disimpan **terenkripsi ganda** (AEAD level app + kunc
 ### Struktur Repo
 
 ```text
+.github/workflows/  workflow CI (windows-installer.yml, aktif)
 assets/      gambar README
 static/      frontend vendor utuh, fonts/ di dalamnya
 rust/app/    crate Rust: modul per domain di src/
 rust/app-cases/  rekaman perilaku asli (cli/, http/)
 rust/research/   riset dependensi
-packaging/   salinan workflow (installer), script NSIS, decode aset, hooks
+packaging/   salinan arsip workflow (installer), script NSIS, decode aset, hooks
 ```
 
 <a name="build"></a>
 ## 🧑‍💻 Build dari Kode Sumber
 
-Installer NSIS Windows akan dihasilkan **GitHub Actions** (salinan workflow di `packaging/windows-installer.yml`, belum aktif sampai dimasukkan ke `.github/workflows/`) — tidak perlu compile lokal setelah rilis dimulai. Build dari kode sumber butuh **Rust stable** (plus CMake + libclang untuk whisper.cpp, dan library dev GTK/WebKit di Linux) dan **FFmpeg** dengan dukungan `libass` untuk pengembangan: `cargo test --locked --manifest-path rust/app/Cargo.toml`, lalu `cliepp app` (desktop) atau `cliepp app --headless` (server saja). Sampai rilis pertama yang ditahan itu keluar, versi Python di atas yang dipakai.
+Installer NSIS Windows dihasilkan oleh **GitHub Actions** — workflow aktif di `.github/workflows/windows-installer.yml` (salinan di `packaging/windows-installer.yml` hanya arsip/sinkron). Secret scanning + push protection sudah enabled (terverifikasi via GitHub API), dan job build butuh job `secret-scan` lolos. Publish rilis tetap **DITAHAN** menunggu bukti CI Windows, spike PC Sul, dan izin Sul; CI belum diklaim lolos dan tes PC belum diklaim lolos. Build dari kode sumber butuh **Rust stable** (plus CMake + libclang untuk whisper.cpp, dan library dev GTK/WebKit di Linux) dan **FFmpeg** dengan dukungan `libass` untuk pengembangan: `cargo test --locked --manifest-path rust/app/Cargo.toml`, lalu `cliepp app` (desktop) atau `cliepp app --headless` (server saja). Sampai rilis pertama yang ditahan itu keluar, versi Python di atas yang dipakai.
 
 <a name="notes"></a>
 ## 📝 Catatan, Atribusi &amp; Lisensi

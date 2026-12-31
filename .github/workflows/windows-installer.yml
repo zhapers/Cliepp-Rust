@@ -1,18 +1,19 @@
-# Salinan workflow CI Cliepp-Rust. BELUM AKTIF: file ini sengaja disimpan di
-# packaging/, bukan .github/workflows/, karena Muse GitHub App tidak bisa
-# push .github/workflows/* (403, terbukti di GT-Review). Aktif hanya sesudah
-# Sul memasukkannya ke .github/workflows/windows-installer.yml lewat browser
-# GitHub. Jangan klaim CI jalan sebelum itu.
+# Workflow CI Cliepp-Rust. AKTIF di .github/workflows/windows-installer.yml.
+# Salinan di packaging/windows-installer.yml hanya arsip/sinkron; harus
+# byte-identik dengan file ini.
 #
 # Distribusi INSTALLER SAJA (ADR-026, portable dibatalkan Sul):
 # installer NSIS (Program Files, shortcut opsional, autostart hanya
 # centang eksplisit default tidak, data %LOCALAPPDATA%\clipx).
 # Zip payload update internal untuk updater BUKAN distribusi portable.
-# Sesudah aktif: push main = build + artifact installer, tag v* = build
-# + GitHub Release permanen, workflow_dispatch = build manual, dan job
-# secret-scan (gitleaks) jalan di push + pull_request, gagal bila ada
-# temuan kredensial. Job itu pun belum aktif sampai file ini masuk
-# .github/workflows/; perlindungan kontributor lokal ada di
+# Push main = build + artifact installer, tag v* = build + GitHub
+# Release permanen, workflow_dispatch = build manual. Publish rilis
+# tetap DITAHAN sampai Sul bilang + CI Windows + tes PC lolos.
+# Job secret-scan (gitleaks) jalan di push + pull_request, gagal bila
+# ada temuan kredensial; job windows-installer butuh secret-scan jadi
+# build/artifact/release tidak jalan bila secret-scan gagal. Secret
+# scanning + push protection repo sudah enabled (terverifikasi via
+# GitHub API). Perlindungan kontributor lokal tetap ada di
 # packaging/hooks/pre-commit + CONTRIBUTING.md.
 name: windows-installer
 
@@ -25,12 +26,27 @@ name: windows-installer
 
 jobs:
   windows-installer:
+    needs: secret-scan
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     permissions:
       contents: write # hanya untuk membuat Release saat tag v*
     steps:
       - uses: actions/checkout@v6
+
+      # Tag v* harus cocok dengan versi rust/app/Cargo.toml.
+      - name: Cek versi tag cocok rust/app/Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $expected = "v$version"
+          if ($env:TAG -ne $expected) {
+            throw "Tag $env:TAG tidak cocok dengan versi rust/app/Cargo.toml (harus $expected)"
+          }
+          Write-Host "Tag $env:TAG cocok dengan versi rust/app/Cargo.toml ($expected)"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -130,7 +146,7 @@ jobs:
           choco install nsis -y --no-progress
           $version = (Select-String -Path rust/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           Copy-Item -Recurse Cliepp Cliepp-installer-stage
-          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" "/DSTAGE=$PWD\Cliepp-installer-stage" "/DOUTFILE=$PWD\Cliepp-$version-setup.exe" packaging\installer.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" "/DSTAGE=$PWD\Cliepp-installer-stage" "/DOUTFILE=$PWD\Cliepp-$version-setup.exe" (Resolve-Path packaging\installer.nsi).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item "Cliepp-$version-setup.exe" | Select-Object Name, Length
 
@@ -152,7 +168,9 @@ jobs:
             update-manifest.json
 
   # Scan kredensial bocor (API key/token/cookie) di history + diff PR.
-  # Gagal (exit non-zero) bila gitleaks menemukan apa pun.
+  # Aktif di push + pull_request; gagal (exit non-zero) bila gitleaks
+  # menemukan apa pun. windows-installer butuh job ini (needs:
+  # secret-scan), jadi build/artifact/release tidak jalan bila gagal.
   secret-scan:
     runs-on: ubuntu-latest
     permissions:
