@@ -863,6 +863,7 @@ configReady.then(() => {
         } else {
           toast("Pembaruan Cliepp v" + checked.latest_version + " tersedia! Klik tombol Update di bar atas.");
         }
+        if (window.pywebview?.api?.notify) window.pywebview.api.notify("Cliepp - pembaruan tersedia", "Versi " + checked.latest_version + " bisa diunduh. Klik Update di bar atas.").catch(() => {});
       }
     } catch {}
   }, 900);

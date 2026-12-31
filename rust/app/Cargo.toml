@@ -37,6 +37,7 @@ whisper-rs = { version = "=0.16.0", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "ndarray"] }
 tauri = "=2.13.1"
 tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-notification = "=2.8.1" # toast OS saat update tersedia
 tauri-plugin-single-instance = "=2.5.5"
 tauri-runtime = "=2.13.1"
 zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }

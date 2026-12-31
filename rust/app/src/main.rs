@@ -820,6 +820,7 @@ fn router_with_shell(shell: Arc<shell::ShellState>) -> (Router, Arc<Jobs>) {
         // Route ke-97 di luar inventaris 96: bridge window shell,
         // setara pywebview lama yang juga di luar HTTP (token wajib).
         .route("/api/_shell/window", post(api_shell_window))
+        .route("/api/_shell/notify", post(api_shell_notify))
         .route("/api/gpu", get(api_gpu))
         .route("/api/gpu/detect", post(api_gpu_detect))
         .route("/api/settings", post(api_save_settings))
@@ -1374,6 +1375,33 @@ async fn api_shell_window(
     match state.shell.window_action(action, edge) {
         Ok(result) => Json(result).into_response(),
         Err(Error::NotFound) => detail(StatusCode::NOT_FOUND, "desktop window unavailable"),
+        Err(error) => error_response(error),
+    }
+}
+
+/// Bridge toast OS: token per-run wajib, selain itu 403.
+async fn api_shell_notify(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    body: Bytes,
+) -> Response {
+    let given = headers
+        .get("x-cliepp-shell")
+        .and_then(|value| value.to_str().ok());
+    if !state.shell.token_ok(given) {
+        return detail(StatusCode::FORBIDDEN, "shell token required");
+    }
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let Some(title) = map.get("title").and_then(Value::as_str) else {
+        return validation_error("title", "Field required", "missing");
+    };
+    let body = map.get("body").and_then(Value::as_str).unwrap_or("");
+    match state.shell.notify(title, body) {
+        Ok(result) => Json(result).into_response(),
+        Err(Error::NotFound) => detail(StatusCode::NOT_FOUND, "desktop notification unavailable"),
         Err(error) => error_response(error),
     }
 }

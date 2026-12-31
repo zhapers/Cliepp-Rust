@@ -18,6 +18,7 @@ use tauri::{
     DragDropEvent, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 
 use crate::config::{self, Error, Result};
 
@@ -188,6 +189,26 @@ impl ShellState {
         }
         Ok(path)
     }
+
+    /// Toast OS (plugin notification). Tanpa shell (headless) ->
+    /// `Err(NotFound)` -> 404 `desktop notification unavailable`.
+    pub fn notify(&self, title: &str, body: &str) -> Result<Value> {
+        let app = self
+            .app
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or(Error::NotFound)?;
+        let title: String = title.chars().take(120).collect();
+        let body: String = body.chars().take(300).collect();
+        app.notification()
+            .builder()
+            .title(title)
+            .body(body)
+            .show()
+            .map_err(|e| Error::Runtime(format!("notifikasi gagal: {e}")))?;
+        Ok(json!({"shown": true}))
+    }
 }
 
 /// Filter dialog per kind (ekstensi tanpa `*.`), persis desktop.py.
@@ -236,13 +257,22 @@ pub fn shim_script(token: &str) -> String {
         r#"(function () {{
   if (location.hostname !== '127.0.0.1') return;
   var TOKEN = {token:?};
-  window.pywebview = {{ api: {{ win: function (action, edge) {{
-    return fetch('/api/_shell/window', {{
-      method: 'POST',
-      headers: {{ 'Content-Type': 'application/json', 'X-Cliepp-Shell': TOKEN }},
-      body: JSON.stringify({{ action: action, edge: edge || 0 }})
-    }}).then(function (r) {{ return r.json(); }}).then(function (d) {{ return d.state; }});
-  }} }} }};
+  window.pywebview = {{ api: {{
+    win: function (action, edge) {{
+      return fetch('/api/_shell/window', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json', 'X-Cliepp-Shell': TOKEN }},
+        body: JSON.stringify({{ action: action, edge: edge || 0 }})
+      }}).then(function (r) {{ return r.json(); }}).then(function (d) {{ return d.state; }});
+    }},
+    notify: function (title, body) {{
+      return fetch('/api/_shell/notify', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json', 'X-Cliepp-Shell': TOKEN }},
+        body: JSON.stringify({{ title: title, body: body }})
+      }}).then(function (r) {{ return r.json(); }});
+    }}
+  }} }};
   var lastTarget = null;
   window.__clipxDrag = function (type, x, y) {{
     var el = document.elementFromPoint(x / window.devicePixelRatio, y / window.devicePixelRatio);
@@ -316,6 +346,7 @@ where
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             let start = start
                 .lock()
