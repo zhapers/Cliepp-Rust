@@ -41,3 +41,8 @@ static/cliepp.ico
 # tidak pernah masuk repo (ADR-021)
 **/ggml-*.bin
 **/*.bin.part
+
+# Model ONNX vision (YuNet/segmenter/kustom user): diunduh on-request
+# terverifikasi ke folder data user, tidak pernah masuk repo (ADR-022)
+**/*.onnx
+**/*.onnx.part

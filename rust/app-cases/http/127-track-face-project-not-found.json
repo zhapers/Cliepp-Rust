@@ -1,0 +1,18 @@
+{
+  "name": "track-face-project-not-found",
+  "method": "POST",
+  "path": "/api/projects/abcdef/clips/abcdef/track-face",
+  "request_body": {
+    "box": {
+      "x": 0.25,
+      "y": 0,
+      "w": 0.5,
+      "h": 1
+    }
+  },
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "project or file not found"
+  }
+}

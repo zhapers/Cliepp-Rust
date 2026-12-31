@@ -1,0 +1,13 @@
+{
+  "name": "models-select-custom-unregistered",
+  "method": "POST",
+  "path": "/api/models/select",
+  "request_body": {
+    "tier": "custom"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "no custom segmenter model registered yet; add a local .onnx file first"
+  }
+}

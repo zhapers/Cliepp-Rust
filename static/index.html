@@ -912,6 +912,7 @@
       <button type="button" data-settings="ai_usage">Penggunaan AI</button>
       <button type="button" data-settings="ai_skills">Skill AI</button>
       <button type="button" data-settings="transcript">Transkrip</button>
+      <button type="button" data-settings="vision">Wajah &amp; Cutout</button>
       <button type="button" data-settings="caption">Klip & Caption</button>
       <button type="button" data-settings="render">Render</button>
       <button type="button" data-settings="storage">Penyimpanan</button>
@@ -1208,6 +1209,65 @@
         <div class="stack">
           <p class="hint">Impor .srt lewat Opsi Tambahan di Beranda atau Alat project di studio. Panel Transkrip menyediakan edit kata, Lengkapi caption, dan perbaikan typo AI tanpa mengubah waktunya.</p>
           <p class="hint">Bahasa transkrip dan terjemahan dipilih per project. Model yang diaktifkan otomatis digunakan pada analisis video atau transkripsi ulang berikutnya.</p>
+        </div>
+      </section>
+
+      <section class="stack models" data-settings-panel="vision" hidden>
+        <div class="panel pad stack models">
+          <div class="gpu-row wh-head">
+            <div class="gpu-txt"><h2 class="panel-t">Kualitas Visual (Wajah &amp; Cutout)</h2><span class="hint">Pilih tingkat kualitas penghapusan latar. Model diunduh hanya saat kamu memintanya dan tersimpan di folder data aplikasi. Deteksi wajah memakai satu model YuNet untuk semua tingkat.</span></div>
+            <span class="badge wh-now" data-el="visNow">Aktif: Medium</span>
+          </div>
+          <div class="provider-cards" role="group" aria-label="Kualitas visual" data-el="visCards">
+            <button type="button" class="provider-card" data-vision-tier="low" aria-pressed="false">
+              <div class="wh-card-top"><b>Low / Standard</b><span class="badge" data-vis-badge="low">~6,2 MB</span></div>
+              <span class="mono wh-repo">PP-HumanSeg · khusus orang</span>
+              <span class="hint">Paling ringan untuk spesifikasi standar.</span>
+            </button>
+            <button type="button" class="provider-card" data-vision-tier="medium" aria-pressed="true">
+              <div class="wh-card-top"><b>Medium</b><span class="badge" data-vis-badge="medium">~4,6 MB</span></div>
+              <span class="mono wh-repo">u2netp · bawaan</span>
+              <span class="hint">Kualitas bawaan, seimbang cepat dan rapi.</span>
+            </button>
+            <button type="button" class="provider-card" data-vision-tier="high" aria-pressed="false">
+              <div class="wh-card-top"><b>High</b><span class="badge" data-vis-badge="high">~25,9 MB</span></div>
+              <span class="mono wh-repo">MODNet · tepi rambut paling rapi</span>
+              <span class="hint">Paling berat di CPU, hasil tepi paling halus.</span>
+            </button>
+            <button type="button" class="provider-card" data-vision-tier="custom" aria-pressed="false">
+              <div class="wh-card-top"><b>Kustom .onnx</b><span class="badge" data-vis-badge="custom">Kustom</span></div>
+              <span class="mono wh-repo">File lokal pilihanmu</span>
+              <span class="hint">Pakai model segmenter dan/atau wajah sendiri.</span>
+            </button>
+          </div>
+          <div class="stack" data-el="visCustomBox" hidden>
+            <div class="field">
+              <label for="vis-custom-seg">Path file segmenter kustom (.onnx)</label>
+              <div class="keyrow">
+                <input class="input mono" id="vis-custom-seg" data-el="visCustomSeg" spellcheck="false" placeholder="Contoh: D:\Models\segmenter.onnx">
+                <button class="btn" type="button" data-el="visCustomSegBtn">Pakai Segmenter Kustom</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="vis-custom-face">Path file detektor wajah kustom (.onnx, gaya YuNet)</label>
+              <div class="keyrow">
+                <input class="input mono" id="vis-custom-face" data-el="visCustomFace" spellcheck="false" placeholder="Contoh: D:\Models\face.onnx">
+                <button class="btn" type="button" data-el="visCustomFaceBtn">Pakai Wajah Kustom</button>
+                <button class="btn ghost" type="button" data-el="visFaceBuiltinBtn">Wajah Bawaan YuNet</button>
+              </div>
+            </div>
+            <p class="hint">Peringatan: hanya pakai file .onnx dari sumber yang kamu percaya. File yang bukan model ONNX asli akan ditolak. Model kustom bisa memberi hasil buruk atau gagal dipakai; risikonya kamu tanggung sendiri, dan kamu bisa kembali ke model bawaan kapan saja.</p>
+            <label class="gpu-row" for="vis-dwyor">
+              <span class="gpu-txt"><span class="gpu-val">Saya paham risikonya</span><span class="hint">Wajib dicentang sebelum model kustom dipakai.</span></span>
+              <input class="sw" type="checkbox" id="vis-dwyor" data-el="visDwyor">
+            </label>
+          </div>
+          <div class="bar">
+            <button class="btn primary" type="button" data-el="visDownload">Unduh Model Terpilih</button>
+            <button class="btn ghost danger" type="button" data-el="visDelete" hidden>Hapus Model</button>
+          </div>
+          <p class="msg" data-el="visMsg" role="status" aria-live="polite"></p>
+          <span class="hint mono wh-eff" data-el="visDir"></span>
         </div>
       </section>
       <section class="stack models" data-settings-panel="storage" hidden>

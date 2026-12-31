@@ -1,0 +1,11 @@
+{
+  "name": "faces-invalid-id",
+  "method": "POST",
+  "path": "/api/projects/NGAWUR!!/clips/abcdef/faces",
+  "request_body": null,
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "invalid id"
+  }
+}

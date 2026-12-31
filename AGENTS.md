@@ -22,7 +22,8 @@ Cliepp-Rust/
       src/                  modul per domain: main, config, storage,
                             project, media, credentials, presets,
                             hook, posts, sfx, ai_meta, captions,
-                            timeline, speakers, transcribe
+                            timeline, speakers, transcribe, face,
+                            background
     app-cases/              rekaman perilaku asli: cli/, http/, replay.py
     research/               riset dependensi (whisper, ort, shell, font)
     obligations.py          hitung obligations rust-anything dari kasus
@@ -49,6 +50,12 @@ CLIPX_HOME=/tmp/cliepp-home CLIEPP_PORT=38177 rust/app/target/debug/cliepp app
 python3 rust/app-cases/replay.py http://127.0.0.1:38177 /tmp/cliepp-home
 # decode binary static .b64 ke lokasi asal
 python3 packaging/decode-assets.py
+# ort di VM Muse: CDN pyke 403, pakai ORT dinamis resmi lokal
+# (Cargo.toml tetap download-binaries statis untuk CI Windows)
+export ORT_LIB_PATH=$HOME/workspace/tools/ort-1.31/onnxruntime-linux-x64-1.31.0/lib
+export ORT_PREFER_DYNAMIC_LINK=1 LD_LIBRARY_PATH=$ORT_LIB_PATH
+# spike vision di luar repo (model+fixture tidak masuk repo, ADR-022)
+CLIEPP_SPIKE_DIR=<folder model> CLIEPP_SPIKE_RGB=<rgb mentah> CLIEPP_SPIKE_W=512 CLIEPP_SPIKE_H=512 CLIEPP_SPIKE_OUT=<folder> TMPDIR=$HOME/workspace/.tmp-cargo cargo test --release --locked --manifest-path rust/app/Cargo.toml spike_vision_models -- --ignored --nocapture
 # spike whisper tiny+VAD di luar repo (model tidak masuk repo, ADR-021)
 CLIEPP_SPIKE_DIR=$HOME/workspace/.tmp-cargo/whisper-test CLIEPP_SPIKE_AUDIO=<audio> TMPDIR=$HOME/workspace/.tmp-cargo cargo test --locked --manifest-path rust/app/Cargo.toml spike_whisper_tiny -- --ignored --nocapture
 # obligations rust-anything (angka apa adanya, jangan waive sepihak)
@@ -93,11 +100,14 @@ NSIS menyusul sesudah shell Tauri, artefak terpisah dari zip portable.
   protection** (Settings → Code security) dan masukkan workflow ke
   `.github/workflows/`; Muse tidak punya izin admin/workflows.
 
-## Known gaps (jujur, per wave 4)
+## Known gaps (jujur, per wave 5)
 
-- Route ter-wire penuh 48/96 (+5 error-path: hook/speakers/
-  subtitles/analyze/url-analyze, eksekusi pipeline wave 7).
-  Face/render/shell Tauri belum. llm.rs + transcribe.rs siap pipeline.
+- Route ter-wire penuh 51/96 (+7 error-path: hook/speakers/
+  subtitles/analyze/url-analyze/cutout/track-face, eksekusi wave
+  6-7). Render/shell Tauri belum. llm/transcribe/face/background
+  siap pipeline. Vision tier+YuNet+kustom DWYOR jalan (ADR-022);
+  ort statis Windows + CDN pyke di CI belum terbukti, baseline CPU
+  x86-64-v3 (CPU tua bisa illegal instruction).
 - Model custom HF/CT2 ditolak jujur; custom whisper = file `.bin`
   GGML lokal (ADR-021). Build Windows whisper-rs butuh CMake +
   libclang (`LIBCLANG_PATH` di workflow salinan, belum teruji CI).

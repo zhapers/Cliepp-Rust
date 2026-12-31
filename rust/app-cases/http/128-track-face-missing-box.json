@@ -1,0 +1,21 @@
+{
+  "name": "track-face-missing-box",
+  "method": "POST",
+  "path": "/api/projects/abcdef/clips/abcdef/track-face",
+  "request_body": {},
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "missing",
+        "loc": [
+          "body",
+          "box"
+        ],
+        "msg": "Field required",
+        "input": {}
+      }
+    ]
+  }
+}

@@ -10,10 +10,14 @@
 
 #[allow(dead_code)] // extract/record/prompt dipakai llm wave 3
 mod ai_meta;
+#[allow(dead_code)] // cutout penuh dipakai pipeline wave 7; route model wave 5
+mod background;
 #[allow(dead_code)] // dipakai penuh pipeline/render wave 6-7
 mod captions;
 mod config;
 mod credentials;
+#[allow(dead_code)] // track/crop_expression dipakai pipeline/render wave 6-7
+mod face;
 #[allow(dead_code)] // hook/posts dipakai route hook/posts wave 7; modul terport wave 2
 mod hook;
 #[allow(dead_code)] // suggest/hook/typo/translate dipakai pipeline wave 7
@@ -385,6 +389,23 @@ fn router() -> Router {
         .route("/api/whisper/select", post(api_whisper_select))
         .route("/api/whisper/download", post(api_whisper_download))
         .route("/api/whisper/delete", post(api_whisper_delete))
+        .route("/api/models", get(api_models))
+        .route("/api/models/select", post(api_model_select))
+        .route("/api/models/custom", post(api_model_custom))
+        .route("/api/models/{model_id}/download", post(api_model_download))
+        .route("/api/models/{model_id}/delete", post(api_model_delete))
+        .route(
+            "/api/projects/{pid}/clips/{cid}/faces",
+            post(api_clip_faces),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/cutout",
+            post(api_clip_cutout),
+        )
+        .route(
+            "/api/projects/{pid}/clips/{cid}/track-face",
+            post(api_clip_track_face),
+        )
         .route("/api/ai/usage", get(api_ai_usage))
         .route("/api/ai/usage/reset", post(api_ai_usage_reset))
         .route("/api/ai/pricing", put(api_ai_pricing))
@@ -491,17 +512,12 @@ const UNPORTED_ROUTES: &[&str] = &[
     "/api/projects/{x}/clips/{x}/template",
     "/api/projects/{x}/template",
     "/api/projects/{x}/clips/{x}/fill-subtitles",
-    "/api/projects/{x}/clips/{x}/faces",
     "/api/projects/{x}/clips/{x}/duplicate",
     "/api/projects/{x}/clips/{x}/track",
     "/api/projects/{x}/translate",
     "/api/projects/{x}/clips/{x}/typos",
     "/api/projects/{x}/render",
     "/api/projects/{x}/estimate",
-    "/api/models",
-    "/api/models/{x}/download",
-    "/api/projects/{x}/clips/{x}/cutout",
-    "/api/projects/{x}/clips/{x}/track-face",
     "/api/projects/{x}/transcript/srt",
     "/api/projects/{x}/renders/{x}",
     "/media/{x}/source",
@@ -2157,6 +2173,366 @@ async fn api_whisper_delete(State(state): State<AppState>, body: Bytes) -> Respo
     response["config"] = config_json(&state);
     response["whisper"] = whisper_status(&state, &current, &settings.whisper_dir);
     Json(response).into_response()
+}
+
+// ---------------------------------------------------------------- Vision
+// Route 54/71/72 ROUTES.md penuh wave 5 (ADR-022): models status/unduh
+// job, faces layout YuNet. Route tambahan select/custom/delete untuk
+// tier + model kustom DWYOR (di luar inventaris 96 asli, tidak
+// dihitung). Cutout (79) + track-face (80): error-path sama asli,
+// eksekusi 501 jujur sampai pipeline/render wave 6-7 (tidak dihitung
+// penuh), walau background::cutout + face::track_box sudah terport.
+
+async fn api_models(State(state): State<AppState>) -> Json<Value> {
+    Json(background::status_json(
+        state.storage.config_dir(),
+        &state.storage.models_dir(),
+    ))
+}
+
+async fn api_model_download(
+    State(state): State<AppState>,
+    UrlPath(model_id): UrlPath<String>,
+) -> Response {
+    // Asli: id di luar MODELS -> 404 "unknown model" sebelum job.
+    let Some(model) = background::model_by_id(&model_id) else {
+        return detail(StatusCode::NOT_FOUND, "unknown model");
+    };
+    let models_root = state.storage.models_dir();
+    let id = model.id.to_string();
+    match state.jobs.submit("model", move |cancel, progress| {
+        background::download(
+            &id,
+            &models_root,
+            Some(cancel),
+            Some(&|frac| {
+                progress(frac, &format!("Downloading {id}"));
+            }),
+        )
+    }) {
+        Ok(job) => Json(job).into_response(),
+        Err(response) => response,
+    }
+}
+
+async fn api_model_select(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let tier = map.get("tier").and_then(Value::as_str);
+    let face_source = map.get("face_source").and_then(Value::as_str);
+    if tier.is_none() && face_source.is_none() {
+        return bad_request("tier or face_source is required");
+    }
+    match background::select(state.storage.config_dir(), tier, face_source) {
+        Ok(_) => Json(background::status_json(
+            state.storage.config_dir(),
+            &state.storage.models_dir(),
+        ))
+        .into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn api_model_custom(State(state): State<AppState>, body: Bytes) -> Response {
+    let map = match body_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let kind = map.get("kind").and_then(Value::as_str).unwrap_or("");
+    let path = map.get("path").and_then(Value::as_str).unwrap_or("");
+    let confirm = map.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+    if path.is_empty() {
+        return bad_request("path of a local .onnx file is required");
+    }
+    // URL kustom tidak diunduh (ADR-022): hanya file lokal pilihan user.
+    if path.starts_with("http://") || path.starts_with("https://") {
+        return bad_request(
+            "custom models are local .onnx files only; downloading a custom model from a URL is not supported",
+        );
+    }
+    let config_dir = state.storage.config_dir().to_path_buf();
+    let models_root = state.storage.models_dir();
+    let kind = kind.to_string();
+    let source = PathBuf::from(path);
+    match tokio::task::spawn_blocking(move || {
+        background::register_custom(&config_dir, &models_root, &kind, &source, confirm)
+    })
+    .await
+    {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(error)) => error_response(error),
+        Err(error) => detail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("custom model registration failed: {error}"),
+        ),
+    }
+}
+
+async fn api_model_delete(
+    State(state): State<AppState>,
+    UrlPath(model_id): UrlPath<String>,
+) -> Response {
+    match background::delete(
+        &model_id,
+        state.storage.config_dir(),
+        &state.storage.models_dir(),
+    ) {
+        Ok(mut result) => {
+            result["models"] =
+                background::status_json(state.storage.config_dir(), &state.storage.models_dir());
+            Json(result).into_response()
+        }
+        Err(Error::Value(message)) if message == "unknown model" => {
+            detail(StatusCode::NOT_FOUND, "unknown model")
+        }
+        Err(error) => error_response(error),
+    }
+}
+
+/// Padanan `_find` web.py untuk clip: id tidak valid 400, absen 404.
+fn find_clip<'a>(project: &'a Value, cid: &str) -> std::result::Result<&'a Value, Response> {
+    valid_id(cid)?;
+    project
+        .get("clips")
+        .and_then(Value::as_array)
+        .and_then(|clips| {
+            clips
+                .iter()
+                .find(|clip| clip.get("id").and_then(Value::as_str) == Some(cid))
+        })
+        .ok_or_else(|| detail(StatusCode::NOT_FOUND, "item not found"))
+}
+
+/// Padanan `_media_slots` asli: maks 3 preview worker bersamaan.
+static MEDIA_SLOTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct MediaSlot;
+
+impl MediaSlot {
+    fn acquire() -> Option<MediaSlot> {
+        let mut current = MEDIA_SLOTS.load(Ordering::Relaxed);
+        loop {
+            if current >= 3 {
+                return None;
+            }
+            match MEDIA_SLOTS.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Some(MediaSlot),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
+impl Drop for MediaSlot {
+    fn drop(&mut self) {
+        MEDIA_SLOTS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+async fn api_clip_faces(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+) -> Response {
+    let project = match load_project(&state, &pid) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    let clip = match find_clip(&project, &cid) {
+        Ok(clip) => clip.clone(),
+        Err(response) => return response,
+    };
+    let Some(_slot) = MediaSlot::acquire() else {
+        return detail(StatusCode::TOO_MANY_REQUESTS, "preview workers busy");
+    };
+    let prefs = background::load_prefs(state.storage.config_dir());
+    let model_path = match background::resolve_face(&prefs, &state.storage.models_dir()) {
+        Ok(path) => path,
+        Err(error) => return detail(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    let source = project.get("source").cloned().unwrap_or_else(|| json!({}));
+    let video = PathBuf::from(source.get("path").and_then(Value::as_str).unwrap_or(""));
+    let width = source.get("width").and_then(Value::as_i64).unwrap_or(0);
+    let height = source.get("height").and_then(Value::as_i64).unwrap_or(0);
+    let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
+    let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
+    let outcome = tokio::task::spawn_blocking(move || {
+        face::layout_faces(
+            &video,
+            width,
+            height,
+            start,
+            end,
+            &model_path,
+            std::time::Duration::from_secs(20),
+            None,
+        )
+    })
+    .await;
+    match outcome {
+        Ok(Ok(faces)) => Json(json!({"faces": faces})).into_response(),
+        // Pemetaan error sama asli: Cancelled 499, Timeout 504,
+        // OSError/Runtime/Value 400.
+        Ok(Err(error)) => {
+            let message = error.to_string();
+            if message.contains("timed out") {
+                detail(StatusCode::GATEWAY_TIMEOUT, "face sampling timed out")
+            } else if message.contains("cancelled") {
+                detail(
+                    StatusCode::from_u16(499).unwrap(),
+                    "face sampling cancelled",
+                )
+            } else {
+                detail(StatusCode::BAD_REQUEST, &message)
+            }
+        }
+        Err(error) => detail(
+            StatusCode::BAD_REQUEST,
+            &format!("face sampling failed: {error}"),
+        ),
+    }
+}
+
+/// Validasi body cutout/track-face pola pydantic asli (422 sebelum
+/// handler): box wajib dict, model literal, overlay_id pola, x/y/w
+/// rentang, ref_time >= 0.
+fn vision_body(body: &Bytes, kind: &str) -> std::result::Result<Map<String, Value>, Response> {
+    let map = body_object(body)?;
+    match map.get("box") {
+        // Bentuk 422 pydantic asli: input = body utuh untuk missing.
+        None => {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"detail": [{
+                    "type": "missing", "loc": ["body", "box"],
+                    "msg": "Field required", "input": Value::Object(map.clone())
+                }]})),
+            )
+                .into_response())
+        }
+        Some(value) if !value.is_object() => {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"detail": [{
+                    "type": "dict_type", "loc": ["body", "box"],
+                    "msg": "Input should be a valid dictionary", "input": value.clone()
+                }]})),
+            )
+                .into_response())
+        }
+        _ => {}
+    }
+    if kind == "cutout" {
+        if let Some(model) = map.get("model") {
+            // Literal asli fast/quality + tier baru ADR-022.
+            if !matches!(
+                model.as_str(),
+                Some("fast" | "quality" | "low" | "medium" | "high" | "best" | "custom")
+            ) {
+                return Err(validation_ctx(
+                    "model",
+                    "literal_error",
+                    "Input should be 'fast', 'quality', 'low', 'medium', 'high', 'best' or 'custom'",
+                    model.clone(),
+                    json!({"expected": "'fast', 'quality', 'low', 'medium', 'high', 'best' or 'custom'"}),
+                ));
+            }
+        }
+        if let Some(overlay_id) = map.get("overlay_id") {
+            if !overlay_id.is_null() && overlay_id.as_str().is_none_or(|id| valid_id(id).is_err()) {
+                return Err(validation_ctx(
+                    "overlay_id",
+                    "string_pattern_mismatch",
+                    "String should match pattern '^[a-z0-9]{6,16}$'",
+                    overlay_id.clone(),
+                    json!({"pattern": "^[a-z0-9]{6,16}$"}),
+                ));
+            }
+        }
+        for (field, low, high) in [("x", 0.0, 1.0), ("y", 0.0, 1.0), ("w", 0.02, 1.0)] {
+            if let Some(value) = map.get(field) {
+                match value.as_f64() {
+                    Some(v) if v.is_finite() && (low..=high).contains(&v) => {}
+                    _ => {
+                        return Err(validation_error(
+                            field,
+                            &format!("Input should be between {low} and {high}"),
+                            "range",
+                        ))
+                    }
+                }
+            }
+        }
+    } else if let Some(ref_time) = map.get("ref_time") {
+        if !ref_time.is_null() && ref_time.as_f64().is_none_or(|v| !v.is_finite() || v < 0.0) {
+            return Err(validation_ctx(
+                "ref_time",
+                "greater_than_equal",
+                "Input should be greater than or equal to 0",
+                ref_time.clone(),
+                json!({"ge": 0.0}),
+            ));
+        }
+    }
+    Ok(map)
+}
+
+async fn api_clip_cutout(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let map = match vision_body(&body, "cutout") {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let project = match load_project(&state, &pid) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    if let Err(response) = find_clip(&project, &cid) {
+        return response;
+    }
+    if let Err(error) = background::crop_rect(map.get("box")) {
+        return detail(StatusCode::BAD_REQUEST, &error.to_string());
+    }
+    // Eksekusi cutout butuh overlay/timeline pipeline wave 6-7.
+    detail(
+        StatusCode::NOT_IMPLEMENTED,
+        &format!("route belum diport ke Rust: POST /api/projects/{pid}/clips/{cid}/cutout"),
+    )
+}
+
+async fn api_clip_track_face(
+    State(state): State<AppState>,
+    UrlPath((pid, cid)): UrlPath<(String, String)>,
+    body: Bytes,
+) -> Response {
+    let map = match vision_body(&body, "track-face") {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let project = match load_project(&state, &pid) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    if let Err(response) = find_clip(&project, &cid) {
+        return response;
+    }
+    if let Err(error) = background::crop_rect(map.get("box")) {
+        return detail(StatusCode::BAD_REQUEST, &error.to_string());
+    }
+    // Eksekusi track-face menyusul wave 6-7 (face::track_box siap).
+    detail(
+        StatusCode::NOT_IMPLEMENTED,
+        &format!("route belum diport ke Rust: POST /api/projects/{pid}/clips/{cid}/track-face"),
+    )
 }
 
 // ---------------------------------------------------------------- Wave 2 teks

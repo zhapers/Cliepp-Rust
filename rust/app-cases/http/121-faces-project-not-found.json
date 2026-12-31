@@ -1,0 +1,11 @@
+{
+  "name": "faces-project-not-found",
+  "method": "POST",
+  "path": "/api/projects/abcdef/clips/abcdef/faces",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "project or file not found"
+  }
+}

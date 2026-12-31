@@ -1,0 +1,15 @@
+{
+  "name": "models-custom-no-confirm",
+  "method": "POST",
+  "path": "/api/models/custom",
+  "request_body": {
+    "kind": "segmenter",
+    "path": "<CLIPX_HOME>/exports/fake-onnx.onnx",
+    "confirm": false
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "custom model needs explicit confirmation: only use .onnx files from a source you trust, at your own risk (DWYOR)"
+  }
+}

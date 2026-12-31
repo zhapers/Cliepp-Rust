@@ -1,0 +1,13 @@
+{
+  "name": "models-select-invalid",
+  "method": "POST",
+  "path": "/api/models/select",
+  "request_body": {
+    "tier": "ngawur"
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "unknown visual quality tier: ngawur (use low, medium, high or custom)"
+  }
+}

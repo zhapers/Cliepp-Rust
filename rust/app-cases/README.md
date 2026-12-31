@@ -29,3 +29,15 @@
   Replay Rust 108/119, baru 30/30. `transcribe-differential.json`:
   fixture Python asli refine/hallucination/parse_srt/format, 28 kasus
   dicek unit test transcribe.rs.
+
+- Wave 5 (2026-12-31): kasus HTTP 120-137. 120-129 error-path
+  direkam server asli venv terpisah (home kosong, tanpa key;
+  mediapipe tidak terpasang jadi success-path faces asli tidak
+  terekam); 124 literal model cutout diperluas tier ADR-022 jadi
+  expected Rust intentional. 130-137 fitur baru expected Rust
+  (katalog/select/custom DWYOR/rename palsu/delete), bukan rekaman
+  asli. 001 index + 017 models diperbarui intentional (UI vision +
+  katalog ADR-022). Fixture replay `exports/fake-onnx.onnx` (MZ)
+  dibuat replay.py. Replay Rust 127/137, baru 18/18.
+  `face-differential.json`: fixture Python asli interpolate/
+  smooth/compress/path/crop/ZNCC, dicek unit test face.rs.

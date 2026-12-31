@@ -1,0 +1,32 @@
+{
+  "name": "cutout-invalid-model",
+  "method": "POST",
+  "path": "/api/projects/abcdef/clips/abcdef/cutout",
+  "request_body": {
+    "box": {
+      "x": 0.25,
+      "y": 0,
+      "w": 0.5,
+      "h": 1
+    },
+    "model": "ngawur"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "body": {
+    "detail": [
+      {
+        "type": "literal_error",
+        "loc": [
+          "body",
+          "model"
+        ],
+        "msg": "Input should be 'fast', 'quality', 'low', 'medium', 'high', 'best' or 'custom'",
+        "input": "ngawur",
+        "ctx": {
+          "expected": "'fast', 'quality', 'low', 'medium', 'high', 'best' or 'custom'"
+        }
+      }
+    ]
+  }
+}

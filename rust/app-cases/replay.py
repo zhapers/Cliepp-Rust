@@ -112,6 +112,8 @@ def main():
     home_path.mkdir(parents=True, exist_ok=True)
     (home_path / "exports").mkdir(exist_ok=True)
     (home_path / "exports" / "fake-ggml.bin").write_bytes(b"ggml")
+    # Fixture wave 5: exe Windows di-rename .onnx, gerbang format harus menolak.
+    (home_path / "exports" / "fake-onnx.onnx").write_bytes(b"MZ" + bytes(200))
     passed, failed = 0, []
     for path in CASES:
         case = json.loads(path.read_text())

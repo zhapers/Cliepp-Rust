@@ -52,7 +52,7 @@ pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
 | 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers, presets, credentials | done 2026-12-31, 38/96 route |
 | 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | done 2026-12-31, 40/96 route penuh |
 | 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004/021) | done 2026-12-31, 48/96 route |
-| 5 vision | face 692, background 227 | face, background (ort, ADR-005) | open |
+| 5 vision | face 692, background 227 | face, background (ort, ADR-005/022) | done 2026-12-31, 51/96 route |
 | 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | open |
 | 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | open |
 | 8 shell | desktop 319, updater 551, cli 220 penuh | Tauri shell, updater, doctor/run penuh, portable+CI | open |
@@ -179,3 +179,64 @@ check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
   route matched tool 30/96, 0 waived/attested/bound.
 - Teks UI whisper GGML EN+ID (ADR-021); hash static berubah
   index.html + views.js + i18n-en.js, kasus 001/005/018 diperbarui.
+
+## Cakupan wave 5 (terukur 2026-12-31)
+- Route ter-wire penuh 51/96 (+static), fallback 45/96 = 46,9%.
+  Baru penuh: `GET /api/models`, `POST /api/models/{id}/download`
+  (job), faces route 54. Route tambahan di luar inventaris 96:
+  select/custom/delete model. Cutout + track-face error-path sama
+  asli, eksekusi 501 jujur (pipeline wave 6-7), tidak dihitung;
+  total handler error-path 7.
+- face.rs port face.py: YuNet ort decode+NMS hand-roll, smoothing/
+  keyframe/track_box/layout_faces logika lama. background.rs port
+  background.py + ADR-022: tier Low PP-HumanSeg 6.163.938 B,
+  Medium u2netp 4.574.861 B default, High MODNet 25.888.640 B,
+  YuNet 229.738 B semua tier; pin SHA-256, unduh `.part` resume +
+  verifikasi + rename atomic, status/delete, prefs `vision.json`.
+  Kustom `.onnx` lokal face+segmenter `models/custom`: parser
+  protobuf ONNX hand-roll menolak rename palsu (test MZ/PK/.py),
+  DWYOR konfirmasi eksplisit, signature info bukan larangan,
+  gagal teknis error+path+tawaran bawaan. Model tidak masuk repo
+  (`.gitignore` `**/*.onnx` + `**/*.onnx.part`).
+- Bukti VM nyata (model resmi di luar repo, fixture lena 512x512 +
+  komposit multi 1024x512, release, CPU VM): YuNet 1 wajah skor
+  0,868 box (207,193,147x189); multi 2 wajah skor 0,869/0,870.
+  Sweep threshold 0,3-0,85 hasil sama, 0,9 nol wajah -> dipilih 0,6.
+  Benchmark ms/frame lena: YuNet 6,70; Low 18,83; Medium 417,93;
+  High 379,70. Multi: YuNet 4,52; Low 26,87; Medium 424,36;
+  High 780,60 (input MODNet membesar ikut frame).
+- Mask lena cakupan >0,5: Low 46,7%, Medium 10,3%, High 42,4%.
+  IoU Low-High 0,873; Low-Medium 0,220; Medium-High 0,242.
+  u2netp model salient-object (bukan khusus orang) + preprocessing
+  persis asli tanpa min-max: mask lena memang menyusut ke wajah/
+  topi; itu perilaku model/asli, bukan bug port. Mask PNG/PGM +
+  log spike di folder evidence luar repo.
+- RSS spike: awal 10.708 KB; sesi Medium arena ONNX Runtime
+  plateau 543.592 KB (run 10/20/30 identik, bukan leak monoton);
+  sesudah release session+detector 75.976 KB. Cache tepat satu
+  sesi segmenter + satu detector; ganti/hapus model melepas sesi.
+- Differential face lawan Python asli: interpolate/smooth/compress/
+  path/crop/ZNCC fixture `app-cases/face-differential.json`,
+  toleransi 1e-9 (ZNCC 0,05), dicek unit test.
+- Rekaman HTTP 137 kasus (baru 120-137, 18 kasus: 120-129 error-path
+  direkam server asli venv, 124 literal model diperluas ADR-022 jadi
+  expected Rust; 130-137 fitur baru expected Rust; 001 index + 017
+  models diperbarui intentional). Replay Rust 127/137 persis, baru
+  wave 5 18/18. Sisa 10 lama: 4 asli crash Linux, 4 route belum
+  port, 2 body 422 lama.
+- Dep baru 1: ort =2.0.0-rc.15 link statis download-binaries
+  (features std/download-binaries/tls-native/ndarray). Binary debug
+  VM 84.140.296 -> 92.770.848 B (+8.630.552) dengan ORT dinamis
+  lokal (CDN pyke 403 dari VM, lihat HANDOFF); ukuran exe Windows
+  statis belum terukur, verifikasi CI/PC Sul. Baseline CPU binary
+  pyke x86-64-v3: CPU tua bisa illegal instruction, wajib disebut
+  release notes.
+- cargo test 95/95 (+2 ignored spike whisper+vision), clippy
+  -D warnings + fmt bersih. Obligations 1.139 blocker (route
+  matched tool 30/96), 0 waived/attested/bound.
+- UI minimal tercatat: `static/index.html` nav+panel "Wajah &
+  Cutout" (kartu tier, unduh/hapus, kustom face+segmenter,
+  peringatan DWYOR + checkbox), `static/views.js` vision manager,
+  `static/i18n-en.js` 22 entri EN baru, `static/editor.js` opsi
+  model cutout low/medium(default)/high/custom. Kasus 001
+  diperbarui (140.249 B).

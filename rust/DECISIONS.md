@@ -282,7 +282,7 @@ ucapan flite 4,00 dtk tertranskrip persis, kata monoton, RSS
 16.748 -> plateau 85.432 KB run 4-6 (arena allocator, bukan leak).
 
 ## ADR-022: Wave 5 visual — tier kualitas + model ONNX kustom user
-Status: accepted (2026-12-31, keputusan Sul; BELUM dikerjakan wave 4)
+Status: accepted + terimplementasi wave 5 (2026-12-31, keputusan Sul)
 Context: face.py/background.py MediaPipe -> ONNX `ort` (ADR-005),
 riset `research/ort-face-segmenter.md`.
 Decision: Pilihan kualitas visual user Low/Standard, Medium, High
@@ -317,3 +317,11 @@ luar inferensi ort; batas format didukung ditulis apa adanya di
 UI/docs, jangan janji semua model bisa.
 Consequences: Wave 5 wajib benchmark tiap tier (ms/frame CPU +
 contoh mask) agar pilihan user berdasarkan angka, bukan label.
+Terukur wave 5 (lena 512x512, release, CPU VM): YuNet 6,70
+ms/frame skor wajah 0,868, threshold dipilih 0,6 dari sweep
+0,3-0,95 (0,9 nol wajah); Low 18,83, Medium 417,93, High 379,70
+ms/frame; IoU mask Low-High 0,873, Medium (salient-object)
+0,220/0,242 lawan tier orang. MODNet: bobot resmi ZHKKKe/MODNet
+Apache-2.0, ekspor ONNX didistribusikan Xenova/modnet di
+HuggingFace (bukan hosting penulis), byte dipin SHA-256
+07c308cf... Binary ort pyke baseline x86-64-v3.

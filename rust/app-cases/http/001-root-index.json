@@ -4,10 +4,10 @@
   "path": "/",
   "request_body": null,
   "status": 200,
-  "content_type": "text/html; charset=utf-8",
+  "content_type": "text/html",
   "body": null,
   "body_omitted": {
-    "bytes": 135746,
-    "sha256": "0f0e95670b3274d19a47ae46765b0fa2aba5f60d4ce45ea74ec26518d64fc7e1"
+    "bytes": 140249,
+    "sha256": "3a2cdd739c2aa81d681af7c29979061e50396d49d950066f4df196658062bfd4"
   }
 }

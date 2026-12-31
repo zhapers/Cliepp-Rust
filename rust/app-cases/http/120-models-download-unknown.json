@@ -1,0 +1,11 @@
+{
+  "name": "models-download-unknown",
+  "method": "POST",
+  "path": "/api/models/ngawur/download",
+  "request_body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "body": {
+    "detail": "unknown model"
+  }
+}

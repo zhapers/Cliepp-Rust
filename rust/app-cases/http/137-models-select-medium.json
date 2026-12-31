@@ -1,0 +1,70 @@
+{
+  "name": "models-select-medium",
+  "method": "POST",
+  "path": "/api/models/select",
+  "request_body": {
+    "tier": "medium"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "models": [
+      {
+        "id": "yunet",
+        "kind": "face",
+        "tier": "all",
+        "title": "YuNet face detector (semua tier)",
+        "file": "face_detection_yunet_2026may.onnx",
+        "installed": false,
+        "size_mb": 0.229738,
+        "size_bytes": 229738,
+        "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
+        "selected": true
+      },
+      {
+        "id": "low",
+        "kind": "segmenter",
+        "tier": "low",
+        "title": "Low/Standard · PP-HumanSeg",
+        "file": "human_segmentation_pphumanseg_2023mar.onnx",
+        "installed": false,
+        "size_mb": 6.163938,
+        "size_bytes": 6163938,
+        "sha256": "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24",
+        "selected": false
+      },
+      {
+        "id": "medium",
+        "kind": "segmenter",
+        "tier": "medium",
+        "title": "Medium · u2netp (default)",
+        "file": "u2netp.onnx",
+        "installed": false,
+        "size_mb": 4.574861,
+        "size_bytes": 4574861,
+        "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+        "selected": true
+      },
+      {
+        "id": "high",
+        "kind": "segmenter",
+        "tier": "high",
+        "title": "High · MODNet",
+        "file": "modnet_photographic_portrait_matting.onnx",
+        "installed": false,
+        "size_mb": 25.88864,
+        "size_bytes": 25888640,
+        "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
+        "selected": false
+      }
+    ],
+    "tier": "medium",
+    "face_source": "builtin",
+    "custom": {
+      "face": null,
+      "segmenter": null
+    },
+    "models_dir": "<CLIPX_HOME>/models/vision",
+    "custom_dir": "<CLIPX_HOME>/models/custom"
+  }
+}

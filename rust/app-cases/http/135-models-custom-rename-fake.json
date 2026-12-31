@@ -1,0 +1,15 @@
+{
+  "name": "models-custom-rename-fake",
+  "method": "POST",
+  "path": "/api/models/custom",
+  "request_body": {
+    "kind": "segmenter",
+    "path": "<CLIPX_HOME>/exports/fake-onnx.onnx",
+    "confirm": true
+  },
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "detail": "<CLIPX_HOME>/exports/fake-onnx.onnx: not a valid ONNX model (field number 0); only real .onnx files are accepted"
+  }
+}

@@ -2630,6 +2630,127 @@ VIEWS.models = async (root, ctx) => {
     }
   });
 
+
+  // Vision model manager (tier Low/Medium/High + custom .onnx DWYOR, ADR-022)
+  let visState = null, visTier = "medium", visJob = "";
+  const drawVision = () => {
+    if (!visState) return;
+    visTier = visState.tier || "medium";
+    const label = { low: "Low / Standard", medium: "Medium", high: "High", custom: "Kustom .onnx" }[visTier] || visTier;
+    els.visNow.textContent = "Aktif: " + label + (visState.face_source === "custom" ? " · wajah kustom" : " · wajah YuNet");
+    els.visCards.querySelectorAll("[data-vision-tier]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.visionTier === visTier));
+    });
+    (visState.models || []).forEach((model) => {
+      const badge = els.visCards.querySelector('[data-vis-badge="' + model.id + '"]');
+      if (badge) badge.textContent = model.installed ? "Terpasang" : "~" + model.size_mb.toFixed(1).replace(".", ",") + " MB";
+    });
+    const customBadge = els.visCards.querySelector('[data-vis-badge="custom"]');
+    if (customBadge) customBadge.textContent = visState.custom?.segmenter ? "Terpasang" : "Kustom";
+    els.visCustomBox.hidden = visTier !== "custom";
+    const selected = (visState.models || []).find((model) => model.id === visTier);
+    els.visDownload.hidden = visTier === "custom" || Boolean(selected?.installed);
+    els.visDownload.textContent = "Unduh Model Terpilih";
+    els.visDelete.hidden = visTier === "custom" ? !visState.custom?.segmenter : !selected?.installed;
+    els.visDir.textContent = "Folder model: " + (visState.models_dir || "") + " · kustom: " + (visState.custom_dir || "");
+  };
+  const loadVision = async () => {
+    try {
+      visState = await ctx.api("/api/models");
+      if (ctx.alive) drawVision();
+    } catch (error) {
+      if (ctx.alive) say(els.visMsg, false, error.message);
+    }
+  };
+  ctx.on(els.settingsNav, "click", (event) => {
+    if (event.target.closest('[data-settings="vision"]')) loadVision();
+  });
+  ctx.on(els.visCards, "click", async (event) => {
+    const btn = event.target.closest("[data-vision-tier]");
+    if (!btn) return;
+    const tier = btn.dataset.visionTier;
+    if (tier === "custom" && !visState?.custom?.segmenter) {
+      visTier = "custom";
+      els.visCards.querySelectorAll("[data-vision-tier]").forEach((node) => node.setAttribute("aria-pressed", String(node === btn)));
+      els.visCustomBox.hidden = false;
+      say(els.visMsg, null, "Masukkan path file .onnx lokal, centang peringatan, lalu pakai model kustom.");
+      return;
+    }
+    try {
+      visState = await ctx.api("/api/models/select", { method: "POST", json: { tier } });
+      if (!ctx.alive) return;
+      drawVision();
+      say(els.visMsg, true, "Kualitas visual diubah. Model yang belum terpasang bisa diunduh sekarang.");
+    } catch (error) {
+      if (ctx.alive) say(els.visMsg, false, error.message);
+    }
+  });
+  ctx.on(els.visDownload, "click", async () => {
+    if (visJob || visTier === "custom") return;
+    say(els.visMsg, null, "Memulai unduhan model... Progres tampil di tombol Jobs.");
+    try {
+      // YuNet ikut diunduh sesudah tier supaya wajah siap dipakai.
+      const job = await Jobs.run("/api/models/" + visTier + "/download", {});
+      if (ctx.alive) visJob = job.id;
+    } catch (error) {
+      if (ctx.alive) say(els.visMsg, false, error.message);
+    }
+  });
+  ctx.defer(Jobs.on(async (job) => {
+    if (job.id !== visJob) return;
+    if (job.status === "running" && job.message) say(els.visMsg, null, job.message);
+    if (!["done", "error", "cancelled"].includes(job.status)) return;
+    visJob = "";
+    if (job.status !== "done") {
+      say(els.visMsg, false, job.error || "Unduhan model dibatalkan.");
+      return;
+    }
+    await loadVision();
+    if (ctx.alive) say(els.visMsg, true, "Model siap dipakai.");
+  }));
+  ctx.on(els.visDelete, "click", async () => {
+    const id = visTier === "custom" ? "custom-segmenter" : visTier;
+    const ok = await ask({ title: "Hapus Model Visual?", text: "File model terpilih akan dihapus dari disk. Model bawaan bisa diunduh ulang kapan saja.", ok: "Hapus", danger: true });
+    if (!ok || !ctx.alive) return;
+    try {
+      const res = await ctx.api("/api/models/" + id + "/delete", { method: "POST", json: {} });
+      if (!ctx.alive) return;
+      visState = res.models;
+      drawVision();
+      say(els.visMsg, true, res.removed ? "Model dihapus." : "Model sudah kosong.");
+    } catch (error) {
+      if (ctx.alive) say(els.visMsg, false, error.message);
+    }
+  });
+  const registerCustomVision = async (kind, input) => {
+    const path = input.value.trim();
+    if (!path) { say(els.visMsg, false, "Masukkan path file .onnx lokal terlebih dahulu."); return; }
+    if (!els.visDwyor.checked) { say(els.visMsg, false, "Centang \u201cSaya paham risikonya\u201d dulu sebelum memakai model kustom."); return; }
+    say(els.visMsg, null, "Memeriksa format ONNX dan menyalin model kustom...");
+    try {
+      const res = await ctx.api("/api/models/custom", { method: "POST", json: { kind, path, confirm: true } });
+      if (!ctx.alive) return;
+      visState = res.models;
+      drawVision();
+      say(els.visMsg, true, "Model kustom aktif. " + (res.warning || ""));
+    } catch (error) {
+      if (ctx.alive) say(els.visMsg, false, error.message);
+    }
+  };
+  ctx.on(els.visCustomSegBtn, "click", () => registerCustomVision("segmenter", els.visCustomSeg));
+  ctx.on(els.visCustomFaceBtn, "click", () => registerCustomVision("face", els.visCustomFace));
+  ctx.on(els.visFaceBuiltinBtn, "click", async () => {
+    try {
+      visState = await ctx.api("/api/models/select", { method: "POST", json: { face_source: "builtin" } });
+      if (!ctx.alive) return;
+      drawVision();
+      say(els.visMsg, true, "Deteksi wajah kembali memakai YuNet bawaan.");
+    } catch (error) {
+      if (ctx.alive) say(els.visMsg, false, error.message);
+    }
+  });
+  loadVision();
+
   // Storage & cleanup panel
   let stState = null;
   const ST_MODE = {
