@@ -2633,11 +2633,14 @@ VIEWS.models = async (root, ctx) => {
 
   // Vision model manager (tier Low/Medium/High + custom .onnx DWYOR, ADR-022)
   let visState = null, visTier = "low", visJob = "";
+  const visFaceModel = () => (visState?.models || []).find((model) => model.kind === "face");
+  const faceNeeded = () => visState?.face_source !== "custom" && !visFaceModel()?.installed;
   const drawVision = () => {
     if (!visState) return;
     visTier = visState.tier || "low";
     const label = { low: "Low / Standard", medium: "Medium", high: "High", custom: "Kustom .onnx" }[visTier] || visTier;
-    els.visNow.textContent = "Aktif: " + label + (visState.face_source === "custom" ? " · wajah kustom" : " · wajah YuNet");
+    const faceMissing = faceNeeded();
+    els.visNow.textContent = "Aktif: " + label + (visState.face_source === "custom" ? " · wajah kustom" : " · wajah YuNet" + (faceMissing ? " (belum diunduh)" : ""));
     els.visCards.querySelectorAll("[data-vision-tier]").forEach((btn) => {
       btn.setAttribute("aria-pressed", String(btn.dataset.visionTier === visTier));
     });
@@ -2649,8 +2652,8 @@ VIEWS.models = async (root, ctx) => {
     if (customBadge) customBadge.textContent = visState.custom?.segmenter ? "Terpasang" : "Kustom";
     els.visCustomBox.hidden = visTier !== "custom";
     const selected = (visState.models || []).find((model) => model.id === visTier);
-    els.visDownload.hidden = visTier === "custom" || Boolean(selected?.installed);
-    els.visDownload.textContent = "Unduh Model Terpilih";
+    els.visDownload.hidden = visTier === "custom" || (Boolean(selected?.installed) && !faceNeeded());
+    els.visDownload.textContent = selected?.installed && faceNeeded() ? "Unduh Model Wajah (YuNet)" : "Unduh Model Terpilih";
     els.visDelete.hidden = visTier === "custom" ? !visState.custom?.segmenter : !selected?.installed;
     els.visDir.textContent = "Folder model: " + (visState.models_dir || "") + " · kustom: " + (visState.custom_dir || "");
   };
@@ -2687,10 +2690,13 @@ VIEWS.models = async (root, ctx) => {
   });
   ctx.on(els.visDownload, "click", async () => {
     if (visJob || visTier === "custom") return;
-    say(els.visMsg, null, "Memulai unduhan model... Progres tampil di tombol Jobs.");
+    const selected = (visState?.models || []).find((model) => model.id === visTier);
+    if (!selected) return;
+    const tierReady = Boolean(selected?.installed);
+    if (tierReady && !faceNeeded()) return;
+    say(els.visMsg, null, tierReady ? "Memulai unduhan model wajah YuNet..." : "Memulai unduhan model... Progres tampil di tombol Jobs.");
     try {
-      // YuNet ikut diunduh sesudah tier supaya wajah siap dipakai.
-      const job = await Jobs.run("/api/models/" + visTier + "/download", {});
+      const job = await Jobs.run(tierReady ? "/api/models/yunet/download" : "/api/models/" + visTier + "/download", {});
       if (ctx.alive) visJob = job.id;
     } catch (error) {
       if (ctx.alive) say(els.visMsg, false, error.message);
@@ -2706,7 +2712,19 @@ VIEWS.models = async (root, ctx) => {
       return;
     }
     await loadVision();
-    if (ctx.alive) say(els.visMsg, true, "Model siap dipakai.");
+    if (!ctx.alive) return;
+    if (faceNeeded()) {
+      say(els.visMsg, null, "Memulai unduhan model wajah YuNet...");
+      try {
+        const next = await Jobs.run("/api/models/yunet/download", {});
+        visJob = next.id;
+        if (!ctx.alive) return;
+      } catch (error) {
+        if (ctx.alive) say(els.visMsg, false, error.message);
+      }
+      return;
+    }
+    say(els.visMsg, true, "Model siap dipakai.");
   }));
   ctx.on(els.visDelete, "click", async () => {
     const id = visTier === "custom" ? "custom-segmenter" : visTier;
