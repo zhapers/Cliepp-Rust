@@ -1,0 +1,17 @@
+$ python3 -m clipx --help
+exit: 0
+--- stdout ---
+usage: clipx [-h] [--version] {run,doctor,app} ...
+
+Turn a local video into 9:16 captioned clips.
+
+positional arguments:
+  {run,doctor,app}
+    run             clip a video end to end
+    doctor          check ffmpeg, deps and config
+    app             desktop app
+
+options:
+  -h, --help        show this help message and exit
+  --version         show program's version number and exit
+--- stderr ---

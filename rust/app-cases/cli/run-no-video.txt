@@ -1,0 +1,13 @@
+$ python3 -m clipx run
+exit: 2
+--- stdout ---
+--- stderr ---
+usage: clipx run [-h] [-o OUT] [-n CLIPS] [--min MIN_SECONDS]
+                 [--max MAX_SECONDS] [-d DIRECTION]
+                 [--reframe {blur,center,face}]
+                 [--provider {anthropic,openai,gemini,groq,custom}]
+                 [--model MODEL] [--base-url BASE_URL]
+                 [--whisper-model WHISPER_MODEL] [--transcript TRANSCRIPT]
+                 [--retranscribe] [--no-captions] [--segment START-END]
+                 video
+clipx run: error: the following arguments are required: video

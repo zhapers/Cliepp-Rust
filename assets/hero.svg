@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="Cliepp — long videos into short, upload-ready clips">
+  <title>Cliepp</title>
+  <rect width="1200" height="420" fill="#100f0e"/>
+
+  <!-- faint frame guides -->
+  <line x1="0" y1="419" x2="1200" y2="419" stroke="#2a2826" stroke-width="1"/>
+
+  <!-- left: wordmark -->
+  <g font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+    <rect x="72" y="78" width="176" height="36" rx="18" fill="none" stroke="#ffd166" stroke-width="1.5"/>
+    <text x="160" y="101" text-anchor="middle" font-size="15" font-weight="600" letter-spacing="3" fill="#ffd166">RUST REWRITE</text>
+
+    <text x="68" y="212" font-size="96" font-weight="700" letter-spacing="-1" fill="#f3f1ec">Cliepp<tspan fill="#ffd166">.</tspan></text>
+
+    <text x="74" y="258" font-size="26" fill="#a7a29a">Long videos into short,</text>
+    <text x="74" y="292" font-size="26" fill="#f3f1ec">upload-ready clips.</text>
+
+    <rect x="74" y="318" width="56" height="5" rx="2.5" fill="#ffd166"/>
+    <text x="74" y="356" font-size="17" fill="#8f8a82">Local on Windows&#8195;&#183;&#8195;9:16&#8195;&#183;&#8195;1:1&#8195;&#183;&#8195;16:9</text>
+  </g>
+
+  <!-- right: vertical clip frames -->
+  <g>
+    <!-- side frame left -->
+    <rect x="646" y="98" width="126" height="224" rx="14" fill="#151413" stroke="#2a2826" stroke-width="1.5"/>
+    <circle cx="709" cy="182" r="24" fill="none" stroke="#3b3835" stroke-width="2"/>
+    <path d="M701 170 L722 182 L701 194 Z" fill="#57534d"/>
+    <rect x="668" y="268" width="82" height="10" rx="5" fill="#211f1d"/>
+    <rect x="684" y="288" width="50" height="10" rx="5" fill="#211f1d"/>
+
+    <!-- side frame right -->
+    <rect x="1014" y="98" width="126" height="224" rx="14" fill="#151413" stroke="#2a2826" stroke-width="1.5"/>
+    <circle cx="1077" cy="182" r="24" fill="none" stroke="#3b3835" stroke-width="2"/>
+    <path d="M1069 170 L1090 182 L1069 194 Z" fill="#57534d"/>
+    <rect x="1036" y="268" width="82" height="10" rx="5" fill="#211f1d"/>
+    <rect x="1052" y="288" width="50" height="10" rx="5" fill="#211f1d"/>
+
+    <!-- centre frame 9:16 -->
+    <rect x="800" y="52" width="186" height="330" rx="18" fill="#191817" stroke="#ffd166" stroke-width="2"/>
+    <!-- safe-area guide -->
+    <rect x="816" y="68" width="154" height="298" rx="10" fill="none" stroke="#2a2826" stroke-width="1.5" stroke-dasharray="5 6"/>
+
+    <!-- face tracking brackets -->
+    <g fill="none" stroke="#ffd166" stroke-width="2.5" stroke-linecap="round">
+      <path d="M846 128 L846 112 L862 112"/>
+      <path d="M924 112 L940 112 L940 128"/>
+      <path d="M940 196 L940 212 L924 212"/>
+      <path d="M862 212 L846 212 L846 196"/>
+    </g>
+    <circle cx="893" cy="150" r="26" fill="none" stroke="#a7a29a" stroke-width="2.5"/>
+    <path d="M852 212 Q893 176 934 212" fill="none" stroke="#a7a29a" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- word-by-word captions, active word highlighted -->
+    <g font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+      <rect x="820" y="296" width="46" height="22" rx="11" fill="#2a2826"/>
+      <rect x="872" y="296" width="64" height="22" rx="11" fill="#ffd166"/>
+      <text x="904" y="311" text-anchor="middle" font-size="14" font-weight="700" fill="#1d1600">viral</text>
+      <rect x="942" y="296" width="26" height="22" rx="11" fill="#2a2826"/>
+      <rect x="840" y="328" width="70" height="12" rx="6" fill="#211f1d"/>
+      <rect x="918" y="328" width="42" height="12" rx="6" fill="#211f1d"/>
+    </g>
+
+    <!-- timeline strip -->
+    <rect x="646" y="392" width="494" height="7" rx="3.5" fill="#211f1d"/>
+    <rect x="800" y="392" width="186" height="7" rx="3.5" fill="#ffd166"/>
+  </g>
+</svg>

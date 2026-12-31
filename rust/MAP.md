@@ -1,0 +1,87 @@
+# Peta porting Cliepp-Python -> Rust
+
+Goal: app desktop Windows Cliepp versi Rust murni (Tauri 2 + axum localhost,
+frontend lama utuh), paritas fitur penuh, folder portable.
+Repo tujuan publish setelah checkpoint wave 0: https://github.com/zhapers/Cliepp-Rust
+(dibuat Sul 2026-12-31, terverifikasi kosong branch main, PUBLIC —
+keputusan final Sul 2026-12-31, menggantikan rekomendasi private Q7).
+Repo Python asli tidak diubah; semua kerja wave 0 di `rust/`,
+tanpa commit/push.
+
+Asli: HEAD `cf1c833`, `clipx/` 10.321 baris (28 file), `check.py` 4.582,
+frontend statis 14.731 baris JS, 96 route + 2 exception handler
+(`ROUTES.md`). rust-anything analyze: satu unit `clipx/` blocked
+(fastapi/starlette/uvicorn tanpa crate setara), shape server.
+
+## Indeks ADR (`DECISIONS.md`)
+- ADR-001 Tauri 2 + axum, frontend utuh
+- ADR-002 paritas penuh, check.py jadi test
+- ADR-003 data/API kompatibel, render setara visual
+- ADR-004 whisper-rs/GGML, CT2 custom drop
+- ADR-005 MediaPipe -> ONNX ort
+- ADR-006 yt-dlp/ffmpeg binary eksternal
+- ADR-007 portable Windows, Actions, repo Sul buat
+- ADR-008 error+path, label versi/hash
+- ADR-009 fallback 501 jujur
+
+## Modul Python -> modul Rust + wave
+Dependensi nyata antar modul (import relatif) menentukan urutan; modul
+sirkular diport sebagai satu potong. Route web di-wire bertahap per wave
+di front door yang sama, bukan menunggu wave web khusus.
+Semua modul Rust hidup di crate `rust/app/src/` sebagai modul (ponytail,
+pelajaran GT-Review: bukan crate per file), shell Tauri menyusul terpisah.
+
+| Wave | Modul Python (baris) | Modul Rust | State |
+|---|---|---|---|
+| 0 | front door + CLI parse | `rust/app` (main.rs) | done 2026-12-31 |
+| 1 core | config 580 + media 133 (sirkular), storage 837 + project 352 (sirkular) | config, media, storage, project | open |
+| 1 core | route settings/storage/projects baca-tulis dasar, fonts | web.rs sebagian | open |
+| 2 teks | hook 52, posts 69, sfx 218, ai_meta 416, captions 839, timeline 351, speakers 182 | hook, posts, sfx, ai_meta, captions, timeline, speakers | open |
+| 3 AI | llm 552 | llm (OpenAI-compatible, fallback model, usage) | open |
+| 4 transkrip | transcribe 704 | transcribe (whisper-rs, ADR-004) | open |
+| 5 vision | face 692, background 227 | face, background (ort, ADR-005) | open |
+| 6 render | gpu 104, export 85, vfx 173, reframe 1.188, fetch 64 | gpu, export, vfx, reframe, fetch (yt-dlp subprocess) | open |
+| 7 pipeline+web sisa | pipeline 551, web 2.218 sisa route + jobs queue | pipeline, web lengkap | open |
+| 8 shell | desktop 319, updater 551, cli 220 penuh | Tauri shell, updater, doctor/run penuh, portable+CI | open |
+
+Catatan dependensi: captions->vfx dan vfx->reframe->captions sirkular;
+bagian captions yang disentuh vfx/reframe mungkin harus naik wave.
+pipeline menyentuh hampir semua modul, jadi paling akhir sebelum web sisa.
+check.py: kasusnya jadi test per wave modul yang bersangkutan (ADR-002).
+
+## Cakupan wave 0 (terukur)
+- Route ter-wire nyata: `GET /`, `/static/*`, `GET /api/config`,
+  `GET /api/projects` + `/api/renders` + `/api/jobs` keadaan kosong saja.
+  4 dari 96 route handler (+ static mount); sisanya 501 menyebut route.
+  Fallback rate route: 92/96 = 95,8% belum terport.
+- CLI replay vs asli: 10/10 persis (help/version/error/exit code).
+  doctor/run/app perilaku penuh belum terport (stub jujur).
+- Rekaman: `app-cases/cli/` 12 kasus. HTTP asli tidak terekam: fastapi
+  tidak ada di VM dan pip install dilarang wave ini; bentuk /api/config
+  diturunkan dari handler + default modul, bukan rekaman HTTP.
+- Obligations rust-anything: 1.237 blocker lift, 1.231 tanpa kasus
+  (export 631 termasuk check.py, route 96, error-path 448, env 37,
+  flag 16, command 3), 0 waived/attested/bound.
+
+## Open questions (keputusan Sul, bukan sepihak)
+1. Scope obligations ledger: check.py export (631) dihitung kewajiban
+   padahal ADR-002 menjadikannya test. Persempit scope ledger ke clipx/
+   saja, atau biarkan angkanya apa adanya?
+2. CLI `--json` aditif ala GT-Review (CLI-Anything) untuk doctor/run:
+   tambah, atau CLI persis asli saja? Lihat `CLI-DESIGN.md`.
+3. Proxy fallback ke server Python asli selama transisi: perlu, atau 501
+   jujur (ADR-009) cukup sampai route inti terport?
+4. Model wajah ONNX konkret + segmenter: rekomendasi riset
+   `research/ort-face-segmenter.md`, perlu persetujuan sebelum wave 5.
+5. Preset whisper GGML persisnya (quantized mana untuk large-v3-turbo):
+   rekomendasi `research/whisper-rs.md`, kunci sebelum wave 4.
+6. Jembatan shell yang mungkin memaksa ubah JS kecil (drag-drop path,
+   titlebar pywebview): terima perubahan JS minimal terdaftar, atau
+   emulasi `window.pywebview` dari shell? Lihat
+   `research/axum-tauri-shell.md`.
+
+## Out of scope
+- Mengubah repo Python asli / frontend (kecuali open question 6).
+- Repo baru + commit/push wave 0 (Sul buat repo nanti, ADR-007).
+- Model custom CT2 (ADR-004), installer (portable dulu), signing exe.
+- Taste/Impeccable selama UI dipertahankan utuh (ADR-001).

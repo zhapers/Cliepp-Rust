@@ -1,0 +1,16 @@
+$ python3 -m clipx run tidak-ada.mp4 --segment abc
+exit: 1
+--- stdout ---
+--- stderr ---
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/hatch/workspace/projects/Cliepp-Python/clipx/__main__.py", line 3, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/hatch/workspace/projects/Cliepp-Python/clipx/cli.py", line 212, in main
+    args.segment = [_parse_segment(text) for text in args.segment]
+                    ^^^^^^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/projects/Cliepp-Python/clipx/cli.py", line 22, in _parse_segment
+    raise argparse.ArgumentTypeError(f"expected START-END, got {text!r}")
+argparse.ArgumentTypeError: expected START-END, got 'abc'

@@ -1,0 +1,5 @@
+$ python3 -m clipx run tidak-ada.mp4
+exit: 1
+--- stdout ---
+--- stderr ---
+video not found: tidak-ada.mp4

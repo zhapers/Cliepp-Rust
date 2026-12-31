@@ -1,0 +1,13 @@
+$ python3 -m clipx run tidak-ada.mp4 --reframe bogus
+exit: 2
+--- stdout ---
+--- stderr ---
+usage: clipx run [-h] [-o OUT] [-n CLIPS] [--min MIN_SECONDS]
+                 [--max MAX_SECONDS] [-d DIRECTION]
+                 [--reframe {blur,center,face}]
+                 [--provider {anthropic,openai,gemini,groq,custom}]
+                 [--model MODEL] [--base-url BASE_URL]
+                 [--whisper-model WHISPER_MODEL] [--transcript TRANSCRIPT]
+                 [--retranscribe] [--no-captions] [--segment START-END]
+                 video
+clipx run: error: argument --reframe: invalid choice: 'bogus' (choose from 'blur', 'center', 'face')

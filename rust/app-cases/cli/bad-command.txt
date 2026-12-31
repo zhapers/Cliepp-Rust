@@ -1,0 +1,6 @@
+$ python3 -m clipx bogus
+exit: 2
+--- stdout ---
+--- stderr ---
+usage: clipx [-h] [--version] {run,doctor,app} ...
+clipx: error: argument command: invalid choice: 'bogus' (choose from 'run', 'doctor', 'app')

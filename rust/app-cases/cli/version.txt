@@ -1,0 +1,5 @@
+$ python3 -m clipx --version
+exit: 0
+--- stdout ---
+0.1.9
+--- stderr ---

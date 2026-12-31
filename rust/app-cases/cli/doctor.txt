@@ -1,0 +1,23 @@
+$ python3 -m clipx doctor
+exit: 1
+--- stdout ---
+clipx 0.1.9  |  python 3.12.3  |  linux
+--- stderr ---
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/hatch/workspace/projects/Cliepp-Python/clipx/__main__.py", line 3, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/hatch/workspace/projects/Cliepp-Python/clipx/cli.py", line 214, in main
+    return args.func(args)
+           ^^^^^^^^^^^^^^^
+  File "/home/hatch/workspace/projects/Cliepp-Python/clipx/cli.py", line 120, in command_doctor
+    version = subprocess.run(
+              ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 855, in __init__
+    raise ValueError("creationflags is only supported on Windows "
+ValueError: creationflags is only supported on Windows platforms

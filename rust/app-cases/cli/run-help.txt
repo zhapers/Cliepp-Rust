@@ -1,0 +1,35 @@
+$ python3 -m clipx run --help
+exit: 0
+--- stdout ---
+usage: clipx run [-h] [-o OUT] [-n CLIPS] [--min MIN_SECONDS]
+                 [--max MAX_SECONDS] [-d DIRECTION]
+                 [--reframe {blur,center,face}]
+                 [--provider {anthropic,openai,gemini,groq,custom}]
+                 [--model MODEL] [--base-url BASE_URL]
+                 [--whisper-model WHISPER_MODEL] [--transcript TRANSCRIPT]
+                 [--retranscribe] [--no-captions] [--segment START-END]
+                 video
+
+positional arguments:
+  video
+
+options:
+  -h, --help            show this help message and exit
+  -o OUT, --out OUT     output folder
+  -n CLIPS, --clips CLIPS
+                        how many highlights
+  --min MIN_SECONDS, --min-seconds MIN_SECONDS
+  --max MAX_SECONDS, --max-seconds MAX_SECONDS
+  -d DIRECTION, --direction DIRECTION
+                        free-text steering for the LLM
+  --reframe {blur,center,face}
+  --provider {anthropic,openai,gemini,groq,custom}
+  --model MODEL
+  --base-url BASE_URL
+  --whisper-model WHISPER_MODEL
+  --transcript TRANSCRIPT
+                        reuse or write a transcript JSON
+  --retranscribe
+  --no-captions
+  --segment START-END   skip the LLM, e.g. --segment 1:20-2:05 (repeatable)
+--- stderr ---
