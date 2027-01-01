@@ -134,6 +134,15 @@ usage: clipx run [-h] [-o OUT] [-n CLIPS] [--min MIN_SECONDS]
 ";
 
 fn main() -> ExitCode {
+    // Subsystem GUI: stdout/stderr ikut console terminal induk bila ada
+    // (menjalankan `Cliepp.exe doctor/run/--version` dari cmd/PowerShell).
+    // Double-click/relaunch tanpa console: AttachConsole gagal senyap.
+    #[cfg(windows)]
+    unsafe {
+        windows_sys::Win32::System::Console::AttachConsole(
+            windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+        );
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     ExitCode::from(run_cli(&args))
 }
