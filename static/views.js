@@ -1194,6 +1194,8 @@ VIEWS.studio = async (root, ctx, { pid, cid }) => {
       await editorCtx?.dispose();
       if (!ctx.alive) return;
       if (editor) { killMedia(editor.root); editor.root.remove(); }
+      // ponytail: preview clip di panel kiri ikut dilepas saat masuk editor, biar tidak pegang buffer video.
+      killMedia(collection.els.cplayer); collection.els.cplayer.hidden = true;
       els.transcript.replaceChildren(); els.assets.replaceChildren(); els.sfx?.replaceChildren();
       editor = template("t-editor"); editorCtx = context();
       emptyHeader.hidden = emptyActions.hidden = true;

@@ -1018,7 +1018,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
 
   // layout — dual ping-pong <video> pair (vidA / vidB) for zero-pause pre-cued cuts & live transitions
   const vidA = els.video;
-  const vidB = el("video", { playsInline: true, preload: "auto", hidden: true });
+  const vidB = el("video", { playsInline: true, preload: "metadata", hidden: true });
   vidA.after(vidB);
   ctx.defer(() => { vidB.pause(); vidB.removeAttribute("src"); vidB.load(); vidB.remove(); });
   let video = vidA, standby = vidB;
@@ -3602,6 +3602,8 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     }
     if (target >= 0 && Math.abs(cueAt - target) > 0.05) {
       cueAt = target;
+      // ponytail: buffer decode vidB hanya saat dekat cut; sisa edit tetap metadata-only.
+      if (standby.preload !== "auto") { standby.preload = "auto"; standby.load(); }
       standby.muted = true; standby.volume = 0; standby.hidden = true;
       if (!standby.paused) standby.pause();
       if (standby.readyState >= 1) try { standby.currentTime = cueAt; } catch {}
@@ -3775,6 +3777,10 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       syncClock(); layout();
     }, { once: true });
     ctx.on(v, "error", (event) => { if (event.currentTarget === video) say(els.msg, false, "Video sumber gagal dimuat."); });
+    ctx.on(v, "loadedmetadata", (event) => {
+      if (event.currentTarget !== standby || cueAt < 0) return;
+      try { standby.currentTime = cueAt; } catch {}
+    });
   }
   const seekTo = (t) => {
     gapEnd(false);

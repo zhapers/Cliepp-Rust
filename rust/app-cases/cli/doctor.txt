@@ -1,7 +1,7 @@
 $ python3 -m clipx doctor
 exit: 1
 --- stdout ---
-clipx 0.1.12  |  python 3.12.3  |  linux
+clipx 0.1.13  |  python 3.12.3  |  linux
 --- stderr ---
 Traceback (most recent call last):
   File "<frozen runpy>", line 198, in _run_module_as_main

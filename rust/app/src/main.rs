@@ -69,7 +69,7 @@ use serde_json::{json, Map, Value};
 use config::Error;
 use storage::Storage;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.12, sama __version__ asli
+const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.13, sama __version__ asli
 const GIT_HASH: &str = env!("CLIEPP_GIT_HASH");
 
 // Help teks asli persis (rekaman rust/app-cases/cli/), jangan regenerate.

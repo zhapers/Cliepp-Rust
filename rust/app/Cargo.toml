@@ -1,6 +1,6 @@
 [package]
 name = "cliepp"
-version = "0.1.12"
+version = "0.1.13"
 edition = "2021"
 description = "Cliepp Rust: shell Tauri 2 + axum localhost + CLI, frontend lama utuh"
 

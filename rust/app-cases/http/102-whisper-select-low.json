@@ -9,7 +9,7 @@
   "content_type": "application/json",
   "body": {
     "config": {
-      "version": "0.1.12",
+      "version": "0.1.13",
       "provider": "openai",
       "base_url": "https://api.openai.com/v1",
       "model": "gpt-4o-mini",

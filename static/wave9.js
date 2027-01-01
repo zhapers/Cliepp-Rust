@@ -344,6 +344,7 @@
 
   /* ---------- transcript + timeline strip ---------- */
   const wordCache = { id: "", words: [], clip: null, text: "" };
+  let trOnUp = null, dragRaf = 0, dragIdx = -1;
   let pending = new Set(), anchor = -1, undoStack = [], appliedCuts = [], draftRanges = [], hasTimeline = false;
   const mergeRanges = (ranges) => {
     const out = [];
@@ -467,9 +468,14 @@
     wordsBox.addEventListener("pointerdown", (e) => { if (e.target.closest("[data-w9i]")) dragging = true; });
     wordsBox.addEventListener("pointerover", (e) => {
       const el = e.target.closest("[data-w9i]");
-      if (dragging && el && anchor >= 0) pick(Number(el.dataset.w9i), true);
+      if (dragging && el && anchor >= 0) {
+        dragIdx = Number(el.dataset.w9i);
+        if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; pick(dragIdx, true); });
+      }
     });
-    addEventListener("pointerup", () => dragging = false);
+    if (trOnUp) removeEventListener("pointerup", trOnUp);
+    trOnUp = () => dragging = false;
+    addEventListener("pointerup", trOnUp);
     $("[data-w9clear]", sec).onclick = async () => {
       pending.clear();
       if (draftRanges.length) {
@@ -592,15 +598,21 @@
       if (video) video.currentTime = wordCache.clip.start + f * (wordCache.clip.end - wordCache.clip.start);
     });
   }
-  setInterval(() => {
-    const video = $('video[data-el="video"]'), clip = wordCache.clip;
-    if (!video || !clip) return;
-    const f = Math.min(1, Math.max(0, (video.currentTime - clip.start) / Math.max(0.1, clip.end - clip.start)));
-    for (const ph of $$(".w9-playhead")) ph.style.left = (f * 100) + "%";
-    const now = wordCache.words.findIndex((w) => video.currentTime >= w.s && video.currentTime < w.e);
-    $$(".w9-w").forEach((el, i) => el.classList.toggle("now", i === now));
-    $$("[data-w9cap]").forEach((el, i) => el.classList.toggle("now", i === now));
-  }, 200);
+  let ticker = 0;
+  function startTicker() {
+    if (ticker) return;
+    ticker = setInterval(() => {
+      const video = $('video[data-el="video"]'), clip = wordCache.clip;
+      if (!video || !clip) return;
+      const f = Math.min(1, Math.max(0, (video.currentTime - clip.start) / Math.max(0.1, clip.end - clip.start)));
+      for (const ph of $$(".w9-playhead")) ph.style.left = (f * 100) + "%";
+      const now = wordCache.words.findIndex((w) => video.currentTime >= w.s && video.currentTime < w.e);
+      $$(".w9-w").forEach((el, i) => el.classList.toggle("now", i === now));
+      $$("[data-w9cap]").forEach((el, i) => el.classList.toggle("now", i === now));
+    }, 200);
+  }
+  function stopTicker() { if (ticker) { clearInterval(ticker); ticker = 0; } }
+  addEventListener("pointerup", () => { if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; } });
 
   /* ---------- mount watcher (view diganti router lama) ---------- */
   let queued = false;
@@ -609,12 +621,16 @@
     requestAnimationFrame(() => {
       queued = false;
       const { pid, cid } = route(), k = pid + ":" + cid;
-      for (const el of $$(".w9-tr,.w9-tl")) if (cid && el.dataset.w9key !== k) el.remove();
+      for (const el of $$(".w9-tr,.w9-tl")) if (cid && el.dataset.w9key !== k) {
+        if (el.classList.contains("w9-tr") && trOnUp) { removeEventListener("pointerup", trOnUp); trOnUp = null; }
+        el.remove();
+      }
+      if (cid && $(".w9-tr")) startTicker(); else stopTicker();
       // injectStrip dimatikan: timeline lama (editor.js) dipakai, keputusan Sul 2027-01-01.
       injectSearch(); injectLibrary(); injectTranscript(); applyFilter();
     });
   }
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
-  addEventListener("hashchange", () => { wordCache.id = ""; peaksFor = ""; scan(); });
+  addEventListener("hashchange", () => { wordCache.id = ""; peaksFor = ""; stopTicker(); scan(); });
   loadLibRemote(); scan();
 })();
