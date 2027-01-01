@@ -16,7 +16,7 @@
 use std::ffi::{c_int, c_void};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -1350,7 +1350,7 @@ pub fn decode_pcm(
         )));
     }
     let ffmpeg = config::ffmpeg()?;
-    let mut command = Command::new(&ffmpeg);
+    let mut command = crate::media::hidden_command(&ffmpeg);
     command.args(["-v", "error", "-nostdin"]);
     if let Some(end) = end {
         command
@@ -1377,11 +1377,6 @@ pub fn decode_pcm(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     let mut child = command
         .spawn()
         .map_err(|e| Error::Runtime(format!("{}: {e}", config::path_str(&ffmpeg))))?;

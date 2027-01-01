@@ -31,7 +31,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -688,19 +688,13 @@ impl InstantManager {
                 return Err(error);
             }
         };
-        let mut command = Command::new(&ffmpeg);
+        let mut command = crate::media::hidden_command(&ffmpeg);
         command
             .args(&plan.args)
             .arg(dir.join("seg-%06d.mp4"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::from(log));
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
@@ -948,7 +942,7 @@ impl InstantManager {
             cleanup(&tmp, &list_path);
             return Err(Error::io(&list_path, &error));
         }
-        let output = Command::new(&ffmpeg)
+        let output = crate::media::hidden_command(&ffmpeg)
             .args([
                 "-hide_banner",
                 "-loglevel",

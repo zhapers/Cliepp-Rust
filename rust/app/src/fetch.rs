@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{json, Value};
@@ -137,7 +137,7 @@ pub fn download(
         .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
         .unwrap_or_default();
     let args = download_args(url, dest_dir, cookies, &ffmpeg);
-    let mut child = Command::new(&binary)
+    let mut child = crate::media::hidden_command(&binary)
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

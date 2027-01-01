@@ -1,6 +1,6 @@
 //! Padanan `clipx/media.py`: ffprobe wrapper, run_quiet, Cancelled.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +22,33 @@ impl std::fmt::Display for Cancelled {
 
 impl std::error::Error for Cancelled {}
 
+/// `CREATE_NO_WINDOW`: app GUI (`windows_subsystem = "windows"`)
+/// tidak punya konsol, jadi child console (ffmpeg/ffprobe/yt-dlp/
+/// powershell/df) tanpa flag ini memunculkan jendela cmd sendiri —
+/// popup saat app dibuka. Semua spawn di crate (selain main.rs/
+/// updater.rs) wajib lewat helper ini; test audit di bawah menjaga.
+#[cfg(windows)]
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Command tersembunyi; `extra_flags` hanya Windows (mis.
+/// `CREATE_BREAKAWAY_FROM_JOB` untuk explorer), diabaikan OS lain.
+pub(crate) fn hidden_command_with_flags(program: impl AsRef<OsStr>, extra_flags: u32) -> Command {
+    #[allow(unused_mut)] // mut hanya dipakai cfg(windows)
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(CREATE_NO_WINDOW | extra_flags);
+    }
+    #[cfg(not(windows))]
+    let _ = extra_flags;
+    command
+}
+
+pub(crate) fn hidden_command(program: impl AsRef<OsStr>) -> Command {
+    hidden_command_with_flags(program, 0)
+}
+
 /// Spawn child dengan cek cancel di depan. shortcut: watcher thread
 /// pembunuh saat cancel di tengah jalan belum diport (wave pipeline);
 /// `run_quiet_cancellable` di bawah sudah poll+kill untuk jalur quiet.
@@ -35,7 +62,7 @@ pub fn child_process(
     let (program, rest) = args
         .split_first()
         .ok_or_else(|| Error::Runtime("empty command".to_string()))?;
-    Command::new(program)
+    hidden_command(program)
         .args(rest)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -287,5 +314,28 @@ mod tests {
         let cancel = AtomicBool::new(true);
         let error = run_quiet_cancellable(&args, &cancel).unwrap_err();
         assert_eq!(error.to_string(), "cancelled");
+    }
+
+    #[test]
+    fn audit_spawn_tersembunyi() {
+        // Popup cmd Windows: tidak ada Command::new/creation_flags/
+        // powershell di luar media.rs (helper), main.rs, updater.rs.
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for entry in std::fs::read_dir(&src).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.extension().is_none_or(|ext| ext != "rs")
+                || matches!(name.as_str(), "media.rs" | "main.rs" | "updater.rs")
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for needle in ["command::new", "creation_flags", "powershell"] {
+                assert!(
+                    !text.to_lowercase().contains(needle),
+                    "{name} mengandung {needle}: spawn wajib lewat media::hidden_command"
+                );
+            }
+        }
     }
 }

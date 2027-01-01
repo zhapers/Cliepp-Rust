@@ -1,12 +1,13 @@
 //! Padanan `clipx/gpu.py`: probe encoder hardware sebelum diiklankan;
-//! CPU tetap fallback. Deteksi: nama GPU Windows (PowerShell CIM,
-//! hanya cfg windows) + uji encode 0,1 dtk tiap encoder
+//! CPU tetap fallback. Deteksi: nama GPU Windows (registry display
+//! adapter, tanpa proses konsol — CIM via shell konsol memunculkan
+//! popup cmd saat startup) + uji encode 0,1 dtk tiap encoder
 //! nvenc/qsv/amf untuk h264/hevc lewat ffmpeg subprocess timeout
 //! 5 dtk, kill+reap saat timeout (ADR-016). Cache satu hasil
 //! (bounded), thread deteksi satu.
 
 use std::ffi::OsString;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -60,7 +61,7 @@ fn run_timeout(args: &[OsString], timeout: Duration) -> (bool, String) {
     let Some((program, rest)) = args.split_first() else {
         return (false, String::new());
     };
-    let mut child = match Command::new(program)
+    let mut child = match crate::media::hidden_command(program)
         .args(rest)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -99,49 +100,113 @@ fn run_timeout(args: &[OsString], timeout: Duration) -> (bool, String) {
     (success, String::from_utf8_lossy(&stdout).into_owned())
 }
 
-fn probe_gpus() -> Vec<Value> {
-    // Asli memanggil powershell apa pun OS-nya; di non-Windows gagal
-    // senyap. cfg windows menjaga perilaku sama tanpa spawn sia-sia.
-    #[cfg(windows)]
-    {
-        let args: Vec<OsString> = [
-            "powershell",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name | ConvertTo-Json -Compress",
-        ]
-        .iter()
-        .map(OsString::from)
-        .collect();
-        let (ok, stdout) = run_timeout(&args, Duration::from_secs(5));
-        if ok {
-            if let Ok(names) = serde_json::from_str::<Value>(&stdout) {
-                let names: Vec<Value> = match names {
-                    Value::String(name) => vec![json!(name)],
-                    Value::Array(items) => items,
-                    _ => Vec::new(),
-                };
-                return names
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .filter_map(|name| {
-                        let lower = name.to_lowercase();
-                        let vendor = if lower.contains("nvidia") {
-                            "nvidia"
-                        } else if lower.contains("amd") || lower.contains("radeon") {
-                            "amd"
-                        } else if lower.contains("intel") {
-                            "intel"
-                        } else {
-                            return None;
-                        };
-                        Some(json!({"vendor": vendor, "name": name}))
-                    })
-                    .collect();
+fn classify_gpu(name: &str) -> Option<Value> {
+    let lower = name.to_lowercase();
+    let vendor = if lower.contains("nvidia") {
+        "nvidia"
+    } else if lower.contains("amd") || lower.contains("radeon") {
+        "amd"
+    } else if lower.contains("intel") {
+        "intel"
+    } else {
+        return None;
+    };
+    Some(json!({"vendor": vendor, "name": name}))
+}
+
+/// Nama display adapter dari registry kelas perangkat
+/// `{4d36e968-...}`: subkey bernomor per adapter, `DriverDesc` =
+/// nama sama seperti `Win32_VideoController.Name`. Tanpa spawn
+/// proses konsol sama sekali. Catatan: entri adapter lama yang
+/// sudah dicabut bisa tertinggal di registry; daftar ini hanya
+/// info — `enabled`/`active` tetap digerbangi probe encoder ffmpeg.
+#[cfg(windows)]
+fn display_adapter_names() -> Vec<String> {
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
+        KEY_READ, REG_SZ,
+    };
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    const CLASS_KEY: &str =
+        r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    let mut names: Vec<String> = Vec::new();
+    unsafe {
+        let mut class: HKEY = std::ptr::null_mut();
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wide(CLASS_KEY).as_ptr(),
+            0,
+            KEY_READ,
+            &mut class,
+        ) != 0
+        {
+            return names;
+        }
+        // Batas keras 64 subkey (ADR-016); adapter nyata jauh di bawah.
+        for index in 0..64u32 {
+            let mut sub = [0u16; 64];
+            let mut sub_len = sub.len() as u32;
+            if RegEnumKeyExW(
+                class,
+                index,
+                sub.as_mut_ptr(),
+                &mut sub_len,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            ) != 0
+            {
+                break;
+            }
+            let sub_name = String::from_utf16_lossy(&sub[..sub_len as usize]);
+            // Hanya subkey adapter bernomor (0000, 0001, ...), lewati
+            // "Properties" dan sejenisnya.
+            if sub_name.len() != 4 || !sub_name.bytes().all(|byte| byte.is_ascii_digit()) {
+                continue;
+            }
+            let mut key: HKEY = std::ptr::null_mut();
+            if RegOpenKeyExW(class, wide(&sub_name).as_ptr(), 0, KEY_READ, &mut key) != 0 {
+                continue;
+            }
+            let mut kind: u32 = 0;
+            let mut buffer = [0u16; 256];
+            let mut size = (buffer.len() * 2) as u32;
+            let status = RegQueryValueExW(
+                key,
+                wide("DriverDesc").as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                buffer.as_mut_ptr() as *mut u8,
+                &mut size,
+            );
+            RegCloseKey(key);
+            if status == 0 && kind == REG_SZ {
+                let name = String::from_utf16_lossy(&buffer)
+                    .trim_end_matches('\0')
+                    .trim()
+                    .to_string();
+                if !name.is_empty() && !names.contains(&name) {
+                    names.push(name);
+                }
             }
         }
-        Vec::new()
+        RegCloseKey(class);
+    }
+    names
+}
+
+fn probe_gpus() -> Vec<Value> {
+    #[cfg(windows)]
+    {
+        display_adapter_names()
+            .iter()
+            .filter_map(|name| classify_gpu(name))
+            .collect()
     }
     #[cfg(not(windows))]
     {
@@ -342,5 +407,23 @@ mod tests {
             "gpu.enabled needs boolean"
         );
         assert_eq!(encoder("vp9"), None);
+    }
+
+    #[test]
+    fn classify_gpu_vendor() {
+        // DriverDesc registry: bentuk nama sama Win32_VideoController.
+        assert_eq!(
+            classify_gpu("NVIDIA GeForce RTX 4060"),
+            Some(json!({"vendor": "nvidia", "name": "NVIDIA GeForce RTX 4060"}))
+        );
+        assert_eq!(
+            classify_gpu("AMD Radeon RX 7800 XT").unwrap()["vendor"],
+            "amd"
+        );
+        assert_eq!(
+            classify_gpu("Intel(R) UHD Graphics 630").unwrap()["vendor"],
+            "intel"
+        );
+        assert_eq!(classify_gpu("Microsoft Basic Display Adapter"), None);
     }
 }

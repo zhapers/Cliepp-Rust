@@ -459,25 +459,15 @@ where
 }
 
 fn open_external(url: &str) {
+    // CREATE_BREAKAWAY_FROM_JOB: explorer tidak ikut mati bersama job
+    // object app; CREATE_NO_WINDOW ditambah helper.
     #[cfg(windows)]
-    let mut command = {
-        use std::os::windows::process::CommandExt;
-        let mut command = std::process::Command::new("explorer");
-        command.arg(url).creation_flags(0x0800_0000 | 0x0100_0000);
-        command
-    };
+    let mut command = crate::media::hidden_command_with_flags("explorer", 0x0100_0000);
     #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut command = std::process::Command::new("open");
-        command.arg(url);
-        command
-    };
+    let mut command = crate::media::hidden_command("open");
     #[cfg(all(not(windows), not(target_os = "macos")))]
-    let mut command = {
-        let mut command = std::process::Command::new("xdg-open");
-        command.arg(url);
-        command
-    };
+    let mut command = crate::media::hidden_command("xdg-open");
+    command.arg(url);
     let _ = command.spawn();
 }
 
@@ -487,19 +477,14 @@ fn open_external(url: &str) {
 pub fn reveal(path: &Path) -> Result<()> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-        let mut command = std::process::Command::new("explorer");
-        command
-            .arg("/select,")
-            .arg(path)
-            .creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
+        let mut command =
+            crate::media::hidden_command_with_flags("explorer", CREATE_BREAKAWAY_FROM_JOB);
+        command.arg("/select,").arg(path);
         if command.spawn().is_err() {
-            std::process::Command::new("explorer")
+            crate::media::hidden_command("explorer")
                 .arg("/select,")
                 .arg(path)
-                .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(|e| Error::Runtime(format!("explorer {}: {e}", path.display())))?;
         }
@@ -518,7 +503,7 @@ pub fn reveal(path: &Path) -> Result<()> {
         let program = "open";
         #[cfg(not(target_os = "macos"))]
         let program = "xdg-open";
-        std::process::Command::new(program)
+        crate::media::hidden_command(program)
             .arg(&target)
             .spawn()
             .map_err(|e| Error::Runtime(format!("{program} {}: {e}", target.display())))?;

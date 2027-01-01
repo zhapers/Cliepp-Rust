@@ -1085,7 +1085,7 @@ pub fn list_drives() -> Value {
 
 fn disk_usage(path: &Path) -> (u64, u64) {
     // std tidak punya statvfs; df -k -P tersedia di Linux/macOS.
-    let output = std::process::Command::new("df")
+    let output = crate::media::hidden_command("df")
         .args(["-k", "-P"])
         .arg(path)
         .output();

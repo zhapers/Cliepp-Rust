@@ -1686,7 +1686,7 @@ fn render_inner(
         hardware,
     );
     let args: Vec<OsString> = command.iter().map(OsString::from).collect();
-    let mut child = std::process::Command::new(&args[0])
+    let mut child = media::hidden_command(&args[0])
         .args(&args[1..])
         .current_dir(parent)
         .stdin(std::process::Stdio::null())

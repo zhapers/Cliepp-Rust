@@ -384,7 +384,7 @@ fn generated_outro_inner(
         args.push(OsString::from(part));
     }
     // child_process asli: cwd work, stdout buang, stderr pipe.
-    let mut child = std::process::Command::new(&args[0])
+    let mut child = media::hidden_command(&args[0])
         .args(&args[1..])
         .current_dir(work)
         .stdin(std::process::Stdio::null())

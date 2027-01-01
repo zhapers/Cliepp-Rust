@@ -1503,7 +1503,7 @@ fn cutout_inner(
         "5",
     ]));
     encode_args.push(partial.as_os_str().to_os_string());
-    let mut encoder = std::process::Command::new(&encode_args[0])
+    let mut encoder = media::hidden_command(&encode_args[0])
         .args(&encode_args[1..])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
