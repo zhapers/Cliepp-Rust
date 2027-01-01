@@ -5,6 +5,10 @@
 //! Path native selalu PathBuf join, tidak pernah prefix string
 //! (pelajaran os error 161 GT-Review). Error file menyertakan path.
 
+// GUI: tanpa jendela konsol saat double-click/relaunch (Start-Process).
+// Tetap stdout normal bila dijalankan dari terminal yang sudah ada.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 #[allow(dead_code)] // extract/record/prompt dipakai llm wave 3
 mod ai_meta;
 #[allow(dead_code)] // cutout penuh dipakai pipeline wave 7; route model wave 5
@@ -65,7 +69,7 @@ use serde_json::{json, Map, Value};
 use config::Error;
 use storage::Storage;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.11, sama __version__ asli
+const VERSION: &str = env!("CARGO_PKG_VERSION"); // 0.1.12, sama __version__ asli
 const GIT_HASH: &str = env!("CLIEPP_GIT_HASH");
 
 // Help teks asli persis (rekaman rust/app-cases/cli/), jangan regenerate.
