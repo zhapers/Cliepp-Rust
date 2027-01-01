@@ -7,6 +7,18 @@
 //! Rust (`Cliepp.exe` + `static/index.html`), bukan `_internal`
 //! PyInstaller. Token plaintext lama di `updater.json` dimigrasi
 //! sekali lalu dihapus dari file itu. API hanya `has_token` + hint.
+//!
+//! Apply update TANPA shell apa pun: app memvalidasi stage
+//! (path di folder updates, hash pohon SHA-256 cocok `staged.json`),
+//! menulis marker sekali-pakai `apply-request.json` + nonce, lalu
+//! mengelevasi exe STAGED (`stage-*/Cliepp.exe --apply-update ...`)
+//! via `ShellExecuteExW` verb `runas` sehingga prompt UAC menampilkan
+//! Cliepp, bukan shell tersembunyi. Helper elevated itu
+//! memvalidasi ulang marker/hash/path, menunggu app lama keluar,
+//! menyalin payload, verifikasi hash exe+index, bersih-bersih, lalu
+//! relaunch app non-admin (parent process explorer). Exe staged yang
+//! dielevasi (bukan exe terpasang) karena exe yang sedang berjalan
+//! terkunci dan tidak bisa menimpa dirinya sendiri.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,6 +36,9 @@ use crate::storage::{file_name, read_dir_paths, Storage};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const PREFS_FILE: &str = "updater.json";
 const STAGED_FILE: &str = "staged.json";
+/// Marker sekali-pakai apply update (dibuat app, dibaca helper
+/// elevated `--apply-update`, dihapus helper setelah nonce cocok).
+const MARKER_FILE: &str = "apply-request.json";
 const MANIFEST_ASSET: &str = "update-manifest.json";
 const TOKEN_FIELD: &str = "GITHUB_TOKEN";
 /// Repo lama yang default-nya diganti ke repo Rust (tanpa token).
@@ -324,7 +339,10 @@ pub fn sweep_updates(storage: &Storage) -> Vec<String> {
             .or_else(|| name.strip_prefix("stage-"));
         let stale = match version {
             Some(version) => active.as_deref() != Some(version),
-            None => (name == "apply-error.txt" || name == STAGED_FILE) && active.is_none(),
+            None => {
+                (name == "apply-error.txt" || name == STAGED_FILE || name == MARKER_FILE)
+                    && active.is_none()
+            }
         };
         if !stale {
             continue;
@@ -781,7 +799,13 @@ pub fn download_update(
         .unwrap_or("")
         .to_string();
     if let Some(existing) = read_staged(storage) {
-        if existing.get("version").and_then(Value::as_str) == Some(version.as_str()) {
+        // Staged lama tanpa payload_sha256 wajib unduh ulang:
+        // apply menolak hash absen.
+        let has_hash = existing
+            .get("payload_sha256")
+            .and_then(Value::as_str)
+            .is_some_and(|hash| valid_hex(hash, 64));
+        if has_hash && existing.get("version").and_then(Value::as_str) == Some(version.as_str()) {
             emit(
                 "done",
                 1.0,
@@ -896,6 +920,16 @@ pub fn download_update(
             "Cliepp.exe atau folder static tidak ditemukan di arsip pembaruan.".into(),
         ));
     };
+    // Hash pohon payload dicatat di staged.json: apply (sebelum
+    // elevasi) dan helper elevated memvalidasi ulang hash ini,
+    // jadi stage yang diubah setelah unduh ditolak.
+    let payload_sha256 = match tree_sha256(&source) {
+        Ok(hash) => hash,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&stage_dir);
+            return Err(error);
+        }
+    };
     config::write_json_atomic(
         &dir.join(STAGED_FILE),
         &json!({
@@ -903,6 +937,7 @@ pub fn download_update(
             "update_kind": info.get("update_kind").and_then(Value::as_str).unwrap_or("full"),
             "source_dir": config::path_str(&source),
             "stage_dir": config::path_str(&config::resolve_path(&stage_dir)),
+            "payload_sha256": payload_sha256,
             "staged_at": config::now_iso(),
         }),
     )?;
@@ -962,6 +997,613 @@ pub fn apply_staged_update(storage: &Storage) -> Result<Value> {
     }
 }
 
+// ---------------------------------------------------------------------
+// Apply update: validasi + marker + helper elevasi exe staged.
+// Tanpa shell sama sekali (jalur shell lama dihapus total):
+// satu-satunya proses yang dielevasi adalah `Cliepp.exe` staged
+// sendiri lewat ShellExecuteExW `runas`, jadi UAC menampilkan Cliepp.
+// ---------------------------------------------------------------------
+
+/// Rencana apply tervalidasi penuh (path kanonis, hash cocok).
+/// Field target/stage/pid hanya dibaca jalur Windows.
+#[derive(Debug, Clone)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct ApplyPlan {
+    version: String,
+    updates_dir: PathBuf,
+    stage_dir: PathBuf,
+    source_dir: PathBuf,
+    target_dir: PathBuf,
+    payload_sha256: String,
+    /// PID app lama yang harus keluar sebelum salin (0 = belum diisi).
+    parent_pid: u32,
+}
+
+fn valid_version_str(version: &str) -> bool {
+    let parts: Vec<&str> = version.split('.').collect();
+    (2..=4).contains(&parts.len())
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn valid_hex(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Path mentah aneh ditolak sebelum kanonisasi: kontrol/kutip,
+/// UNC/device (`\\...`), komponen `..`/`.`, akhiran titik/spasi
+/// (semantik Windows), `:` selain drive `C:`, wildcard. Ini gerbang
+/// anti-injeksi argumen: tidak ada shell, dan quoting Windows tetap
+/// dipakai saat membangun parameter ShellExecuteExW.
+fn weird_path_str(text: &str) -> bool {
+    if text.is_empty()
+        || text.len() > 1024
+        || text.starts_with("\\\\")
+        || text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '"' | '<' | '>' | '|' | '*' | '?'))
+    {
+        return true;
+    }
+    text.split(['\\', '/']).any(|comp| {
+        comp == ".."
+            || comp == "."
+            || comp.ends_with('.')
+            || comp.ends_with(' ')
+            || (comp.contains(':')
+                && !(comp.len() == 2
+                    && comp.as_bytes()[0].is_ascii_alphabetic()
+                    && comp.ends_with(':')))
+    })
+}
+
+fn canonical_dir(raw: &str, label: &str) -> Result<PathBuf> {
+    if weird_path_str(raw) || !Path::new(raw).is_absolute() {
+        return Err(Error::Runtime(format!(
+            "path {label} pembaruan tidak valid: {raw}"
+        )));
+    }
+    let canonical = std::fs::canonicalize(raw).map_err(|e| Error::io(Path::new(raw), &e))?;
+    if !canonical.is_dir() {
+        return Err(Error::Runtime(format!(
+            "path {label} pembaruan bukan folder: {raw}"
+        )));
+    }
+    // path_str melepas prefix \\?\ ; UNC hasil kanonisasi tetap
+    // berbentuk \\server\... dan ditolak weird_path_str.
+    let text = config::path_str(&canonical);
+    if weird_path_str(&text) {
+        return Err(Error::Runtime(format!(
+            "path {label} pembaruan tidak valid: {text}"
+        )));
+    }
+    Ok(PathBuf::from(text))
+}
+
+fn path_components(path: &Path) -> Vec<String> {
+    path.components()
+        .map(|comp| {
+            let text = comp.as_os_str().to_string_lossy().into_owned();
+            #[cfg(windows)]
+            let text = text.to_lowercase();
+            text
+        })
+        .collect()
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    path_components(a) == path_components(b)
+}
+
+/// `child` ketat di dalam `parent` (per komponen, bukan prefix string).
+fn path_inside(child: &Path, parent: &Path) -> bool {
+    let child = path_components(child);
+    let parent = path_components(parent);
+    child.len() > parent.len() && child[..parent.len()] == parent[..]
+}
+
+fn excluded_payload_name(name: &str, is_dir: bool) -> bool {
+    // Sama semantik salin lama (kecuali .env/data, semua level):
+    // data user/.env di folder program tidak pernah ditimpa update.
+    if is_dir {
+        name.eq_ignore_ascii_case("data")
+    } else {
+        name.eq_ignore_ascii_case(".env")
+    }
+}
+
+/// Kumpulkan payload: (folder relatif, file relatif+path).
+/// Symlink/file khusus ditolak; `.env`/`data` dikecualikan.
+type PayloadListing = (Vec<String>, Vec<(String, PathBuf)>);
+
+fn collect_payload(source: &Path) -> Result<PayloadListing> {
+    let mut dirs: Vec<String> = Vec::new();
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    let mut stack: Vec<PathBuf> = vec![source.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map_err(|e| Error::io(&dir, &e))?
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            let meta = std::fs::symlink_metadata(&path).map_err(|e| Error::io(&path, &e))?;
+            let name = file_name(&path);
+            let relative = path
+                .strip_prefix(source)
+                .map(|rel| {
+                    rel.components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join("/")
+                })
+                .unwrap_or_default();
+            if meta.file_type().is_symlink() {
+                return Err(Error::Runtime(format!(
+                    "payload pembaruan mengandung symlink: {}",
+                    path.display()
+                )));
+            }
+            if meta.is_dir() {
+                if !excluded_payload_name(&name, true) {
+                    dirs.push(relative);
+                    stack.push(path);
+                }
+            } else if meta.is_file() {
+                if !excluded_payload_name(&name, false) {
+                    files.push((relative, path));
+                }
+            } else {
+                return Err(Error::Runtime(format!(
+                    "payload pembaruan mengandung file khusus: {}",
+                    path.display()
+                )));
+            }
+        }
+    }
+    dirs.sort();
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    if files.is_empty() {
+        return Err(Error::Runtime("payload pembaruan kosong".into()));
+    }
+    Ok((dirs, files))
+}
+
+#[cfg(any(windows, test))]
+fn hash_file(path: &Path) -> Result<String> {
+    let mut file = std::fs::File::open(path).map_err(|e| Error::io(path, &e))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 131_072];
+    loop {
+        let read = file.read(&mut buffer).map_err(|e| Error::io(path, &e))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// SHA-256 pohon payload: path relatif + panjang + isi tiap file
+/// (terurut, `.env`/`data` dikecualikan sama seperti salin).
+fn tree_sha256(source: &Path) -> Result<String> {
+    let (_, files) = collect_payload(source)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 131_072];
+    for (relative, path) in &files {
+        let len = std::fs::metadata(path)
+            .map_err(|e| Error::io(path, &e))?
+            .len();
+        hasher.update(relative.as_bytes());
+        hasher.update([0u8]);
+        hasher.update(len.to_le_bytes());
+        let mut file = std::fs::File::open(path).map_err(|e| Error::io(path, &e))?;
+        loop {
+            let read = file.read(&mut buffer).map_err(|e| Error::io(path, &e))?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+        }
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// Validasi penuh rencana apply. Dipakai app sebelum elevasi DAN
+/// helper elevated sebelum menyalin (dua-duanya wajib lolos):
+/// versi ketat, stage persis `updates/stage-<versi>`, source di
+/// dalam stage, target folder install sah (Cliepp.exe + static),
+/// tidak ada tumpang tindih source/target/updates, hash pohon
+/// payload cocok `payload_sha256` dari staged.json/marker.
+fn validate_apply_plan(
+    version: &str,
+    updates_dir: &Path,
+    stage_raw: &str,
+    source_raw: &str,
+    target_raw: &str,
+    payload_sha256: &str,
+) -> Result<ApplyPlan> {
+    if !valid_version_str(version) {
+        return Err(Error::Runtime(format!(
+            "versi pembaruan tidak valid: {version}"
+        )));
+    }
+    if !valid_hex(payload_sha256, 64) {
+        return Err(Error::Runtime(
+            "hash payload pembaruan tidak ada/tidak valid; unduh ulang pembaruan".into(),
+        ));
+    }
+    let updates = canonical_dir(&config::path_str(updates_dir), "updates")?;
+    let stage = canonical_dir(stage_raw, "stage")?;
+    let source = canonical_dir(source_raw, "source")?;
+    let target = canonical_dir(target_raw, "target")?;
+    let expected_stage = updates.join(format!("stage-{version}"));
+    if !same_path(&stage, &expected_stage) {
+        return Err(Error::Runtime(format!(
+            "folder stage pembaruan di luar tempatnya: {}",
+            stage.display()
+        )));
+    }
+    if !same_path(&source, &stage) && !path_inside(&source, &stage) {
+        return Err(Error::Runtime(format!(
+            "folder payload pembaruan di luar stage: {}",
+            source.display()
+        )));
+    }
+    if !staged_valid(&source) {
+        return Err(Error::Runtime(
+            "Folder staging pembaruan tidak lengkap.".into(),
+        ));
+    }
+    if !staged_valid(&target) || target.parent().is_none() {
+        return Err(Error::Runtime(format!(
+            "folder install target tidak valid: {}",
+            target.display()
+        )));
+    }
+    if same_path(&source, &target)
+        || path_inside(&source, &target)
+        || path_inside(&target, &source)
+        || path_inside(&updates, &target)
+        || path_inside(&target, &updates)
+    {
+        return Err(Error::Runtime(
+            "folder payload/target/updates pembaruan tumpang tindih".into(),
+        ));
+    }
+    let actual = tree_sha256(&source)?;
+    if !actual.eq_ignore_ascii_case(payload_sha256) {
+        return Err(Error::Runtime(format!(
+            "SHA-256 payload pembaruan tidak cocok (stage diubah?): {actual}"
+        )));
+    }
+    Ok(ApplyPlan {
+        version: version.to_string(),
+        updates_dir: updates,
+        stage_dir: stage,
+        source_dir: source,
+        target_dir: target,
+        payload_sha256: payload_sha256.to_lowercase(),
+        parent_pid: 0,
+    })
+}
+
+/// Quoting argumen Windows (aturan CommandLineToArgvW): hanya untuk
+/// parameter ShellExecuteExW/CreateProcessW, tanpa shell.
+#[cfg(any(windows, test))]
+fn quote_windows_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                backslashes = 0;
+                out.push(ch);
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
+}
+
+/// Tulis marker sekali-pakai + nonce acak. Helper menolak jalan
+/// tanpa marker ini, nonce cocok, dan isinya cocok staged.json.
+#[cfg(any(windows, test))]
+fn prepare_apply_marker(plan: &ApplyPlan) -> Result<(PathBuf, String)> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| Error::Runtime(format!("nonce apply update gagal: {e}")))?;
+    let nonce: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let marker = plan.updates_dir.join(MARKER_FILE);
+    config::write_json_atomic(
+        &marker,
+        &json!({
+            "kind": "cliepp-apply-update",
+            "version": plan.version,
+            "source_dir": config::path_str(&plan.source_dir),
+            "stage_dir": config::path_str(&plan.stage_dir),
+            "target_dir": config::path_str(&plan.target_dir),
+            "payload_sha256": plan.payload_sha256,
+            "nonce": nonce,
+            "parent_pid": std::process::id(),
+            "created_at": config::now_iso(),
+        }),
+    )?;
+    Ok((marker, nonce))
+}
+
+struct Marker {
+    version: String,
+    source_dir: String,
+    stage_dir: String,
+    target_dir: String,
+    payload_sha256: String,
+    parent_pid: u32,
+}
+
+fn parse_marker(text: &str, nonce_arg: &str) -> Result<Marker> {
+    let data: Value = serde_json::from_str(text)
+        .map_err(|e| Error::Runtime(format!("marker apply update rusak: {e}")))?;
+    let field = |name: &str| -> Result<String> {
+        data.get(name)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| Error::Runtime(format!("marker apply update tanpa {name}")))
+    };
+    if field("kind")? != "cliepp-apply-update" {
+        return Err(Error::Runtime("marker apply update tidak dikenal".into()));
+    }
+    let nonce = field("nonce")?;
+    if !valid_hex(&nonce, 32) || nonce != nonce_arg {
+        return Err(Error::Runtime(
+            "nonce apply update tidak cocok; mode internal ditolak".into(),
+        ));
+    }
+    let parent_pid = data
+        .get("parent_pid")
+        .and_then(Value::as_u64)
+        .filter(|pid| *pid > 0 && *pid <= u64::from(u32::MAX))
+        .ok_or_else(|| Error::Runtime("marker apply update tanpa parent_pid valid".into()))?
+        as u32;
+    Ok(Marker {
+        version: field("version")?,
+        source_dir: field("source_dir")?,
+        stage_dir: field("stage_dir")?,
+        target_dir: field("target_dir")?,
+        payload_sha256: field("payload_sha256")?,
+        parent_pid,
+    })
+}
+
+/// Validasi permintaan mode internal dari marker: lokasi marker
+/// persis `.../updates/apply-request.json`, masih segar (<10 menit),
+/// isi cocok staged.json (versi/hash/path), plan lolos validasi
+/// penuh, dan exe yang berjalan persis exe staged payload itu.
+fn validate_marker_request(
+    marker_path: &Path,
+    nonce_arg: &str,
+    exe_path: &Path,
+) -> Result<ApplyPlan> {
+    let raw = config::path_str(marker_path);
+    if weird_path_str(&raw)
+        || !marker_path.is_absolute()
+        || file_name(marker_path) != MARKER_FILE
+        || marker_path
+            .parent()
+            .is_none_or(|parent| file_name(parent) != "updates")
+    {
+        return Err(Error::Runtime(format!(
+            "path marker apply update tidak valid: {raw}"
+        )));
+    }
+    if !valid_hex(nonce_arg, 32) {
+        return Err(Error::Runtime(
+            "nonce apply update tidak valid; mode internal ditolak".into(),
+        ));
+    }
+    let modified = std::fs::metadata(marker_path)
+        .and_then(|meta| meta.modified())
+        .map_err(|e| Error::io(marker_path, &e))?;
+    let age = std::time::SystemTime::now()
+        .duration_since(modified)
+        .map_err(|_| Error::Runtime("marker apply update dari masa depan; ditolak".into()))?;
+    if age > Duration::from_secs(600) {
+        return Err(Error::Runtime(
+            "marker apply update kedaluwarsa; jalankan ulang dari aplikasi".into(),
+        ));
+    }
+    let text = std::fs::read_to_string(marker_path).map_err(|e| Error::io(marker_path, &e))?;
+    let marker = parse_marker(&text, nonce_arg)?;
+    if marker.parent_pid == std::process::id() {
+        return Err(Error::Runtime(
+            "parent_pid apply update tidak valid; mode internal ditolak".into(),
+        ));
+    }
+    let updates_dir = marker_path.parent().expect("parent dicek di atas");
+    let mut plan = validate_apply_plan(
+        &marker.version,
+        updates_dir,
+        &marker.stage_dir,
+        &marker.source_dir,
+        &marker.target_dir,
+        &marker.payload_sha256,
+    )?;
+    // staged.json harus sepakat: marker saja tidak cukup.
+    let staged_path = plan.updates_dir.join(STAGED_FILE);
+    let staged_text =
+        std::fs::read_to_string(&staged_path).map_err(|e| Error::io(&staged_path, &e))?;
+    let staged: Value = serde_json::from_str(&staged_text)
+        .map_err(|e| Error::Runtime(format!("{}: {e}", staged_path.display())))?;
+    let staged_field = |name: &str| staged.get(name).and_then(Value::as_str).unwrap_or("");
+    let staged_source = canonical_dir(staged_field("source_dir"), "source");
+    let staged_stage = canonical_dir(staged_field("stage_dir"), "stage");
+    if staged_field("version") != plan.version
+        || !staged_field("payload_sha256").eq_ignore_ascii_case(&plan.payload_sha256)
+        || !staged_source.is_ok_and(|path| same_path(&path, &plan.source_dir))
+        || !staged_stage.is_ok_and(|path| same_path(&path, &plan.stage_dir))
+    {
+        return Err(Error::Runtime(
+            "marker apply update tidak cocok staged.json; mode internal ditolak".into(),
+        ));
+    }
+    // Helper wajib exe staged itu sendiri, bukan exe lain yang
+    // kebetulan dipanggil dengan argumen sama.
+    let exe_canonical = std::fs::canonicalize(exe_path).map_err(|e| Error::io(exe_path, &e))?;
+    let exe_text = config::path_str(&exe_canonical);
+    if weird_path_str(&exe_text)
+        || !same_path(Path::new(&exe_text), &plan.source_dir.join("Cliepp.exe"))
+    {
+        return Err(Error::Runtime(
+            "mode internal hanya dari Cliepp.exe staged; ditolak".into(),
+        ));
+    }
+    plan.parent_pid = marker.parent_pid;
+    Ok(plan)
+}
+
+/// Mode internal `--apply-update --marker <path> --nonce <hex>`.
+/// Dipanggil dispatch main.rs sebelum mode app/CLI lain. Tanpa
+/// marker+nonce+hash cocok: menolak, tidak menyalin apa pun.
+pub fn cmd_apply_update(args: &[String]) -> u8 {
+    let parsed = match args {
+        [flag_a, marker, flag_b, nonce] if flag_a == "--marker" && flag_b == "--nonce" => {
+            Some((marker.clone(), nonce.clone()))
+        }
+        _ => None,
+    };
+    let Some((marker, nonce)) = parsed else {
+        eprintln!("error: mode internal apply update butuh --marker <path> --nonce <hex>");
+        return 2;
+    };
+    let marker_path = PathBuf::from(&marker);
+    let exe_path = std::env::current_exe().unwrap_or_default();
+    let plan = match validate_marker_request(&marker_path, &nonce, &exe_path) {
+        Ok(plan) => plan,
+        Err(error) => {
+            eprintln!("error: apply update ditolak: {error}");
+            return 2;
+        }
+    };
+    // Versi exe helper (staged) harus persis versi payload.
+    if parse_version(&plan.version) != parse_version(VERSION) {
+        eprintln!(
+            "error: apply update ditolak: versi payload {} != versi exe {VERSION}",
+            plan.version
+        );
+        return 2;
+    }
+    // Marker sekali-pakai: nonce sudah cocok, hapus sebelum kerja.
+    let _ = std::fs::remove_file(&marker_path);
+    #[cfg(windows)]
+    {
+        run_apply_update_windows(&plan)
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("error: apply update hanya Windows");
+        2
+    }
+}
+
+/// Salin payload ke target: per file tulis
+/// tmp di folder tujuan lalu rename menimpa, retry file terkunci
+/// (app lama/proses anak belum lepas) 20x jeda 500ms.
+#[cfg(any(windows, test))]
+fn copy_payload(source: &Path, target: &Path) -> Result<(u64, u64)> {
+    let (dirs, files) = collect_payload(source)?;
+    for relative in &dirs {
+        let dir = target.join(relative);
+        std::fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, &e))?;
+    }
+    let mut copied_files = 0u64;
+    let mut copied_bytes = 0u64;
+    for (relative, src) in &files {
+        let dst = target.join(relative);
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, &e))?;
+        }
+        let mut last_error: Option<Error> = None;
+        for attempt in 0..20 {
+            match copy_file_once(src, &dst) {
+                Ok(bytes) => {
+                    copied_files += 1;
+                    copied_bytes += bytes;
+                    last_error = None;
+                    break;
+                }
+                Err(error) => {
+                    last_error = Some(error);
+                    if attempt < 19 {
+                        std::thread::sleep(Duration::from_millis(500));
+                    }
+                }
+            }
+        }
+        if let Some(error) = last_error {
+            return Err(error);
+        }
+    }
+    Ok((copied_files, copied_bytes))
+}
+
+#[cfg(any(windows, test))]
+fn copy_file_once(src: &Path, dst: &Path) -> Result<u64> {
+    let tmp = dst.with_file_name(format!("{}.cliepp-tmp", file_name(dst)));
+    let result = (|| -> Result<u64> {
+        let mut input = std::fs::File::open(src).map_err(|e| Error::io(src, &e))?;
+        let mut output = std::fs::File::create(&tmp).map_err(|e| Error::io(&tmp, &e))?;
+        let bytes = std::io::copy(&mut input, &mut output).map_err(|e| Error::io(&tmp, &e))?;
+        output.sync_all().map_err(|e| Error::io(&tmp, &e))?;
+        drop(output);
+        // Target readonly (hasil installer) jangan menghalangi rename.
+        if let Ok(meta) = std::fs::metadata(dst) {
+            let mut perms = meta.permissions();
+            if perms.readonly() {
+                #[allow(clippy::permissions_set_readonly_false)]
+                perms.set_readonly(false);
+                let _ = std::fs::set_permissions(dst, perms);
+            }
+        }
+        std::fs::rename(&tmp, dst).map_err(|e| Error::Io {
+            path: dst.to_path_buf(),
+            message: format!("{} -> {}: {e}", tmp.display(), dst.display()),
+        })?;
+        Ok(bytes)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+#[cfg(windows)]
+fn apply_log(plan: &ApplyPlan, message: &str) {
+    // Log tanpa secret: versi/path/hasil saja, nonce tidak pernah.
+    let path = plan.updates_dir.join("apply.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(file, "[{}] {message}", config::now_iso());
+    }
+}
+
+/// App (non-admin): validasi, marker, elevasi exe staged via UAC,
+/// lalu keluar supaya file terpasang bisa ditimpa helper.
 #[cfg(windows)]
 fn apply_windows(
     storage: &Storage,
@@ -969,117 +1611,37 @@ fn apply_windows(
     source_dir: &Path,
     version: &str,
 ) -> Result<Value> {
-    use std::os::windows::process::CommandExt;
     let target_dir = config::exe_dir().ok_or_else(|| {
         Error::Runtime("folder exe tidak ditemukan untuk memasang pembaruan".into())
     })?;
     let dir = updates_dir(storage)?;
-    let stage_dir = PathBuf::from(
+    let plan = validate_apply_plan(
+        version,
+        &dir,
         staged
             .get("stage_dir")
             .and_then(Value::as_str)
             .unwrap_or(""),
+        &config::path_str(source_dir),
+        &config::path_str(&target_dir),
+        staged
+            .get("payload_sha256")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    )?;
+    let (marker, nonce) = prepare_apply_marker(&plan)?;
+    let helper_exe = plan.source_dir.join("Cliepp.exe");
+    let params = format!(
+        "--apply-update --marker {} --nonce {}",
+        quote_windows_arg(&config::path_str(&marker)),
+        nonce
     );
-    let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', "''"));
-    // Salin layout program terpasang utuh kecuali data user:
-    // data di %LOCALAPPDATA% memang di luar folder program.
-    let err_path = quote(&dir.join("apply-error.txt"));
-    let inner = format!(
-        "$pidToWait = {pid}\n\
-         $targetDir = {target}\n\
-         $log = {log}\n\
-         $errFile = {err}\n\
-         $p = Get-Process -Id $pidToWait -ErrorAction SilentlyContinue\n\
-         if ($p) {{ try {{ $null = $p.WaitForExit(30000) }} catch {{}} }}\n\
-         for ($i = 0; $i -lt 40; $i++) {{\n\
-         $busy = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {{ try {{ $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($targetDir, [System.StringComparison]::OrdinalIgnoreCase) }} catch {{ $false }} }})\n\
-         if ($busy.Count -eq 0) {{ break }}\n\
-         Start-Sleep -Milliseconds 200\n\
-         }}\n\
-         Start-Sleep -Milliseconds 600\n\
-         New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($log)) -Force -ErrorAction SilentlyContinue | Out-Null\n\
-         Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue\n\
-         Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue\n\
-         $ok = $true\n\
-         $errMsg = ''\n\
-         & robocopy {source} $targetDir /E /IS /IT /XF .env /XD data /R:20 /W:1 /NP /LOG+:$log | Out-Null\n\
-         if ($LASTEXITCODE -ge 8) {{ $ok = $false; $errMsg = \"Gagal menyalin pembaruan (kode $LASTEXITCODE).\" }}\n\
-         if ($ok) {{\n\
-         $dstExe = Get-Item -LiteralPath (Join-Path $targetDir 'Cliepp.exe') -ErrorAction SilentlyContinue\n\
-         $srcExe = Get-Item -LiteralPath {src_exe} -ErrorAction SilentlyContinue\n\
-         if (-not $dstExe -or -not $srcExe -or $dstExe.Length -ne $srcExe.Length) {{ $ok = $false; $errMsg = 'Verifikasi Cliepp.exe setelah salin gagal.' }}\n\
-         $dstIdx = Get-Item -LiteralPath (Join-Path $targetDir 'static\\index.html') -ErrorAction SilentlyContinue\n\
-         $srcIdx = Get-Item -LiteralPath {src_index} -ErrorAction SilentlyContinue\n\
-         if (-not $dstIdx -or -not $srcIdx -or $dstIdx.Length -ne $srcIdx.Length) {{ $ok = $false; $errMsg = 'Verifikasi static/index.html setelah salin gagal.' }}\n\
-         }}\n\
-         if ($ok) {{\n\
-         Remove-Item -LiteralPath {staged_file} -Force -ErrorAction SilentlyContinue\n\
-         Remove-Item -LiteralPath {stage} -Recurse -Force -ErrorAction SilentlyContinue\n\
-         Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue\n\
-         }} else {{\n\
-         if (-not $errMsg) {{ $errMsg = 'Pembaruan gagal disalin.' }}\n\
-         [IO.File]::WriteAllText($errFile, $errMsg, [System.Text.UTF8Encoding]::new($false))\n\
-         }}\n",
-        pid = std::process::id(),
-        target = quote(&target_dir),
-        log = quote(&dir.join("apply.log")),
-        err = quote(&dir.join("apply-error.txt")),
-        source = quote(source_dir),
-        src_exe = quote(&source_dir.join("Cliepp.exe")),
-        src_index = quote(&source_dir.join("static").join("index.html")),
-        staged_file = quote(&dir.join(STAGED_FILE)),
-        stage = quote(&stage_dir),
-    );
-    // Self-elevate: robocopy ke Program Files butuh admin. EncodedCommand
-    // dipakai juga di child agar quoting path kutip tunggal aman.
-    let script = format!(
-        "$relaunch = {relaunch}\n\
-         $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).HasRole([Security.Principal.WindowsBuiltInRole]::Administrator)\n\
-         if (-not $isAdmin) {{\n\
-         $child = '{child}'\n\
-         try {{ $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',$child) -PassThru -ErrorAction Stop }}\n\
-         catch {{ [IO.File]::WriteAllText({err}, ('Gagal meminta izin admin (UAC): ' + $_.Exception.Message), [System.Text.UTF8Encoding]::new($false)); exit 1 }}\n\
-         try {{ $null = $proc.WaitForExit(300000) }} catch {{}}\n\
-         }} else {{\n\
-         {inner}\n\
-         }}\n\
-         Start-Process -FilePath $relaunch -ArgumentList 'app'\n",
-        relaunch = quote(&target_dir.join("Cliepp.exe")),
-        child = base64_encode_utf16le(&inner),
-        err = err_path,
-        inner = inner,
-    );
-    let encoded = base64_encode_utf16le(&script);
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    let mut command = std::process::Command::new("powershell.exe");
-    command
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-WindowStyle",
-            "Hidden",
-            "-EncodedCommand",
-            &encoded,
-        ])
-        .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
-    if command.spawn().is_err() {
-        // Job tanpa breakaway: coba tanpa flag itu (pola asli).
-        let mut retry = std::process::Command::new("powershell.exe");
-        retry
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-EncodedCommand",
-                &encoded,
-            ])
-            .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
-        retry
-            .spawn()
-            .map_err(|e| Error::Runtime(format!("powershell.exe: {e}")))?;
+    if let Err(error) = shell_execute_runas(&helper_exe, &params, &plan.source_dir) {
+        // UAC dibatalkan/gagal: app tetap jalan, marker dibuang,
+        // staged utuh supaya user bisa coba lagi.
+        let _ = std::fs::remove_file(&marker);
+        let _ = std::fs::write(dir.join("apply-error.txt"), error.to_string());
+        return Err(error);
     }
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_millis(350));
@@ -1092,11 +1654,326 @@ fn apply_windows(
     }))
 }
 
+/// Helper elevated: salin, verifikasi, bersih-bersih, relaunch
+/// non-admin (juga saat gagal, supaya user tidak ditinggal tertutup
+/// dan `last_apply_error` terbaca di app yang dibuka ulang).
 #[cfg(windows)]
-fn base64_encode_utf16le(text: &str) -> String {
-    use base64::Engine;
-    let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    base64::engine::general_purpose::STANDARD.encode(bytes)
+fn run_apply_update_windows(plan: &ApplyPlan) -> u8 {
+    if !is_elevated() {
+        let message = "Mode internal apply update harus berjalan sebagai admin (UAC); ditolak.";
+        let _ = std::fs::write(plan.updates_dir.join("apply-error.txt"), message);
+        eprintln!("error: {message}");
+        return 1;
+    }
+    let result = execute_apply(plan);
+    let code = match &result {
+        Ok(()) => 0,
+        Err(error) => {
+            apply_log(plan, &format!("apply gagal: {error}"));
+            let _ = std::fs::write(plan.updates_dir.join("apply-error.txt"), error.to_string());
+            1
+        }
+    };
+    if let Err(error) = relaunch_deelevated(&plan.target_dir.join("Cliepp.exe")) {
+        apply_log(plan, &format!("relaunch non-admin gagal: {error}"));
+        if result.is_ok() {
+            let _ = std::fs::write(
+                plan.updates_dir.join("apply-error.txt"),
+                format!(
+                    "Pembaruan v{} terpasang, tapi gagal membuka ulang otomatis ({error}). Buka Cliepp manual.",
+                    plan.version
+                ),
+            );
+        }
+    }
+    code
+}
+
+#[cfg(windows)]
+fn execute_apply(plan: &ApplyPlan) -> Result<()> {
+    let _ = std::fs::remove_file(plan.updates_dir.join("apply-error.txt"));
+    apply_log(
+        plan,
+        &format!(
+            "apply v{}: {} -> {}",
+            plan.version,
+            plan.source_dir.display(),
+            plan.target_dir.display()
+        ),
+    );
+    wait_parent_exit(plan.parent_pid);
+    std::thread::sleep(Duration::from_millis(600));
+    let (files, bytes) = copy_payload(&plan.source_dir, &plan.target_dir)?;
+    apply_log(plan, &format!("tersalin {files} file, {bytes} byte"));
+    // Verifikasi hash (lebih kuat dari cek ukuran lama).
+    for relative in ["Cliepp.exe", "static/index.html"] {
+        let src_hash = hash_file(&plan.source_dir.join(relative))?;
+        let dst_hash = hash_file(&plan.target_dir.join(relative))?;
+        if src_hash != dst_hash {
+            return Err(Error::Runtime(format!(
+                "Verifikasi {relative} setelah salin gagal."
+            )));
+        }
+    }
+    let _ = std::fs::remove_file(plan.updates_dir.join(STAGED_FILE));
+    // Stage berisi exe helper yang sedang berjalan: penghapusan
+    // bisa gagal sebagian di Windows; sisa stage yatim dibersihkan
+    // sweep_updates saat app berikutnya start/download.
+    if std::fs::remove_dir_all(&plan.stage_dir).is_err() {
+        apply_log(plan, "sisa folder stage dibersihkan sweep berikutnya");
+    }
+    let _ = std::fs::remove_file(plan.updates_dir.join("apply.log"));
+    let _ = std::fs::remove_file(plan.updates_dir.join("apply-error.txt"));
+    Ok(())
+}
+
+// --- FFI Windows -------------------------------------------------------
+// windows-sys sudah dep, tapi fitur Win32_UI_Shell/Win32_Security
+// tidak aktif di Cargo.toml (di luar lingkup file tugas ini), jadi
+// ShellExecuteExW (shell32) + GetTokenInformation (advapi32)
+// dideklarasikan sendiri; sisanya windows-sys Threading/
+// WindowsAndMessaging/Foundation yang fiturnya sudah aktif.
+
+#[cfg(windows)]
+#[repr(C)]
+struct ShellExecuteInfoW {
+    cb_size: u32,
+    f_mask: u32,
+    hwnd: *mut std::ffi::c_void,
+    lp_verb: *const u16,
+    lp_file: *const u16,
+    lp_parameters: *const u16,
+    lp_directory: *const u16,
+    n_show: i32,
+    h_inst_app: *mut std::ffi::c_void,
+    lp_id_list: *mut std::ffi::c_void,
+    lp_class: *const u16,
+    hkey_class: *mut std::ffi::c_void,
+    dw_hot_key: u32,
+    h_icon_or_monitor: *mut std::ffi::c_void,
+    h_process: *mut std::ffi::c_void,
+}
+
+#[cfg(windows)]
+#[link(name = "shell32")]
+extern "system" {
+    fn ShellExecuteExW(info: *mut ShellExecuteInfoW) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "advapi32")]
+extern "system" {
+    fn GetTokenInformation(
+        token: *mut std::ffi::c_void,
+        info_class: u32,
+        info: *mut std::ffi::c_void,
+        info_len: u32,
+        return_len: *mut u32,
+    ) -> i32;
+}
+
+#[cfg(windows)]
+fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    text.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+/// Elevasi exe staged: prompt UAC menampilkan Cliepp.exe (unsigned:
+/// "Unknown publisher" tetap). Tanpa shell,
+/// parameter ter-quote; user membatalkan UAC = error sinkron.
+#[cfg(windows)]
+fn shell_execute_runas(exe: &Path, params: &str, dir: &Path) -> Result<()> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError};
+    const SEE_MASK_NOCLOSEPROCESS: u32 = 0x0000_0040;
+    // Parent segera exit: ShellExecuteEx harus tuntas sinkron.
+    const SEE_MASK_NOASYNC: u32 = 0x0000_0100;
+    const SW_HIDE: i32 = 0;
+    let verb = wide(std::ffi::OsStr::new("runas"));
+    let file = wide(exe.as_os_str());
+    let parameters = wide(std::ffi::OsStr::new(params));
+    let directory = wide(dir.as_os_str());
+    let mut info: ShellExecuteInfoW = unsafe { std::mem::zeroed() };
+    info.cb_size = std::mem::size_of::<ShellExecuteInfoW>() as u32;
+    info.f_mask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lp_verb = verb.as_ptr();
+    info.lp_file = file.as_ptr();
+    info.lp_parameters = parameters.as_ptr();
+    info.lp_directory = directory.as_ptr();
+    info.n_show = SW_HIDE;
+    let ok = unsafe { ShellExecuteExW(&mut info) };
+    if ok == 0 {
+        let code = unsafe { GetLastError() };
+        if code == 1223 {
+            // ERROR_CANCELLED: user menekan No di UAC.
+            return Err(Error::Runtime(
+                "Izin admin (UAC) dibatalkan; pembaruan tidak dipasang.".into(),
+            ));
+        }
+        return Err(Error::Runtime(format!(
+            "Gagal meminta izin admin (UAC) untuk {}: error {code}",
+            exe.display()
+        )));
+    }
+    if !info.h_process.is_null() {
+        unsafe { CloseHandle(info.h_process) };
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn is_elevated() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_ELEVATION_CLASS: u32 = 20;
+    unsafe {
+        let mut token: *mut std::ffi::c_void = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elevated: u32 = 0;
+        let mut returned: u32 = 0;
+        let ok = GetTokenInformation(
+            token,
+            TOKEN_ELEVATION_CLASS,
+            &mut elevated as *mut u32 as *mut std::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+            &mut returned,
+        );
+        CloseHandle(token);
+        ok != 0 && elevated != 0
+    }
+}
+
+#[cfg(windows)]
+fn wait_parent_exit(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    unsafe {
+        let handle = OpenProcess(SYNCHRONIZE, 0, pid);
+        if handle.is_null() {
+            return; // app lama sudah keluar
+        }
+        WaitForSingleObject(handle, 30_000);
+        CloseHandle(handle);
+    }
+}
+
+/// Relaunch app sebagai user biasa dari helper admin: parent
+/// process = explorer (token medium-nya diwarisi anak), fallback
+/// `explorer.exe <exe>` (tanpa argumen = mode app saat frozen,
+/// CREATE_NO_WINDOW + breakaway pola shell.rs). Tidak pernah
+/// relaunch sebagai admin.
+#[cfg(windows)]
+fn relaunch_deelevated(exe: &Path) -> std::result::Result<(), String> {
+    match relaunch_via_explorer_parent(exe) {
+        Ok(()) => Ok(()),
+        Err(first) => {
+            const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+            crate::media::hidden_command_with_flags("explorer", CREATE_BREAKAWAY_FROM_JOB)
+                .arg(exe)
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| format!("{first}; explorer {}: {e}", exe.display()))
+        }
+    }
+}
+
+#[cfg(windows)]
+fn relaunch_via_explorer_parent(exe: &Path) -> std::result::Result<(), String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError};
+    use windows_sys::Win32::System::Threading::{
+        CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
+        OpenProcess, UpdateProcThreadAttribute, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+        EXTENDED_STARTUPINFO_PRESENT, PROCESS_CREATE_PROCESS, PROCESS_INFORMATION,
+        PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, STARTUPINFOEXW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+    unsafe {
+        let shell_window = GetShellWindow();
+        if shell_window.is_null() {
+            return Err("jendela explorer tidak ditemukan".into());
+        }
+        let mut explorer_pid: u32 = 0;
+        GetWindowThreadProcessId(shell_window, &mut explorer_pid);
+        if explorer_pid == 0 {
+            return Err("pid explorer tidak ditemukan".into());
+        }
+        let explorer = OpenProcess(
+            PROCESS_CREATE_PROCESS | PROCESS_QUERY_INFORMATION,
+            0,
+            explorer_pid,
+        );
+        if explorer.is_null() {
+            return Err(format!("OpenProcess explorer: error {}", GetLastError()));
+        }
+        let result = (|| -> std::result::Result<(), String> {
+            let mut size: usize = 0;
+            InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size);
+            if size == 0 {
+                return Err(format!(
+                    "InitializeProcThreadAttributeList: error {}",
+                    GetLastError()
+                ));
+            }
+            let mut buffer = vec![0u8; size];
+            let attr_list = buffer.as_mut_ptr() as *mut std::ffi::c_void;
+            if InitializeProcThreadAttributeList(attr_list, 1, 0, &mut size) == 0 {
+                return Err(format!(
+                    "InitializeProcThreadAttributeList: error {}",
+                    GetLastError()
+                ));
+            }
+            let updated = UpdateProcThreadAttribute(
+                attr_list,
+                0,
+                PROC_THREAD_ATTRIBUTE_PARENT_PROCESS as usize,
+                &explorer as *const _ as *const std::ffi::c_void,
+                std::mem::size_of_val(&explorer),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            );
+            if updated == 0 {
+                let code = GetLastError();
+                DeleteProcThreadAttributeList(attr_list);
+                return Err(format!("UpdateProcThreadAttribute: error {code}"));
+            }
+            let mut startup: STARTUPINFOEXW = std::mem::zeroed();
+            startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+            startup.lpAttributeList = attr_list;
+            let app = wide(exe.as_os_str());
+            let mut command_line = wide(std::ffi::OsStr::new(&format!(
+                "{} app",
+                quote_windows_arg(&config::path_str(exe))
+            )));
+            let directory = wide(exe.parent().unwrap_or(exe).as_os_str());
+            let mut process_info: PROCESS_INFORMATION = std::mem::zeroed();
+            let created = CreateProcessW(
+                app.as_ptr(),
+                command_line.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+                std::ptr::null(),
+                directory.as_ptr(),
+                &startup.StartupInfo,
+                &mut process_info,
+            );
+            let code = if created == 0 { GetLastError() } else { 0 };
+            DeleteProcThreadAttributeList(attr_list);
+            if created == 0 {
+                return Err(format!("CreateProcessW relaunch: error {code}"));
+            }
+            CloseHandle(process_info.hThread);
+            CloseHandle(process_info.hProcess);
+            Ok(())
+        })();
+        CloseHandle(explorer);
+        result
+    }
 }
 
 #[cfg(test)]
@@ -1235,5 +2112,222 @@ mod tests {
             .to_string();
         assert!(error.contains("jalur keluar folder"), "{error}");
         assert!(!dir.join("evil.txt").exists());
+    }
+
+    /// Fixture apply: updates/stage-9.9.9 (payload) + install target.
+    fn apply_fixture(name: &str) -> (PathBuf, PathBuf, PathBuf, String) {
+        let root = config::temp_dir(name);
+        let updates = root.join("updates");
+        let stage = updates.join("stage-9.9.9");
+        std::fs::create_dir_all(stage.join("static")).unwrap();
+        std::fs::write(stage.join("Cliepp.exe"), b"exe-baru").unwrap();
+        std::fs::write(stage.join("static").join("index.html"), b"idx-baru").unwrap();
+        std::fs::write(stage.join(".env"), b"JANGAN-SALIN").unwrap();
+        std::fs::create_dir_all(stage.join("data")).unwrap();
+        std::fs::write(stage.join("data").join("user.txt"), b"data").unwrap();
+        let target = root.join("install");
+        std::fs::create_dir_all(target.join("static")).unwrap();
+        std::fs::write(target.join("Cliepp.exe"), b"exe-lama").unwrap();
+        std::fs::write(target.join("static").join("index.html"), b"idx-lama").unwrap();
+        let hash = tree_sha256(&stage).unwrap();
+        (updates, stage, target, hash)
+    }
+
+    #[test]
+    fn apply_validasi_path_hash_versi() {
+        let (updates, stage, target, hash) = apply_fixture("apply-valid");
+        let plan = validate_apply_plan(
+            "9.9.9",
+            &updates,
+            &config::path_str(&stage),
+            &config::path_str(&stage),
+            &config::path_str(&target),
+            &hash,
+        )
+        .unwrap();
+        assert_eq!(plan.payload_sha256, hash);
+        // Hash salah / kosong (staged lama) ditolak.
+        for bad_hash in ["0".repeat(64).as_str(), "", "bukan-hex"] {
+            assert!(validate_apply_plan(
+                "9.9.9",
+                &updates,
+                &config::path_str(&stage),
+                &config::path_str(&stage),
+                &config::path_str(&target),
+                bad_hash,
+            )
+            .is_err());
+        }
+        // Stage diubah setelah hash dicatat: ditolak.
+        std::fs::write(stage.join("Cliepp.exe"), b"exe-diutak-atik").unwrap();
+        let error = validate_apply_plan(
+            "9.9.9",
+            &updates,
+            &config::path_str(&stage),
+            &config::path_str(&stage),
+            &config::path_str(&target),
+            &hash,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("SHA-256 payload"), "{error}");
+        std::fs::write(stage.join("Cliepp.exe"), b"exe-baru").unwrap();
+        // Versi aneh, stage di luar updates, target = source: ditolak.
+        for (version, stage_raw, target_raw) in [
+            (
+                "9.9.9;rm",
+                config::path_str(&stage),
+                config::path_str(&target),
+            ),
+            (
+                "../9.9.9",
+                config::path_str(&stage),
+                config::path_str(&target),
+            ),
+            (
+                "9.9.9",
+                config::path_str(&target),
+                config::path_str(&target),
+            ),
+            ("9.9.9", config::path_str(&stage), config::path_str(&stage)),
+        ] {
+            assert!(
+                validate_apply_plan(
+                    version,
+                    &updates,
+                    &stage_raw,
+                    &config::path_str(&stage),
+                    &target_raw,
+                    &hash,
+                )
+                .is_err(),
+                "harusnya ditolak: {version} {stage_raw} {target_raw}"
+            );
+        }
+        // Path mentah aneh: .., UNC, kutip, relatif.
+        for raw in [
+            format!("{}/../stage-9.9.9", config::path_str(&updates)),
+            r"\\server\share\stage-9.9.9".to_string(),
+            format!("{}\".exe", config::path_str(&stage)),
+            "stage-9.9.9".to_string(),
+        ] {
+            assert!(
+                weird_path_str(&raw) || !Path::new(&raw).is_absolute(),
+                "{raw}"
+            );
+            assert!(validate_apply_plan(
+                "9.9.9",
+                &updates,
+                &raw,
+                &config::path_str(&stage),
+                &config::path_str(&target),
+                &hash,
+            )
+            .is_err());
+        }
+        assert!(valid_version_str("0.1.14"));
+        assert!(!valid_version_str("0.1.14-beta"));
+        assert!(!valid_version_str("v0.1.14"));
+    }
+
+    #[test]
+    fn apply_marker_nonce_dan_staged_wajib_cocok() {
+        let (updates, stage, target, hash) = apply_fixture("apply-marker");
+        let plan = validate_apply_plan(
+            "9.9.9",
+            &updates,
+            &config::path_str(&stage),
+            &config::path_str(&stage),
+            &config::path_str(&target),
+            &hash,
+        )
+        .unwrap();
+        config::write_json_atomic(
+            &updates.join(STAGED_FILE),
+            &json!({
+                "version": "9.9.9",
+                "source_dir": config::path_str(&stage),
+                "stage_dir": config::path_str(&stage),
+                "payload_sha256": hash,
+            }),
+        )
+        .unwrap();
+        let (marker, nonce) = prepare_apply_marker(&plan).unwrap();
+        // parent_pid marker = pid test ini; validate menolak pid
+        // sendiri, jadi ganti ke pid lain seperti app asli.
+        let text = std::fs::read_to_string(&marker).unwrap();
+        let text = text.replace(
+            &format!("\"parent_pid\": {}", std::process::id()),
+            "\"parent_pid\": 424242",
+        );
+        std::fs::write(&marker, &text).unwrap();
+        let exe = stage.join("Cliepp.exe");
+        // Nonce salah, exe bukan staged, marker di luar updates: tolak.
+        assert!(validate_marker_request(&marker, &"0".repeat(32), &exe).is_err());
+        assert!(validate_marker_request(&marker, &nonce, &target.join("Cliepp.exe")).is_err());
+        assert!(validate_marker_request(&target.join(MARKER_FILE), &nonce, &exe).is_err());
+        // Semua cocok: lolos, parent_pid terbawa.
+        let plan = validate_marker_request(&marker, &nonce, &exe).unwrap();
+        assert_eq!(plan.parent_pid, 424242);
+        // staged.json tidak sepakat (hash beda): tolak.
+        config::write_json_atomic(
+            &updates.join(STAGED_FILE),
+            &json!({
+                "version": "9.9.9",
+                "source_dir": config::path_str(&stage),
+                "stage_dir": config::path_str(&stage),
+                "payload_sha256": "0".repeat(64),
+            }),
+        )
+        .unwrap();
+        assert!(validate_marker_request(&marker, &nonce, &exe).is_err());
+        // Argumen mode internal tidak persis: kode 2, tanpa salin.
+        assert_eq!(cmd_apply_update(&[]), 2);
+        assert_eq!(
+            cmd_apply_update(&["--marker".into(), config::path_str(&marker)]),
+            2
+        );
+        assert_eq!(
+            cmd_apply_update(&[
+                "--marker".into(),
+                config::path_str(&marker),
+                "--nonce".into(),
+                nonce.clone(),
+                "--ekstra".into(),
+            ]),
+            2
+        );
+    }
+
+    #[test]
+    fn apply_salin_payload_tanpa_env_data_dan_quoting() {
+        let (_updates, stage, target, _hash) = apply_fixture("apply-copy");
+        std::fs::write(target.join(".env"), b"env-user").unwrap();
+        let (files, _bytes) = copy_payload(&stage, &target).unwrap();
+        assert_eq!(files, 2);
+        assert_eq!(
+            std::fs::read(target.join("Cliepp.exe")).unwrap(),
+            b"exe-baru"
+        );
+        assert_eq!(
+            std::fs::read(target.join("static").join("index.html")).unwrap(),
+            b"idx-baru"
+        );
+        assert_eq!(
+            hash_file(&target.join("Cliepp.exe")).unwrap(),
+            hash_file(&stage.join("Cliepp.exe")).unwrap()
+        );
+        // .env user utuh, data payload tidak ikut.
+        assert_eq!(std::fs::read(target.join(".env")).unwrap(), b"env-user");
+        assert!(!target.join("data").exists());
+        // Quoting Windows: spasi, kutip, backslash akhir.
+        assert_eq!(quote_windows_arg("biasa"), "biasa");
+        assert_eq!(
+            quote_windows_arg(r"C:\Program Files\Cliepp\apply-request.json"),
+            r#""C:\Program Files\Cliepp\apply-request.json""#
+        );
+        assert_eq!(quote_windows_arg(r#"a"b"#), r#""a\"b""#);
+        assert_eq!(quote_windows_arg(r"C:\folder\"), r"C:\folder\");
+        assert_eq!(quote_windows_arg(r"C:\folder\ "), r#""C:\folder\ ""#);
     }
 }

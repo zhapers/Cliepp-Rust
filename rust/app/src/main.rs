@@ -166,6 +166,9 @@ fn run_cli(args: &[String]) -> u8 {
             println!("{VERSION}");
             0
         }
+        // Mode internal helper apply update (elevasi UAC exe staged,
+        // updater.rs): bukan permukaan CLI publik, tanpa help.
+        Some("--apply-update") => updater::cmd_apply_update(&args[1..]),
         Some("doctor") => cmd_doctor(&args[1..]),
         Some("app") => cmd_app(&args[1..]),
         Some("run") => cmd_run(&args[1..]),
@@ -208,7 +211,7 @@ fn cmd_doctor(args: &[String]) -> u8 {
     let settings = config::load_settings(None, None, None, None);
     let ffmpeg = config::find_ffmpeg();
     let ffmpeg_version = ffmpeg.as_ref().and_then(|exe| {
-        std::process::Command::new(exe)
+        media::hidden_command(exe)
             .arg("-version")
             .output()
             .ok()
