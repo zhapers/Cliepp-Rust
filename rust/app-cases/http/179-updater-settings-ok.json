@@ -9,7 +9,7 @@
   "status": 200,
   "content_type": "application/json",
   "body": {
-    "current_version": "0.1.10",
+    "current_version": "0.1.11",
     "frozen": false,
     "portable": false,
     "prefs": {

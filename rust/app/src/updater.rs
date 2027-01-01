@@ -983,7 +983,8 @@ fn apply_windows(
     let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', "''"));
     // Salin layout program terpasang utuh kecuali data user:
     // data di %LOCALAPPDATA% memang di luar folder program.
-    let script = format!(
+    let err_path = quote(&dir.join("apply-error.txt"));
+    let inner = format!(
         "$pidToWait = {pid}\n\
          $targetDir = {target}\n\
          $log = {log}\n\
@@ -1018,8 +1019,7 @@ fn apply_windows(
          }} else {{\n\
          if (-not $errMsg) {{ $errMsg = 'Pembaruan gagal disalin.' }}\n\
          [IO.File]::WriteAllText($errFile, $errMsg, [System.Text.UTF8Encoding]::new($false))\n\
-         }}\n\
-         Start-Process -FilePath (Join-Path $targetDir 'Cliepp.exe') -ArgumentList 'app'\n",
+         }}\n",
         pid = std::process::id(),
         target = quote(&target_dir),
         log = quote(&dir.join("apply.log")),
@@ -1029,6 +1029,25 @@ fn apply_windows(
         src_index = quote(&source_dir.join("static").join("index.html")),
         staged_file = quote(&dir.join(STAGED_FILE)),
         stage = quote(&stage_dir),
+    );
+    // Self-elevate: robocopy ke Program Files butuh admin. EncodedCommand
+    // dipakai juga di child agar quoting path kutip tunggal aman.
+    let script = format!(
+        "$relaunch = {relaunch}\n\
+         $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).HasRole([Security.Principal.WindowsBuiltInRole]::Administrator)\n\
+         if (-not $isAdmin) {{\n\
+         $child = '{child}'\n\
+         try {{ $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',$child) -PassThru -ErrorAction Stop }}\n\
+         catch {{ [IO.File]::WriteAllText({err}, ('Gagal meminta izin admin (UAC): ' + $_.Exception.Message), [System.Text.UTF8Encoding]::new($false)); exit 1 }}\n\
+         try {{ $null = $proc.WaitForExit(300000) }} catch {{}}\n\
+         }} else {{\n\
+         {inner}\n\
+         }}\n\
+         Start-Process -FilePath $relaunch -ArgumentList 'app'\n",
+        relaunch = quote(&target_dir.join("Cliepp.exe")),
+        child = base64_encode_utf16le(&inner),
+        err = err_path,
+        inner = inner,
     );
     let encoded = base64_encode_utf16le(&script);
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;

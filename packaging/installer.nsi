@@ -18,7 +18,7 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
-  !define VERSION "0.1.10"
+  !define VERSION "0.1.11"
 !endif
 !ifndef STAGE
   !define STAGE "Cliepp-installer-stage"
