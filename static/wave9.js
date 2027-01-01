@@ -87,20 +87,23 @@
     projMeta.set(pid, m); paintLibStatus(); applyFilter();
   };
   /* Search terpaginasi: limit maks 200 per koleksi di backend. */
-  async function fetchSearch(params) {
-    const clips = [], projects = [];
-    let offset = 0, totalClips = 0, totalProjects = 0;
+  // Streaming per halaman: baris mentah tidak ditahan semua di memori,
+  // pemanggil mengekstrak meta/kunci saja lewat onPage.
+  async function fetchSearch(params, onPage) {
+    let offset = 0, totalClips = 0, totalProjects = 0, seenClips = 0, seenProjects = 0;
     for (let page = 0; page < 50; page++) {
       const qs = new URLSearchParams({ ...params, limit: "200", offset: String(offset) });
       const d = await req("/api/library/search?" + qs);
-      clips.push(...(d.clips || [])); projects.push(...(d.projects || []));
-      totalClips = d.total_clips ?? clips.length;
-      totalProjects = d.total_projects ?? projects.length;
+      const clips = d.clips || [], projects = d.projects || [];
+      seenClips += clips.length; seenProjects += projects.length;
+      totalClips = d.total_clips ?? seenClips;
+      totalProjects = d.total_projects ?? seenProjects;
+      if (onPage) onPage(clips, projects);
       offset += 200;
-      if (clips.length >= totalClips && projects.length >= totalProjects) break;
-      if (!(d.clips || []).length && !(d.projects || []).length) break;
+      if (seenClips >= totalClips && seenProjects >= totalProjects) break;
+      if (!clips.length && !projects.length) break;
     }
-    return { clips, projects, totalClips, totalProjects };
+    return { totalClips, totalProjects };
   }
   async function loadFolders() {
     const d = await req("/api/library/folders");
@@ -112,16 +115,17 @@
   async function loadLibRemote() {
     try {
       await loadFolders();
-      const all = await fetchSearch({ q: "", trashed: "all", sort: "recent" });
       meta.clear(); projMeta.clear();
-      for (const c of all.clips)
-        meta.set(c.project_id + ":" + c.id, {
-          favorite: !!c.favorite, trashed: !!c.trashed_at,
-          folder_id: c.folder_id || null,
-          effective_folder_id: c.effective_folder_id || c.folder_id || null,
-        });
-      for (const p of all.projects)
-        projMeta.set(p.id, { favorite: !!p.favorite, trashed: !!p.trashed_at, folder_id: p.folder_id || null });
+      await fetchSearch({ q: "", trashed: "all", sort: "recent" }, (clips, projects) => {
+        for (const c of clips)
+          meta.set(c.project_id + ":" + c.id, {
+            favorite: !!c.favorite, trashed: !!c.trashed_at,
+            folder_id: c.folder_id || null,
+            effective_folder_id: c.effective_folder_id || c.folder_id || null,
+          });
+        for (const p of projects)
+          projMeta.set(p.id, { favorite: !!p.favorite, trashed: !!p.trashed_at, folder_id: p.folder_id || null });
+      });
       libRemote = true; saveLib();
     } catch { libRemote = false; }
     paintLibStatus(); applyFilter();
@@ -138,13 +142,17 @@
     if (libFolder) params.folder_id = libFolder;
     if (libView === "fav") params.favorite = "1";
     try {
-      const d = await fetchSearch(params);
+      const hits = new Set(), hitProjects = new Set(), order = new Map();
+      const d = await fetchSearch(params, (clips, projects) => {
+        for (const c of clips) { const k = c.project_id + ":" + c.id; hits.add(k); if (!order.has(k)) order.set(k, order.size); }
+        for (const p of projects) hitProjects.add(p.id);
+      });
       if (seq !== searchSeq) return;
       libRemote = true;
-      searchHits = new Set(d.clips.map((c) => c.project_id + ":" + c.id));
-      searchProjects = new Set(d.projects.map((p) => p.id));
+      searchHits = hits;
+      searchProjects = hitProjects;
       searchTotals = { clips: d.totalClips, projects: d.totalProjects };
-      recentOrder = new Map(d.clips.map((c, i) => [c.project_id + ":" + c.id, i]));
+      recentOrder = order;
     } catch {
       if (seq !== searchSeq) return;
       libRemote = false; searchHits = null; searchProjects = null; searchTotals = null; recentOrder = null;
@@ -344,6 +352,7 @@
 
   /* ---------- transcript + timeline strip ---------- */
   const wordCache = { id: "", words: [], clip: null, text: "" };
+  let wordLimit = 600;
   let trOnUp = null, dragRaf = 0, dragIdx = -1;
   let pending = new Set(), anchor = -1, undoStack = [], appliedCuts = [], draftRanges = [], hasTimeline = false;
   const mergeRanges = (ranges) => {
@@ -379,6 +388,7 @@
       const list = Object.values(clip.words).find(Array.isArray) || [];
       words = list.filter((w) => w.e > clip.start && w.s < clip.end);
     }
+    wordLimit = 600;
     Object.assign(wordCache, { id, clip, words, text: words.map((w) => w.w || w.text || "").join(" ").toLowerCase() });
     appliedCuts = mergeRanges(parseRanges(clip?.cuts));
     draftRanges = []; hasTimeline = false;
@@ -393,12 +403,14 @@
     if (!words.length) { box.innerHTML = '<span class="hint">Belum ada transkrip di rentang klip ini. Jalankan analisis / caption otomatis dulu.</span>'; }
     else {
       let html = "", spk = null;
-      words.forEach((w, i) => {
+      words.slice(0, wordLimit).forEach((w, i) => {
         const sp = w.sp ?? w.speaker ?? 1;
         if (sp !== spk) { spk = sp; html += `<span class="spk s${Number(sp) % 2 ? 1 : 2}">PEMBICARA ${esc(sp)}</span>`; }
         const cls = pending.has(i) ? "sel" : inCuts(w, appliedCuts) ? "cut" : "";
         html += `<span class="w9-w ${cls}" data-w9i="${i}" tabindex="0" role="button" aria-pressed="${pending.has(i)}" title="${fmt(w.s - (wordCache.clip?.start || 0))} · klik: lompat+pilih · shift+klik: rentang · klik kanan: tandai potong">${esc(w.w || w.text || "")}</span> `;
       });
+      if (words.length > wordLimit)
+        html += `<button type="button" class="btn small" data-w9more="1">Tampilkan lagi (${words.length - wordLimit} kata)</button>`;
       box.innerHTML = html;
     }
     const n = pending.size;
@@ -452,6 +464,7 @@
       paintWords();
     };
     wordsBox.addEventListener("click", (e) => {
+      if (e.target.closest("[data-w9more]")) { wordLimit += 600; paintWords(); return; }
       const el = e.target.closest("[data-w9i]"); if (!el) return;
       const i = Number(el.dataset.w9i), w = wordCache.words[i];
       const video = $('video[data-el="video"]');
@@ -631,6 +644,10 @@
     });
   }
   new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
-  addEventListener("hashchange", () => { wordCache.id = ""; peaksFor = ""; stopTicker(); scan(); });
+  addEventListener("hashchange", () => {
+    wordCache.id = ""; wordCache.words = []; wordCache.clip = null; wordCache.text = "";
+    peaksFor = ""; peaks = null; pending = new Set(); undoStack = [];
+    stopTicker(); scan();
+  });
   loadLibRemote(); scan();
 })();

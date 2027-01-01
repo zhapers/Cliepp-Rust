@@ -880,6 +880,11 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
   const histMax = () => editorPrefs().undoLimit;
   const CLIP_KEYS = ["start", "end", "title", "hook", "description", "crop", "style", "words", "words_covered", "words_deleted", "cuts", "splits", "overlays", "volume_keys", "timeline"];
   const past = [], future = [];
+  // Snapshot = JSON clip utuh; 100 langkah clip besar bisa puluhan MB. Cap total byte per stack.
+  const trimHist = (stack) => {
+    let bytes = stack.reduce((n, e) => n + e.json.length, 0);
+    while (stack.length > histMax() || (bytes > 8 * 1024 * 1024 && stack.length > 1)) bytes -= stack.shift().json.length;
+  };
   const snapshot = () => JSON.stringify({ clip: { ...clip, hook_score: undefined }, style: project.style, branding: project.branding });
   let hlast = snapshot(), hkey = "", hcontrol = null, hbusy = false;
   const undoBtn = el("button", { class: "btn ghost small", type: "button", innerHTML: icon("arrow-counterclockwise") + "Urungkan", title: "Urungkan (" + shortcutText("undo") + ")", disabled: true });
@@ -901,7 +906,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     if (now === hlast) return;
     const control = document.activeElement;
     const continuous = control && control.matches("input:not([type=checkbox]):not([type=button]), textarea");
-    if (!(continuous && key === hkey && control === hcontrol)) { past.push({ json: hlast, label: historyLabel(key) }); while (past.length > histMax()) past.shift(); }
+    if (!(continuous && key === hkey && control === hcontrol)) { past.push({ json: hlast, label: historyLabel(key) }); trimHist(past); }
     hkey = key; hcontrol = control; hlast = now;
     future.length = 0;
     drawHist();
@@ -926,7 +931,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       label = entry.label;
       const nowJson = snapshot(), cur = JSON.parse(nowJson), snap = JSON.parse(entry.json);
       to.push({ json: nowJson, label });
-      while (to.length > histMax()) to.shift();
+      trimHist(to);
       const diff = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
       const body = {};
       for (const k of CLIP_KEYS) {
@@ -1025,7 +1030,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
   const bg = els.bg;
   const frameGrid = snapGrid(els.frame);
   vidA.src = project.source_url;
-  vidB.src = project.source_url;
+  // vidB sengaja tanpa src: decoder/buffer kedua baru dibuat cueNextCut dekat cut.
   let dualOn = store.get("clipx.dualPreview", "1") !== "0";
   const showDual = () => dualOn && !document.fullscreenElement && els.screen.clientWidth >= 460;
   ctx.on(els.pvdual, "click", () => {
@@ -1336,7 +1341,8 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     }
   };
   const drawOutput = (t) => {
-    if (els.outpane.hidden || !frameW || !frameH) return;
+    if (els.outpane.hidden) { if (els.outcv.width) els.outcv.width = els.outcv.height = 0; return; }
+    if (!frameW || !frameH) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const ocw = Math.max(1, Math.round(frameW * dpr)), och = Math.max(1, Math.round(frameH * dpr));
     if (els.outcv.width !== ocw || els.outcv.height !== och) { els.outcv.width = ocw; els.outcv.height = och; }
@@ -2220,7 +2226,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     let url = "";
     try {
       const cached = mediaCache.get(skey);
-      if (cached) { strip = cached.strip; stripUrl = cached.url; drawStrip(); }
+      if (cached) { mediaCache.delete(skey); mediaCache.set(skey, cached); strip = cached.strip; stripUrl = cached.url; drawStrip(); }
       else {
       const res = await fetch("/media/" + pid + "/clips/" + cid + "/strip.jpg?n=" + frames + "&h=72&" + q, { signal: ctx.signal });
       if (res.ok) {
@@ -2242,7 +2248,9 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       if (url && url !== stripUrl) URL.revokeObjectURL(url);
     }
     try {
-      const data = mediaCache.get(wkey) || await ctx.api("/api/projects/" + pid + "/clips/" + cid + "/wave?n=" + peaks + "&" + q);
+      const hitWave = mediaCache.get(wkey);
+      if (hitWave) { mediaCache.delete(wkey); mediaCache.set(wkey, hitWave); }
+      const data = hitWave || await ctx.api("/api/projects/" + pid + "/clips/" + cid + "/wave?n=" + peaks + "&" + q);
       if (seq !== mediaSeq || !ctx.alive) { mediaBusy = false; return; }
       wave = data && Array.isArray(data.peaks) ? data : null;
       if (wave) mediaCache.set(wkey, wave);
@@ -2250,7 +2258,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       if (clip.timeline?.audio?.length) drawTlTracks();
     } catch {}
     // Bound old trim/density cache entries, retaining current media until replacement arrives.
-    while (mediaCache.size > 12) {
+    while (mediaCache.size > 6) {
       const [key, value] = mediaCache.entries().next().value;
       mediaCache.delete(key);
       if (value.url === stripUrl) { mediaCache.set(key, value); continue; }
@@ -2275,16 +2283,30 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
   const setSel = (keys, add = false) => { if (!add) tlSel.clear(); for (const k of keys) tlSel.add(k); markSel(); };
   const drawBlocks = () => {
     blocks = [];
+    // Virtualisasi DOM blok caption: hanya jendela terlihat (+pad) yang jadi node,
+    // dibatasi ~900 node (stride) saat zoom-out clip panjang; data blocks tetap
+    // utuh, data-b = indeks asli. Zoom/scroll menggambar ulang.
+    const visibleBlocks = () => {
+      const px = pps();
+      if (!(px > 0) || !tl.vw) return blocks.map((b, k) => [b, k]).slice(0, 600);
+      const { a, b: winB } = mediaWindow(), pad = Math.max(5, (winB - a) / 2);
+      const inWin = blocks.map((b, k) => [b, k]).filter(([b]) => b.oe >= a - pad && b.os <= winB + pad);
+      if (inWin.length <= 900) return inWin;
+      const stride = Math.ceil(inWin.length / 900);
+      return inWin.filter(([b], i) => i % stride === 0 || tlSel.has(b.key ?? b.ids[0]));
+    };
     if (clip.timeline) {
       const rows = clip.timeline.tracks.filter((t) => t.type === "text"), seen = new Set();
+      const lastOf = new Map();
+      for (const ev of events) lastOf.set(ev.chunk, ev);
       for (const ev of events) {
         if (seen.has(ev.chunk)) continue;
         seen.add(ev.chunk);
-        const last = events.filter((x) => x.chunk === ev.chunk).pop();
-        blocks.push({ key: ev.occ, chunk: ev.chunk, s: ev.s, e: last.e, ids: ev.chunk.map((w) => w.i), text: ev.chunk.map((w) => w.w).join(" "), sp: ev.sp, track_id: ev.track_id, run: ev.chunk[0].run, out: true });
+        const last = lastOf.get(ev.chunk);
+        blocks.push({ key: ev.occ, chunk: ev.chunk, s: ev.s, e: last.e, os: ev.s, oe: last.e, ids: ev.chunk.map((w) => w.i), text: ev.chunk.map((w) => w.w).join(" "), sp: ev.sp, track_id: ev.track_id, run: ev.chunk[0].run, out: true });
       }
       const n = rows.length || 1;
-      els.ttext.replaceChildren(...blocks.map((b, k) => {
+      els.ttext.replaceChildren(...visibleBlocks().map(([b, k]) => {
         const row = Math.max(0, rows.findIndex((t) => t.speaker === b.sp)), t = rows[row];
         const node = el("div", { class: "tl-blk tl-cblk" + (tlSel.has(b.key) ? " sel" : ""), "data-b": k, title: b.text + " · Pembicara " + b.sp },
           el("i", { class: "tl-e", "data-edge": "l" }), el("span", { text: b.text }), el("i", { class: "tl-e", "data-edge": "r" }));
@@ -2299,9 +2321,9 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       const word = words[k];
       const a = Math.max(clip.start, word.s), b = Math.min(clip.end, wordEnd(word, words[k + 1]));
       if (b <= a || srcToOut(clip.cuts, b, clip.start) <= srcToOut(clip.cuts, a, clip.start)) continue;
-      blocks.push({ s: a - clip.start, e: b - clip.start, ids: [word.i], text: word.w });
+      blocks.push({ s: a - clip.start, e: b - clip.start, os: srcToOut(clip.cuts, a, clip.start), oe: srcToOut(clip.cuts, b, clip.start), ids: [word.i], text: word.w });
     }
-    els.ttext.replaceChildren(...blocks.map((b, k) => {
+    els.ttext.replaceChildren(...visibleBlocks().map(([b, k]) => {
       const node = el("div", { class: "tl-blk" + (tlSel.has(b.ids[0]) ? " sel" : ""), "data-b": k, title: b.text + " (double-click to edit)" },
         el("i", { class: "tl-e", "data-edge": "l" }), el("span", { text: b.text }), el("i", { class: "tl-e", "data-edge": "r" }));
       span(node, clip.start + b.s, clip.start + b.e);
@@ -3038,6 +3060,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     els.tzoom.value = tl.zoom;
     els.tzoom.setAttribute("aria-valuetext", pps().toFixed(1) + " piksel per detik");
     sc.scrollLeft = next.scroll;
+    drawBlocks();
     tinyBlocks();
     drawRuler();
     drawStrip();
@@ -3084,7 +3107,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
   let scrollFrame = 0;
   ctx.on(els.tlscroll, "scroll", () => {
     els.tlheads.scrollTop = els.tlscroll.scrollTop;
-    if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; drawRuler(); drawStrip(); drawWave(); });
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; drawRuler(); drawStrip(); drawWave(); if (!tdrag) drawBlocks(); });
   });
   ctx.defer(() => cancelAnimationFrame(scrollFrame));
   let fitted = false;
@@ -3096,6 +3119,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     tl.vh = h;
     // First real width: open fitted to the clip instead of the padded window.
     if (!fitted && w) { fitted = true; fitTl(); }
+    drawBlocks();
     tinyBlocks();
     drawRuler();
     drawStrip();
@@ -3569,6 +3593,8 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     if (!standby.paused) standby.pause();
     standby.muted = true; standby.volume = 0; standby.hidden = true;
     cueAt = -1;
+    // Lepas buffer standby (preload=metadata saja tidak membuang data terbuffer).
+    if (standby.getAttribute("src")) { standby.removeAttribute("src"); standby.preload = "metadata"; standby.load(); }
   };
   const swapActive = (outgoing, incoming) => {
     stopVfc();
@@ -3602,8 +3628,9 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     }
     if (target >= 0 && Math.abs(cueAt - target) > 0.05) {
       cueAt = target;
-      // ponytail: buffer decode vidB hanya saat dekat cut; sisa edit tetap metadata-only.
-      if (standby.preload !== "auto") { standby.preload = "auto"; standby.load(); }
+      // ponytail: buffer decode vidB hanya saat dekat cut; sisa edit tetap tanpa src.
+      if (!standby.getAttribute("src")) { standby.preload = "auto"; standby.src = project.source_url; }
+      else if (standby.preload !== "auto") { standby.preload = "auto"; standby.load(); }
       standby.muted = true; standby.volume = 0; standby.hidden = true;
       if (!standby.paused) standby.pause();
       if (standby.readyState >= 1) try { standby.currentTime = cueAt; } catch {}
@@ -3621,7 +3648,12 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     const show = Boolean((trActive || (holdSeeking && !video.paused)) && frameW && frameH);
     els.trcv.hidden = !show;
     els.outtrcv.hidden = !show || els.outpane.hidden;
-    if (!show) return;
+    if (!show) {
+      // Canvas transisi/snapshot ukuran frame penuh: lepas saat tidak dipakai.
+      for (const cv of [snapCv, inSnapCv, els.trcv, els.outtrcv]) if (cv.width) cv.width = cv.height = 0;
+      snapReady = false;
+      return;
+    }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(frameW * dpr)), h = Math.max(1, Math.round(frameH * dpr));
     if (trActive) {
@@ -3854,7 +3886,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       if (Math.abs(a.currentTime - at) > 0.25) a.currentTime = at;
       if (a.paused) a.play().catch(() => {});
     }
-    for (const [id, a] of tlAudioEls) if (!live.has(id) && !a.paused) a.pause();
+    for (const [id, a] of tlAudioEls) if (!live.has(id)) { a.pause(); a.removeAttribute("src"); a.load(); tlAudioEls.delete(id); }
   };
   // Magnet-off gap: hold the video paused on black + silence for next.gap wall seconds, then resume (render: black/silence pad).
   const tlBlack = el("div", { class: "tl-black", hidden: true });
@@ -3935,11 +3967,16 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     const tlv = clip.timeline, wins = tlv ? TL.videoWindows(tlv) : [], ids = new Set(wins.map((w) => w.id));
     for (const [id, n] of extraNodes) if (!ids.has(id)) { n.pause(); n.removeAttribute("src"); n.load(); n.remove(); extraNodes.delete(id); }
     for (const w of wins) {
-      let n = extraNodes.get(w.id);
-      if (!n) { n = el("video", { class: "tl-extra-video", playsInline: true, preload: "auto", muted: true }); n.src = project.source_url; els.frame.append(n); extraNodes.set(w.id, n); }
       const on = out >= w.out_start && out < w.out_end;
+      const near = out >= w.out_start - 3 && out < w.out_end + 1;
+      let n = extraNodes.get(w.id);
+      if (!near) {
+        if (n) { n.pause(); n.removeAttribute("src"); n.load(); n.remove(); extraNodes.delete(w.id); }
+        continue;
+      }
+      if (!n) { n = el("video", { class: "tl-extra-video", playsInline: true, preload: "auto", muted: true }); n.src = project.source_url; els.frame.append(n); extraNodes.set(w.id, n); }
       n.hidden = !on;
-      if (!on) { n.pause(); continue; }
+      if (!on) { n.pause(); if (n.readyState >= 1) { const at = Math.min(w.src_end, w.src_start); if (Math.abs(n.currentTime - at) > .2) n.currentTime = at; } continue; }
       const local = out - w.out_start, at = Math.min(w.src_end, w.src_start + local * w.speed);
       n.muted = w.volume === 0; n.volume = Math.min(1, w.volume); n.playbackRate = w.speed; n.preservesPitch = true;
       if (n.readyState >= 1 && Math.abs(n.currentTime - at) > (video.paused ? .025 : .2)) n.currentTime = at;
@@ -3964,10 +4001,10 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     els.ovl.classList.toggle("tl-z-layers", explicit);
     const order = tlv ? TL.layerOrder(tlv, clip.overlays) : [];
     const z = (id) => String(10 + order.indexOf(id));
-    const videoOrder = (tlv?.tracks || []).flatMap((track) => wins.filter((w) => w.track_id === track.id).map((w) => extraNodes.get(w.id)));
+    const videoOrder = (tlv?.tracks || []).flatMap((track) => wins.filter((w) => w.track_id === track.id).map((w) => extraNodes.get(w.id)).filter(Boolean));
     const currentVideos = [...els.frame.querySelectorAll(".tl-extra-video")];
     if (!explicit && videoOrder.some((n, i) => currentVideos[i] !== n)) for (const n of videoOrder) els.frame.append(n);
-    for (const w of wins) extraNodes.get(w.id).style.zIndex = explicit ? z(w.track_id) : "4";
+    for (const w of wins) { const n = extraNodes.get(w.id); if (n) n.style.zIndex = explicit ? z(w.track_id) : "4"; }
     for (const [id, n] of ovNodes) n.style.zIndex = explicit ? z(id) : "";
     for (const [id, n] of [["captions", els.cap], ["hook", els.hook], ["logo", els.wm], ["banner", bannerPreview]]) n.style.zIndex = explicit ? z(id) : "";
     for (const n of [els.cap, ...occurrenceCaps.values()]) {
@@ -3979,7 +4016,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     }
     if (explicit) {
       for (const [id, n] of [["hook", els.hook], ["logo", els.wm], ["banner", bannerPreview], ...ovNodes]) n.style.zIndex = String(Number(z(id)) * 100);
-      for (const w of wins) extraNodes.get(w.id).style.zIndex = String(Number(z(w.track_id)) * 100);
+      for (const w of wins) { const n = extraNodes.get(w.id); if (n) n.style.zIndex = String(Number(z(w.track_id)) * 100); }
     }
     seamPreview.style.zIndex = explicit ? String(Number(z("captions")) * 100 + 60) : "2";
     if (!explicit) {
@@ -4027,8 +4064,8 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       let n = ovNodes.get(o.id);
       if (!n) {
         n = o.kind === "text" ? el("div", { class: "ov-text", "data-ov": o.id })
-          : o.kind === "image" ? el("img", { class: "ov-media", "data-ov": o.id, draggable: false, alt: "" })
-          : el("video", { class: "ov-media", "data-ov": o.id, muted: true, playsInline: true, preload: "auto" });
+          : o.kind === "image" ? el("img", { class: "ov-media", "data-ov": o.id, draggable: false, alt: "", decoding: "async" })
+          : el("video", { class: "ov-media", "data-ov": o.id, muted: true, playsInline: true, preload: "metadata" });
         if (o.kind !== "text") n.src = "/media/" + pid + "/overlay/" + cid + "/" + o.id;
         ovNodes.set(o.id, n);
       }
@@ -4039,7 +4076,7 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
     const wantOut = order.filter((o) => o.kind !== "video").map((o) => {
       let m = outOvNodes.get(o.id);
       if (!m) {
-        m = o.kind === "text" ? el("div", { class: "ov-text" }) : el("img", { class: "ov-media", draggable: false, alt: "" });
+        m = o.kind === "text" ? el("div", { class: "ov-text" }) : el("img", { class: "ov-media", draggable: false, alt: "", decoding: "async" });
         if (o.kind === "image") m.src = "/media/" + pid + "/overlay/" + cid + "/" + o.id;
         outOvNodes.set(o.id, m);
       }
@@ -4067,6 +4104,9 @@ VIEWS.editor = async (root, ctx, { pid, cid }) => {
       const m = outOvNodes.get(o.id);
       if (m && m.hidden === on) m.hidden = !on;
       if (o.kind !== "video") continue;
+      const near = t >= o.start - 3 && t <= o.end + 1;
+      if (near && n.preload !== "auto") { n.preload = "auto"; n.load(); }
+      else if (!near && n.preload === "auto") { n.pause(); n.preload = "metadata"; n.load(); }
       if (!on) { if (!n.paused) n.pause(); continue; }
       if (n.readyState >= 1 && Math.abs(n.currentTime - at) > 0.2) n.currentTime = at;
       if (play && n.paused) n.play().catch(() => {});

@@ -515,3 +515,18 @@ Consequences: Bukti VM synthetic lavfi: ring cap, save 6,0 dtk
 h264+aac masuk library, test 125/125. Windows capture/hotkey/
 tray/autostart/encode belum terbukti sampai CI + PC Sul. Publish
 rilis tetap DITAHAN sampai itu lolos + Sul bilang.
+
+## ADR-029: Child process tersembunyi, UAC tanpa PowerShell, RAM editor
+Status: accepted (2027-01-01, laporan Sul popup cmd + UAC PowerShell
+mencurigakan + RAM idle 200 MB/project 400-600 MB)
+Decision: (1) Semua spawn console Windows lewat helper tunggal
+`media::hidden_command` CREATE_NO_WINDOW; GPU detect registry
+DriverDesc, bukan PowerShell CIM. (2) Updater apply tanpa PowerShell:
+exe staged mode `--apply-update`, marker nonce sekali-pakai, hash
+payload SHA-256, ShellExecuteExW runas, relaunch non-admin.
+(3) Editor tidak menahan buffer video/DOM/cache tanpa cap: preload
+metadata, src lazy+lepas, virtualisasi caption, chunk transcript,
+cache eviction, payload list slim.
+Consequences: Bukti VM test/clippy/fmt + soak plateau. Perilaku
+Windows (popup hilang, UAC nama Cliepp, RAM WebView2 turun) belum
+terbukti sampai CI windows-latest + tes PC Sul. Versi 0.1.14.

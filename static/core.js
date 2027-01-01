@@ -1255,7 +1255,11 @@ const deadThumbs = new Set();
 function thumbImg(url, props = {}) {
   const img = el("img", { alt: "", loading: "lazy", decoding: "async", ...props });
   if (deadThumbs.has(url)) { img.hidden = true; return img; }
-  img.addEventListener("error", () => { deadThumbs.add(url); img.hidden = true; }, { once: true });
+  img.addEventListener("error", () => {
+    deadThumbs.add(url);
+    while (deadThumbs.size > 500) deadThumbs.delete(deadThumbs.values().next().value);
+    img.hidden = true;
+  }, { once: true });
   img.src = url;
   return img;
 }

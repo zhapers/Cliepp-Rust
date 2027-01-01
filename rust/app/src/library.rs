@@ -166,7 +166,7 @@ pub fn delete_folder(storage: &Storage, fid: &str) -> Result<usize> {
         return Err(Error::value("folder not found"));
     }
     let mut unassigned = 0usize;
-    for data in project::list_all(storage) {
+    for data in project::list_all_slim(storage, &["id", "folder_id"], &["folder_id"]) {
         let Some(pid) = data.get("id").and_then(Value::as_str).map(str::to_string) else {
             continue;
         };
@@ -229,7 +229,11 @@ pub fn effective_folder_id<'a>(project_data: &'a Value, clip: &'a Value) -> Opti
 /// Folder + hitungan project/clip aktif (tidak di sampah).
 pub fn folders_with_counts(storage: &Storage) -> Result<Vec<Value>> {
     let folders = load_folders(storage)?;
-    let projects = project::list_all(storage);
+    let projects = project::list_all_slim(
+        storage,
+        &["folder_id", "trashed_at"],
+        &["folder_id", "trashed_at"],
+    );
     Ok(folders
         .into_iter()
         .map(|mut folder| {
@@ -307,23 +311,27 @@ fn transcript_words(storage: &Storage, pid: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-fn transcript_matches(words: &[Value], needle: &str, range: Option<(f64, f64)>) -> Vec<Value> {
+/// `lowered` sejajar `words`: lowercase dihitung sekali per project,
+/// bukan sekali per clip (transkrip panjang x banyak clip = alokasi berulang).
+fn transcript_matches(
+    words: &[Value],
+    lowered: &[String],
+    needle: &str,
+    range: Option<(f64, f64)>,
+) -> Vec<Value> {
     if needle.is_empty() {
         return Vec::new();
     }
     words
         .iter()
-        .filter(|word| {
+        .zip(lowered)
+        .filter(|(word, text)| {
             let start = word.get("s").and_then(Value::as_f64).unwrap_or(0.0);
             let end = word.get("e").and_then(Value::as_f64).unwrap_or(0.0);
-            range.is_none_or(|(from, to)| end > from && start < to)
-                && word
-                    .get("w")
-                    .and_then(Value::as_str)
-                    .is_some_and(|text| text.to_lowercase().contains(needle))
+            range.is_none_or(|(from, to)| end > from && start < to) && text.contains(needle)
         })
         .take(5)
-        .cloned()
+        .map(|(word, _)| word.clone())
         .collect()
 }
 
@@ -382,13 +390,56 @@ pub fn search(storage: &Storage, params: &SearchParams) -> Value {
     let needle = params.query.trim().to_lowercase();
     let mut projects: Vec<Value> = Vec::new();
     let mut clips: Vec<Value> = Vec::new();
-    for data in project::list_all(storage) {
+    // Tanpa sort nama, hanya jendela offset..offset+limit yang ditahan;
+    // total tetap dihitung. Sort nama butuh semua baris untuk diurutkan.
+    let mut total_projects = 0usize;
+    let mut total_clips = 0usize;
+    let in_window = |index: usize| {
+        params.sort_name || (params.offset..params.offset + params.limit).contains(&index)
+    };
+    for data in project::list_all_slim(
+        storage,
+        &[
+            "id",
+            "name",
+            "created",
+            "updated",
+            "status",
+            "source",
+            "renders",
+            "folder_id",
+            "favorite",
+            "trashed_at",
+        ],
+        &[
+            "id",
+            "title",
+            "hook",
+            "description",
+            "start",
+            "end",
+            "score",
+            "selected",
+            "folder_id",
+            "favorite",
+            "trashed_at",
+        ],
+    ) {
         let pid = data.get("id").and_then(Value::as_str).unwrap_or("");
         let words = if needle.is_empty() {
             Vec::new()
         } else {
             transcript_words(storage, pid)
         };
+        let lowered: Vec<String> = words
+            .iter()
+            .map(|word| {
+                word.get("w")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_lowercase()
+            })
+            .collect();
         // Project.
         let project_trashed = trashed_at(&data).is_some();
         if trashed_matches(params.trashed, project_trashed)
@@ -402,12 +453,15 @@ pub fn search(storage: &Storage, params: &SearchParams) -> Value {
             if !needle.is_empty() && text_matches(data.get("name"), &needle) {
                 matched_in.push("name");
             }
-            let matches = transcript_matches(&words, &needle, None);
+            let matches = transcript_matches(&words, &lowered, &needle, None);
             if !matches.is_empty() {
                 matched_in.push("transcript");
             }
             if needle.is_empty() || !matched_in.is_empty() {
-                projects.push(project_row(&data, &matched_in, &matches));
+                if in_window(total_projects) {
+                    projects.push(project_row(&data, &matched_in, &matches));
+                }
+                total_projects += 1;
             }
         }
         // Clips.
@@ -440,12 +494,15 @@ pub fn search(storage: &Storage, params: &SearchParams) -> Value {
                 }
                 let start = clip.get("start").and_then(Value::as_f64).unwrap_or(0.0);
                 let end = clip.get("end").and_then(Value::as_f64).unwrap_or(0.0);
-                let matches = transcript_matches(&words, &needle, Some((start, end)));
+                let matches = transcript_matches(&words, &lowered, &needle, Some((start, end)));
                 if !matches.is_empty() {
                     matched_in.push("transcript");
                 }
                 if needle.is_empty() || !matched_in.is_empty() {
-                    clips.push(clip_row(&data, clip, &matched_in, &matches));
+                    if in_window(total_clips) {
+                        clips.push(clip_row(&data, clip, &matched_in, &matches));
+                    }
+                    total_clips += 1;
                 }
             }
         }
@@ -476,13 +533,15 @@ pub fn search(storage: &Storage, params: &SearchParams) -> Value {
                 )
         });
     }
-    let total_projects = projects.len();
-    let total_clips = clips.len();
     let page = |rows: Vec<Value>| -> Vec<Value> {
-        rows.into_iter()
-            .skip(params.offset)
-            .take(params.limit)
-            .collect()
+        if params.sort_name {
+            rows.into_iter()
+                .skip(params.offset)
+                .take(params.limit)
+                .collect()
+        } else {
+            rows
+        }
     };
     json!({
         "projects": page(projects),
@@ -817,6 +876,32 @@ mod tests {
         let favorites = search(&storage, &fav);
         assert_eq!(favorites["total_projects"], 1);
         assert_eq!(favorites["total_clips"], 0);
+    }
+
+    #[test]
+    fn search_paginasi_tanpa_sort_nama() {
+        let dir = temp_dir("library-page");
+        let storage = Storage::at(dir);
+        write_project(&storage, &sample());
+        let mut params = SearchParams {
+            query: String::new(),
+            folder_id: None,
+            favorite_only: false,
+            trashed: TrashedFilter::All,
+            sort_name: false,
+            limit: 1,
+            offset: 1,
+        };
+        let page = search(&storage, &params);
+        assert_eq!(page["total_projects"], 1);
+        assert_eq!(page["total_clips"], 2);
+        assert_eq!(page["projects"].as_array().unwrap().len(), 0);
+        assert_eq!(page["clips"][0]["id"], "clip00000002");
+        params.sort_name = true;
+        params.offset = 0;
+        let sorted = search(&storage, &params);
+        assert_eq!(sorted["clips"][0]["id"], "clip00000001");
+        assert_eq!(sorted["projects"].as_array().unwrap().len(), 1);
     }
 
     #[test]

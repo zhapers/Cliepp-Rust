@@ -127,3 +127,19 @@ ponytail, caveman. Taste/Impeccable untuk kerja visual frontend.
   dilaksanakan). Spike persis di `rust/research/instant-clip.md`.
   Publish lanjutan butuh persetujuan Sul; rilis 0.1.10 sudah terbit
   (run 53038814615, commit a59d030).
+
+## Perbaikan popup/UAC/RAM (2027-01-01, v0.1.14, belum publish)
+- Popup cmd: semua child console lewat `media::hidden_command`
+  CREATE_NO_WINDOW; deteksi GPU PowerShell CIM dihapus, registry
+  DriverDesc native. Audit test mengunci tidak ada Command::new/
+  powershell di luar helper.
+- UAC update: PowerShell EncodedCommand dihapus total. Helper exe
+  staged `--apply-update` + marker nonce sekali-pakai + hash payload,
+  elevasi ShellExecuteExW runas (UAC menampilkan Cliepp), relaunch
+  non-admin. Jalur baru aktif mulai update sesudah versi ini terpasang.
+- RAM: video preload metadata/lazy src vidB+window+overlay, blob/
+  canvas/audio dilepas, caption timeline virtualisasi cap ~900 node,
+  transcript chunk 600, cache cap+eviction, undo cap 8 MB,
+  `list_all_slim` search/list tidak menahan words/timeline semua clip.
+  Soak VM plateau, bukan leak; angka Windows/WebView2 belum terbukti,
+  tes PC Sul wajib (idle, buka project, play lewati cut, tutup).

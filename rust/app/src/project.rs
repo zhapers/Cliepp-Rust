@@ -209,9 +209,37 @@ pub fn list_all(storage: &Storage) -> Vec<Value> {
     projects
 }
 
+/// Seperti `list_all`, tapi tiap project dipangkas ke `top_keys` dan
+/// tiap clip ke `clip_keys` sebelum ditahan di memori. Untuk listing/
+/// pencarian yang tidak butuh crop/words/timeline/overlays per clip:
+/// project besar tidak lagi menahan salinan penuh semua project.
+/// Urutan sama `list_all` (updated desc, id asc).
+pub fn list_all_slim(storage: &Storage, top_keys: &[&str], clip_keys: &[&str]) -> Vec<Value> {
+    list_all(storage)
+        .into_iter()
+        .map(|mut data| {
+            if let Some(map) = data.as_object_mut() {
+                map.retain(|key, _| top_keys.contains(&key.as_str()) || key == "clips");
+                if let Some(clips) = map.get_mut("clips").and_then(Value::as_array_mut) {
+                    for clip in clips {
+                        if let Some(clip_map) = clip.as_object_mut() {
+                            clip_map.retain(|key, _| clip_keys.contains(&key.as_str()));
+                        }
+                    }
+                }
+            }
+            data
+        })
+        .collect()
+}
+
 pub fn list_renders(storage: &Storage) -> Vec<Value> {
     let mut rows = Vec::new();
-    for project in list_all(storage) {
+    for project in list_all_slim(
+        storage,
+        &["id", "name", "updated", "renders"],
+        &["id", "title", "score", "start", "end"],
+    ) {
         let Some(pid) = project.get("id").and_then(Value::as_str) else {
             continue;
         };
@@ -219,16 +247,15 @@ pub fn list_renders(storage: &Storage) -> Vec<Value> {
             continue;
         };
         let directory = config::resolve_path(&directory);
-        let clips: Vec<Value> = project
+        let empty: Vec<Value> = Vec::new();
+        let clips = project
             .get("clips")
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let renders: Vec<Value> = project
+            .unwrap_or(&empty);
+        let renders = project
             .get("renders")
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+            .unwrap_or(&empty);
         for render in renders {
             let Some(file) = render.get("file").and_then(Value::as_str) else {
                 continue;
